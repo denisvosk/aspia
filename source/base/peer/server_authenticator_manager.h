@@ -63,6 +63,8 @@ public:
 
     void setPrivateKey(const ByteArray& private_key);
 
+    void setHostVersionCompatibility(bool enabled) { host_version_compatibility_ = enabled; }
+
     void setAnonymousAccess(
         ServerAuthenticator::AnonymousAccess anonymous_access, uint32_t session_types);
 
@@ -84,6 +86,7 @@ private:
         ServerAuthenticator::AnonymousAccess::DISABLE;
 
     uint32_t anonymous_session_types_ = 0;
+    bool host_version_compatibility_ = false;
 
     Delegate* delegate_;
 

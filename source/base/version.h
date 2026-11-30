@@ -96,6 +96,10 @@ bool operator>(const Version& v1, const Version& v2);
 bool operator>=(const Version& v1, const Version& v2);
 std::ostream& operator<<(std::ostream& stream, const Version& v);
 
+// Select the wire version for a Host session within the compatible 2.7 family.
+// This does not change the installed version or the authenticated peer version.
+Version compatibleHostHandshakeVersion(const Version& local, const Version& peer);
+
 } // namespace base
 
 #endif // BASE_VERSION_H

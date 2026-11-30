@@ -43,6 +43,9 @@ public:
 
     uint32_t allowedSessionTypes() const { return session_types_; }
 
+    // Opt in only for the Host listener; Router/Relay handshakes remain unchanged.
+    void setHostVersionCompatibility(bool enabled) { host_version_compatibility_ = enabled; }
+
     // Sets the user list.
     void setUserList(base::local_shared_ptr<UserListBase> user_list);
 
@@ -62,6 +65,7 @@ protected:
     void onWritten() final;
 
 private:
+    Version advertisedVersion() const;
     void onClientHello(const ByteArray& buffer);
     void onIdentify(const ByteArray& buffer);
     void onClientKeyExchange(const ByteArray& buffer);
@@ -87,6 +91,7 @@ private:
 
     // Bitmask of allowed session types.
     uint32_t session_types_ = 0;
+    bool host_version_compatibility_ = false;
 
     KeyPair key_pair_;
     BigNum N_;

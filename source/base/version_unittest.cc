@@ -33,6 +33,26 @@ TEST(VersionTest, DefaultConstructor)
     EXPECT_FALSE(v.isValid());
 }
 
+TEST(VersionTest, CompatibleHostHandshakeVersion)
+{
+    const base::Version host(2, 7, 2, 12345);
+    using base::Version;
+    using base::compatibleHostHandshakeVersion;
+    EXPECT_EQ(Version(2, 7, 0), compatibleHostHandshakeVersion(host, Version(2, 7, 0, 1234)));
+    EXPECT_EQ(Version(2, 7, 0), compatibleHostHandshakeVersion(host, Version(2, 7, 0)));
+    EXPECT_EQ(Version(2, 7, 1), compatibleHostHandshakeVersion(host, Version(2, 7, 1, 20000)));
+    EXPECT_EQ(Version(2, 7, 2), compatibleHostHandshakeVersion(host, Version(2, 7, 2, 10000)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, host));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version(2, 7, 2, 20000)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version(2, 7, 3)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version(2, 6, 0)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version(2, 8, 0)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version(3, 0, 0)));
+    EXPECT_EQ(host, compatibleHostHandshakeVersion(host, Version()));
+    const Version newer_host(3, 0, 0, 1);
+    EXPECT_EQ(newer_host, compatibleHostHandshakeVersion(newer_host, Version(2, 7, 0)));
+}
+
 TEST(VersionTest, ValueSemantics)
 {
     base::Version v1(u"1.2.3.4");
