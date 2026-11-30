@@ -5,3 +5,5 @@ Run the independent Linux syntax/test gate while Windows dependencies are buildi
 Keep session audit bound to the Router identity captured before Host authentication.
 Verify Windows protoc CRLF output without changing binary collection or validation requirements.
 Do not publish or deploy automatically.
+
+Host legacy 2.7 compatibility hotfix: negotiate advertised Host protocol version only for 2.7 peers; keep true installed version, authenticated peer identity, access permissions and audit path unchanged. Run version unit tests and verify both x86/x64 Host MSIs. Do not deploy automatically.
