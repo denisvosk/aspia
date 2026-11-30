@@ -98,6 +98,7 @@ void Server::start()
         std::bind(&Server::updateConfiguration, this, std::placeholders::_1, std::placeholders::_2));
 
     authenticator_manager_ = std::make_unique<base::ServerAuthenticatorManager>(task_runner_, this);
+    authenticator_manager_->setHostVersionCompatibility(true);
 
     user_session_manager_ = std::make_unique<UserSessionManager>(task_runner_);
     user_session_manager_->start(this);
@@ -206,7 +207,7 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
     const base::Version& host_version = base::Version::kCurrentFullVersion;
     if (host_version > session_info.version)
     {
-        LOG(LS_ERROR) << "Version mismatch (host: " << host_version.toString()
+        LOG(LS_INFO) << "Older client session (host: " << host_version.toString()
                       << " client: " << session_info.version.toString() << ")";
     }
 
