@@ -338,6 +338,23 @@ Version Version::fromProto(const proto::Version& proto_version)
 }
 
 //--------------------------------------------------------------------------------------------------
+Version compatibleHostHandshakeVersion(const Version& local, const Version& peer)
+{
+    const Version first(2, 7, 0);
+    const Version next(2, 8, 0);
+    if (!local.isValid() || !peer.isValid() ||
+        local < first || local >= next || peer < first || peer >= next || peer >= local)
+    {
+        return local;
+    }
+
+    // Original 2.7 clients compare the full build number, not just the protocol.
+    // Advertise the compatible peer patch with a zero revision, not a fictitious build ID.
+    const proto::Version peer_proto = peer.toProto();
+    return Version(2, 7, peer_proto.patch());
+}
+
+//--------------------------------------------------------------------------------------------------
 bool operator==(const Version& v1, const Version& v2)
 {
     return v1.compareTo(v2) == 0;
