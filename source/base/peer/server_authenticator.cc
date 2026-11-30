@@ -270,6 +270,14 @@ void ServerAuthenticator::onWritten()
 }
 
 //--------------------------------------------------------------------------------------------------
+Version ServerAuthenticator::advertisedVersion() const
+{
+    if (host_version_compatibility_)
+        return compatibleHostHandshakeVersion(Version::kCurrentFullVersion, peerVersion());
+    return Version::kCurrentFullVersion;
+}
+
+//--------------------------------------------------------------------------------------------------
 void ServerAuthenticator::onClientHello(const ByteArray& buffer)
 {
     LOG(LS_INFO) << "Received: ClientHello";
@@ -412,11 +420,7 @@ void ServerAuthenticator::onClientHello(const ByteArray& buffer)
     internal_state_ = InternalState::SEND_SERVER_HELLO;
     encryption_ = server_hello->encryption();
 
-    proto::Version* version = server_hello->mutable_version();
-    version->set_major(ASPIA_VERSION_MAJOR);
-    version->set_minor(ASPIA_VERSION_MINOR);
-    version->set_patch(ASPIA_VERSION_PATCH);
-    version->set_revision(GIT_COMMIT_COUNT);
+    *server_hello->mutable_version() = advertisedVersion().toProto();
 
     LOG(LS_INFO) << "Sending: ServerHello";
     sendMessage(*server_hello);
@@ -598,11 +602,7 @@ void ServerAuthenticator::doSessionChallenge()
         std::make_unique<proto::SessionChallenge>();
     session_challenge->set_session_types(session_types_);
 
-    proto::Version* version = session_challenge->mutable_version();
-    version->set_major(ASPIA_VERSION_MAJOR);
-    version->set_minor(ASPIA_VERSION_MINOR);
-    version->set_patch(ASPIA_VERSION_PATCH);
-    version->set_revision(GIT_COMMIT_COUNT);
+    *session_challenge->mutable_version() = advertisedVersion().toProto();
 
     session_challenge->set_os_name(utf8FromUtf16(SysInfo::operatingSystemName()));
     session_challenge->set_computer_name(utf8FromUtf16(SysInfo::computerName()));
