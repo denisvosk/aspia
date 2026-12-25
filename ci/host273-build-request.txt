@@ -1,1 +1,1 @@
-Owner requested automatic Host 2.7.2 -> 2.7.3; Console Host version column and offline name retention. Build x86/x64 Host and Console once.
+Build Host and Console 2.7.3 with owned XML parsing and legacy-terminated update metadata; retain MSI on failed upgrade gate.

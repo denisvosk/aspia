@@ -19,6 +19,11 @@ Windows x86 and x64 only. Router Preview 27 and Relay 2.7 remain installed.
 
 The update endpoint must return an XML `update` with version `2.7.3` and an
 absolute HTTPS URL for the MSI of the requesting Host's own architecture.
+Generate the bytes with `ci/update_metadata.py`: the metadata transport must
+retain its final NUL byte for the installed 2.7.2 RapidXML reader. Do not strip
+it with a text editor. The retained service trace confirmed that unterminated
+responses can be rejected with `Invalid XML ... expected <` after prior MSI
+upgrade state. The 2.7.3 reader now owns and terminates its parsing buffer.
 Only machines already configured for that endpoint with automatic checks
 enabled can update automatically. A higher MSI version does not change
 other computers' update settings. The existing daily check waits until at

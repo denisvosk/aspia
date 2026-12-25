@@ -5,6 +5,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from update_metadata import encode_update_metadata
 
 def main():
     p = argparse.ArgumentParser()
@@ -26,10 +27,9 @@ def main():
             if u.path == '/update.php':
                 if (q.get('package') == ['host'] and q.get('version') == ['2.7.2']
                         and q.get('os') == ['windows'] and q.get('arch') == [args.arch]):
-                    body = ('<update><version>' + args.version + '</version>'
-                            '<description>CI automatic upgrade</description><url>'
-                            f'http://127.0.0.1:{self.server.server_port}/host.msi'
-                            '</url></update>').encode()
+                    body = encode_update_metadata(
+                        args.version, 'CI automatic upgrade',
+                        f'http://127.0.0.1:{self.server.server_port}/host.msi')
                 else:
                     body = b'<no-update/>'
                 mime = 'application/xml'
