@@ -24,6 +24,8 @@
 #include "base/scoped_task_runner.h"
 #include "base/stl_util.h"
 #include "base/task_runner.h"
+#include "base/version.h"
+#include "base/strings/unicode.h"
 #include "base/ipc/ipc_channel.h"
 #include "base/files/base_paths.h"
 #include "base/strings/string_number_conversions.h"
@@ -784,6 +786,7 @@ void UserSessionManager::addUserSession(const base::Location& location, base::Se
 proto::HostStatus UserSessionManager::hostStatus(base::HostId host_id) const
 {
     proto::HostStatus result;
+    result.set_host_version(base::utf8FromUtf16(base::Version::kCurrentShortVersion.toString(3)));
 #if defined(OS_WIN)
     // Match the Windows session behind this Host ID (including distinct RDP IDs).
     for (const auto& session : sessions_)

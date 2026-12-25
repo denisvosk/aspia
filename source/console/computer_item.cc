@@ -66,6 +66,11 @@ void ComputerItem::updateItem()
         address_title = QString::fromStdU16String(address.toString());
     }
 
+    if (computer_->last_known_name_address() == computer_->address())
+        setText(COLUMN_INDEX_LOCAL_NAME, QString::fromStdString(computer_->last_known_computer_name()));
+    else
+        setText(COLUMN_INDEX_LOCAL_NAME, QString());
+
     setCheckState(COLUMN_INDEX_MARKED, computer_->operator_marked() ? Qt::Checked : Qt::Unchecked);
     setText(COLUMN_INDEX_NAME, QString::fromStdString(computer_->name()));
     setText(COLUMN_INDEX_ADDRESS, address_title);
@@ -147,6 +152,14 @@ bool ComputerItem::operator<(const QTreeWidgetItem& other) const
             return collator.compare(this_computer_name, other_computer_name) <= 0;
         }
         break;
+
+        case COLUMN_INDEX_HOST_VERSION:
+        {
+            QCollator collator;
+            collator.setNumericMode(true);
+            return collator.compare(text(COLUMN_INDEX_HOST_VERSION),
+                                    other.text(COLUMN_INDEX_HOST_VERSION)) < 0;
+        }
 
         case COLUMN_INDEX_MARKED:
             return checkState(COLUMN_INDEX_MARKED) < other.checkState(COLUMN_INDEX_MARKED);

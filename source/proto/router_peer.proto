@@ -125,6 +125,8 @@ message HostStatus
     DesktopState desktop_state = 4;
     bool details_available = 5;
     uint32 details_age_seconds = 6;
+    // Reported by the Host binary; never the negotiated protocol or Console version.
+    string host_version = 7;
 }
 
 message HostStatusReport

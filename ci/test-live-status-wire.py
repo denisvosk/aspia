@@ -73,4 +73,47 @@ with tempfile.TemporaryDirectory() as tmp:
     old = OldStatus.FromString(status.SerializeToString())
     assert old.status == 2
     assert HostStatus.FromString(old.SerializeToString()) == status
-print('PASS: complete protobuf schema, old/new status compatibility, unknown defaults, per-ID reports, checklist save/edit/uncheck')
+    # The existing Preview 27 Router knows fields 1..6 and must preserve field 7.
+    previous_schema = descriptor_pb2.FileDescriptorSet()
+    previous_schema.CopyFrom(schema)
+    for file in previous_schema.file:
+        for msg in file.message_type:
+            if msg.name == 'HostStatus':
+                for i in reversed(range(len(msg.field))):
+                    if msg.field[i].number > 6: del msg.field[i]
+    previous_pool = descriptor_pool.DescriptorPool()
+    for file in previous_schema.file: previous_pool.Add(file)
+    def previous_message(name):
+        return message_factory.GetMessageClass(previous_pool.FindMessageTypeByName(name))
+    PreviousPeer = previous_message('proto.PeerToRouter')
+    PreviousStatus = previous_message('proto.HostStatus')
+    PreviousReply = previous_message('proto.RouterToPeer')
+    report.live_status.details.host_version = '2.7.3'
+    received = PreviousPeer.FromString(report.SerializeToString())
+    stored = PreviousStatus()
+    stored.CopyFrom(received.live_status.details)
+    returned = PreviousReply()
+    returned.host_status.CopyFrom(stored)
+    returned.host_status.status = 2
+    returned.host_status.computer_name = 'AUTHENTICATED-PC'
+    returned.host_status.details_age_seconds = 10
+    NewReply = message('proto.RouterToPeer')
+    final_status = NewReply.FromString(returned.SerializeToString()).host_status
+    assert final_status.host_version == '2.7.3'
+    assert final_status.computer_name == 'AUTHENTICATED-PC'
+    assert final_status.local_ip == report.live_status.details.local_ip
+    assert not old_online.host_version
+
+    # Offline identity survives book serialization and an older reader round trip.
+    row.last_known_computer_name = 'WORKSTATION'
+    row.last_known_name_address = row.address
+    restored_row = Book.FromString(book.SerializeToString()).root_group.computer[0]
+    assert restored_row.last_known_computer_name == 'WORKSTATION'
+    assert restored_row.last_known_name_address == restored_row.address
+    old_copy = OldComputer.FromString(restored_row.SerializeToString())
+    upgraded_copy = Computer.FromString(old_copy.SerializeToString())
+    assert upgraded_copy.last_known_computer_name == 'WORKSTATION'
+    assert upgraded_copy.last_known_name_address == '101'
+    upgraded_copy.address = '102'
+    assert upgraded_copy.last_known_name_address != upgraded_copy.address
+print('PASS: wire compatibility, Host version through Preview27 Router, checklist and last-known identity persistence')

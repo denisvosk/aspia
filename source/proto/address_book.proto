@@ -71,6 +71,9 @@ message Computer
 
     // Manual operator checklist; independent of connection and polling state.
     bool operator_marked = 18;
+    // Last observed identity, retained for offline entries when saving the book.
+    string last_known_computer_name = 19;
+    string last_known_name_address = 20;
 }
 
 message ComputerGroupConfig

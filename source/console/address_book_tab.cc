@@ -56,6 +56,8 @@ void cleanupComputer(proto::address_book::Computer* computer)
     base::memZero(computer->mutable_username());
     base::memZero(computer->mutable_password());
     base::memZero(computer->mutable_comment());
+    base::memZero(computer->mutable_last_known_computer_name());
+    base::memZero(computer->mutable_last_known_name_address());
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -821,7 +823,8 @@ void AddressBookTab::stopOnlineChecker()
         computer_item->setIcon(ComputerItem::COLUMN_INDEX_NAME, QIcon(":/img/computer.png"));
         computer_item->setText(ComputerItem::COLUMN_INDEX_STATUS, QString());
         computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
-        computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, QString());
+        // Keep the last observed name when a poll ends or the peer goes offline.
+        computer_item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, QString());
         computer_item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
         computer_item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
     }
@@ -1102,7 +1105,14 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
     item->setIcon(ComputerItem::COLUMN_INDEX_NAME, icon);
     item->setText(ComputerItem::COLUMN_INDEX_STATUS, status);
     item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, tr("No data"));
-    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, tr("No data"));
+    const auto* computer = item->computer();
+    const bool has_cached_name = !computer->last_known_computer_name().empty() &&
+        computer->last_known_name_address() == computer->address();
+    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, has_cached_name ?
+        QString::fromStdString(computer->last_known_computer_name()) : tr("No data"));
+    item->setToolTip(ComputerItem::COLUMN_INDEX_LOCAL_NAME, has_cached_name ?
+        tr("Last received computer name") : QString());
+    item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, tr("No data"));
     item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, tr("No data"));
     item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
 }
@@ -1116,8 +1126,22 @@ void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostSt
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
         if (!item || item->computerId() != computer_id) continue;
         if (!details.computer_name().empty())
+        {
             item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME,
                           QString::fromStdString(details.computer_name()));
+            item->setToolTip(ComputerItem::COLUMN_INDEX_LOCAL_NAME, QString());
+            auto* computer = item->computer();
+            if (computer->last_known_computer_name() != details.computer_name() ||
+                computer->last_known_name_address() != computer->address())
+            {
+                computer->set_last_known_computer_name(details.computer_name());
+                computer->set_last_known_name_address(computer->address());
+                setChanged(true);
+            }
+        }
+        if (!details.host_version().empty())
+            item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION,
+                          QString::fromStdString(details.host_version()));
         if (!details.details_available()) return;
         QStringList addresses;
         for (const auto& ip : details.local_ip()) addresses.append(QString::fromStdString(ip));

@@ -96,6 +96,8 @@
     <message><source>Local computer name</source><translation>Имя компьютера в Windows</translation></message>
     <message><source>Marked</source><translation>Отметка</translation></message>
     <message><source>Windows session</source><translation>Сеанс Windows</translation></message>
+    <message><source>Host version</source><translation>Версия Host</translation></message>
+    <message><source>Last received computer name</source><translation>Последнее полученное имя компьютера</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Signed out</source><translation>Вход не выполнен</translation></message>
     <message><source>Desktop unlocked</source><translation>Рабочий стол разблокирован</translation></message>
