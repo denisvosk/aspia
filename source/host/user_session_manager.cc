@@ -810,12 +810,17 @@ proto::HostStatus UserSessionManager::hostStatus(base::HostId host_id) const
     std::set<std::string> addresses;
     for (base::AdapterEnumerator adapter; !adapter.isAtEnd(); adapter.advance())
     {
+        if (!adapter.isConnectedLan())
+            continue;
         for (base::AdapterEnumerator::IpAddressEnumerator ip(adapter); !ip.isAtEnd(); ip.advance())
         {
+            if (!ip.isPreferred())
+                continue;
             const std::string address = ip.address();
-            // All assigned IPv4 interfaces, including VPN. Never substitute the relay-facing IP.
+            // Live physical LAN only; never substitute the relay-facing IP.
             if (address.empty() || address.find(':') != std::string::npos ||
-                address == "0.0.0.0" || address.compare(0, 4, "127.") == 0)
+                address == "0.0.0.0" || address.compare(0, 4, "127.") == 0 ||
+                address.compare(0, 8, "169.254.") == 0)
                 continue;
             addresses.insert(address);
         }

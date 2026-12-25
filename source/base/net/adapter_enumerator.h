@@ -51,6 +51,9 @@ public:
     uint64_t speed() const;
     std::string macAddress() const;
 
+    // Connected physical Ethernet/Wi-Fi interface, for live LAN status only.
+    bool isConnectedLan() const;
+
     bool isDhcp4Enabled() const;
     std::string dhcp4Server() const;
 
@@ -64,6 +67,7 @@ public:
 
         std::string address() const;
         std::string mask() const;
+        bool isPreferred() const;
 
     private:
 #if defined(OS_WIN)

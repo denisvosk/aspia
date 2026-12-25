@@ -255,6 +255,29 @@ std::string AdapterEnumerator::macAddress() const
 }
 
 //--------------------------------------------------------------------------------------------------
+bool AdapterEnumerator::isConnectedLan() const
+{
+#if defined(OS_WIN)
+    if (!adapter_ || adapter_->OperStatus != IfOperStatusUp ||
+        (adapter_->IfType != IF_TYPE_ETHERNET_CSMACD &&
+         adapter_->IfType != IF_TYPE_IEEE80211))
+        return false;
+
+    MIB_IF_ROW2 row = {};
+    row.InterfaceLuid = adapter_->Luid;
+    if (GetIfEntry2(&row) != NO_ERROR)
+        return false;
+    return row.OperStatus == IfOperStatusUp &&
+        row.MediaConnectState == MediaConnectStateConnected &&
+        row.InterfaceAndOperStatusFlags.HardwareInterface &&
+        !row.InterfaceAndOperStatusFlags.FilterInterface &&
+        !row.InterfaceAndOperStatusFlags.EndPointInterface;
+#else
+    return false;
+#endif
+}
+
+//--------------------------------------------------------------------------------------------------
 bool AdapterEnumerator::isDhcp4Enabled() const
 {
 #if defined(OS_WIN)
@@ -314,6 +337,16 @@ std::string AdapterEnumerator::IpAddressEnumerator::address() const
 #else
     NOTIMPLEMENTED();
     return std::string();
+#endif
+}
+
+bool AdapterEnumerator::IpAddressEnumerator::isPreferred() const
+{
+#if defined(OS_WIN)
+    return address_ && address_->DadState == IpDadStatePreferred &&
+        address_->ValidLifetime != 0;
+#else
+    return false;
 #endif
 }
 

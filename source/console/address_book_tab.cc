@@ -1144,7 +1144,15 @@ void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostSt
                           QString::fromStdString(details.host_version()));
         if (!details.details_available()) return;
         QStringList addresses;
-        for (const auto& ip : details.local_ip()) addresses.append(QString::fromStdString(ip));
+        for (const auto& ip : details.local_ip())
+        {
+            // Older Hosts can report link-local addresses from inactive adapters.
+            if (ip.empty() || ip == "0.0.0.0" || ip.compare(0, 4, "127.") == 0 ||
+                ip.compare(0, 8, "169.254.") == 0 || ip.find(':') != std::string::npos)
+                continue;
+            addresses.append(QString::fromStdString(ip));
+        }
+        addresses.removeDuplicates();
         item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP,
                       addresses.isEmpty() ? tr("No data") : addresses.join(", "));
         QString state = tr("No data");

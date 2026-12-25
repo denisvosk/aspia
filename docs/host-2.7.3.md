@@ -40,3 +40,15 @@ verification bypass is added. Interactive fleet acceptance remains separate.
 Draft release assets and the prepared update kit do not deploy themselves.
 No production address, credentials, config or private key is committed here.
 The existing website design must be preserved when updating download links.
+
+
+## LAN address correction (preview.3)
+
+Host status now includes only connected physical Ethernet/Wi-Fi interfaces with
+preferred, non-expired IPv4 addresses. Disconnected, virtual, VPN, loopback and
+169.254/16 link-local addresses are excluded. No DHCP requirement: static LAN
+addresses are retained. Multiple eligible physical interfaces remain visible.
+Console also suppresses link-local/loopback addresses reported by older Hosts.
+Protocol and Router are unchanged. Version remains 2.7.3 by request; a Host
+already on 2.7.3 will not discover this same-version replacement automatically.
+Hosts on 2.7.2 can upgrade normally.
