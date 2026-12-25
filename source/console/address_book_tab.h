@@ -94,6 +94,7 @@ protected:
     // client::OnlineChecker::Delegate implementation.
     void onOnlineCheckerResult(int computer_id, bool online) final;
     void onOnlineCheckerFinished() final;
+    void onOnlineCheckerDetails(int computer_id, const proto::HostStatus& details) final;
 
 private slots:
     void onGroupItemClicked(QTreeWidgetItem* item, int column);

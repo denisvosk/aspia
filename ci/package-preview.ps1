@@ -75,6 +75,7 @@ if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot res
 Run-Native 'git' @('-C', $root, 'archive', '--format=zip', "--output=$out/aspia-$version-audit-inventory-source.zip", $sha)
 Copy-Item "$root/LICENSE.md" "$out/LICENSE.md"
 Copy-Item "$root/docs/audit-inventory-preview.md" "$out/README-preview.md"
+Add-Content "$out/README-preview.md" ("`r`n" + (Get-Content "$root/docs/live-status-checklist-preview.md" -Raw))
 $buildInfo = [ordered]@{
     version = $version
     architecture = $packageArch
@@ -106,3 +107,4 @@ if ($LASTEXITCODE -ne 0 -or !$release.isDraft -or $release.tagName -ne $tag -or 
 }
 Run-Native 'gh' (@('release', 'upload', $tag, '--repo', $env:GITHUB_REPOSITORY, '--clobber') + $assets)
 "Draft release: https://github.com/$env:GITHUB_REPOSITORY/releases" >> $env:GITHUB_STEP_SUMMARY
+

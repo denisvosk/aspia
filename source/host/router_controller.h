@@ -24,6 +24,7 @@
 #include "base/peer/host_id.h"
 #include "base/peer/relay_peer_manager.h"
 #include "proto/host_internal.pb.h"
+#include "proto/router_peer.pb.h"
 #include "common/session_audit_store.h"
 #include "host/inventory_collector.h"
 
@@ -61,6 +62,7 @@ public:
         virtual void onRouterStateChanged(const proto::internal::RouterState& router_state) = 0;
         virtual void onHostIdAssigned(const std::string& username, base::HostId host_id) = 0;
         virtual void onClientConnected(std::unique_ptr<base::TcpChannel> channel) = 0;
+        virtual proto::HostStatus hostStatus(base::HostId host_id) const = 0;
     };
 
     void start(const RouterInfo& router_info, Delegate* delegate);
@@ -93,6 +95,7 @@ private:
     void checkpointAudit();
     void refreshInventory();
     void sendInventory();
+    void sendLiveStatus();
 
     Delegate* delegate_ = nullptr;
 
@@ -119,6 +122,8 @@ private:
     std::unique_ptr<InventoryCollector> inventory_collector_;
     base::WaitableTimer inventory_timer_;
     bool inventory_supported_ = false;
+    bool live_status_supported_ = false;
+    base::WaitableTimer live_status_timer_;
     std::optional<proto::InventorySnapshot> cached_inventory_;
     std::chrono::steady_clock::time_point inventory_collected_at_;
 

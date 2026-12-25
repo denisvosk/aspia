@@ -19,6 +19,8 @@
 #ifndef CLIENT_ONLINE_CHECKER_ONLINE_CHECKER_ROUTER_H
 #define CLIENT_ONLINE_CHECKER_ONLINE_CHECKER_ROUTER_H
 
+#include "proto/router_peer.pb.h"
+
 #include "base/waitable_timer.h"
 #include "base/net/tcp_channel.h"
 #include "client/router_config.h"
@@ -47,6 +49,7 @@ public:
 
         virtual void onRouterCheckerResult(int computer_id, bool online) = 0;
         virtual void onRouterCheckerFinished() = 0;
+        virtual void onRouterCheckerDetails(int, const proto::HostStatus&) {}
     };
 
     struct Computer

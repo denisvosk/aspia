@@ -19,6 +19,8 @@
 #ifndef HOST_USER_SESSION_MANAGER_H
 #define HOST_USER_SESSION_MANAGER_H
 
+#include "proto/router_peer.pb.h"
+
 #include "build/build_config.h"
 #include "base/session_id.h"
 #include "base/ipc/ipc_server.h"
@@ -58,6 +60,7 @@ public:
     void onSettingsChanged();
     void onClientSession(std::unique_ptr<ClientSession> client_session);
     std::unique_ptr<base::UserList> userList() const;
+    proto::HostStatus hostStatus(base::HostId host_id) const;
 
 protected:
     // base::IpcServer::Delegate implementation.

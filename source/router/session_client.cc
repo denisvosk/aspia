@@ -178,8 +178,8 @@ void SessionClient::readCheckHostStatus(const proto::CheckHostStatus& check_host
     std::unique_ptr<proto::RouterToPeer> message = std::make_unique<proto::RouterToPeer>();
     proto::HostStatus* host_status = message->mutable_host_status();
 
-    if (server().hostSessionById(check_host_status.host_id()))
-        host_status->set_status(proto::HostStatus::STATUS_ONLINE);
+    if (const auto* host = server().hostSessionById(check_host_status.host_id()))
+        *host_status = host->hostStatus(check_host_status.host_id());
     else
         host_status->set_status(proto::HostStatus::STATUS_OFFLINE);
 

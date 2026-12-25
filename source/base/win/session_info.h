@@ -72,6 +72,7 @@ public:
     int64_t currentTime() const;
 
     bool isUserLocked() const;
+    bool isLockStateKnown() const;
 
 private:
     ScopedWtsMemory<WTSINFOEXW> info_;

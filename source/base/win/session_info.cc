@@ -227,6 +227,13 @@ int64_t SessionInfo::currentTime() const
 }
 
 //--------------------------------------------------------------------------------------------------
+bool SessionInfo::isLockStateKnown() const
+{
+    if (!isValid()) return false;
+    const auto flags = info_->Data.WTSInfoExLevel1.SessionFlags;
+    return flags == WTS_SESSIONSTATE_LOCK || flags == WTS_SESSIONSTATE_UNLOCK;
+}
+
 bool SessionInfo::isUserLocked() const
 {
     if (!isValid())

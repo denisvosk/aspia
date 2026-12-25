@@ -91,7 +91,7 @@
        <bool>true</bool>
       </property>
       <property name="columnCount">
-       <number>6</number>
+       <number>10</number>
       </property>
       <column>
        <property name="text">
@@ -123,6 +123,10 @@
         <string>Status</string>
        </property>
       </column>
+      <column><property name="text"><string>Local IP</string></property></column>
+      <column><property name="text"><string>Local computer name</string></property></column>
+      <column><property name="text"><string>Marked</string></property></column>
+      <column><property name="text"><string>Windows session</string></property></column>
      </widget>
     </widget>
    </item>

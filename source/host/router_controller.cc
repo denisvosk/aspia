@@ -43,7 +43,8 @@ RouterController::RouterController(std::shared_ptr<base::TaskRunner> task_runner
       reconnect_timer_(base::WaitableTimer::Type::SINGLE_SHOT, task_runner),
       audit_timer_(base::WaitableTimer::Type::REPEATED, task_runner),
       inventory_collector_(std::make_unique<InventoryCollector>(task_runner)),
-      inventory_timer_(base::WaitableTimer::Type::REPEATED, task_runner)
+      inventory_timer_(base::WaitableTimer::Type::REPEATED, task_runner),
+      live_status_timer_(base::WaitableTimer::Type::REPEATED, task_runner)
 {
     LOG(LS_INFO) << "Ctor";
 }
@@ -51,6 +52,7 @@ RouterController::RouterController(std::shared_ptr<base::TaskRunner> task_runner
 //--------------------------------------------------------------------------------------------------
 RouterController::~RouterController()
 {
+    live_status_timer_.stop();
     inventory_timer_.stop();
     inventory_collector_.reset();
     audit_timer_.stop();
@@ -93,6 +95,7 @@ void RouterController::start(const RouterInfo& router_info, Delegate* delegate)
         LOG(LS_ERROR) << "Host session audit outbox unavailable";
     audit_timer_.start(std::chrono::seconds(30), [this]() { checkpointAudit(); });
     inventory_timer_.start(std::chrono::hours(1), [this]() { refreshInventory(); });
+    live_status_timer_.start(std::chrono::seconds(15), [this]() { sendLiveStatus(); });
 
     connectToRouter();
 }
@@ -205,6 +208,7 @@ void RouterController::onTcpDisconnected(base::NetworkChannel::ErrorCode error_c
 {
     audit_supported_ = false;
     inventory_supported_ = false;
+    live_status_supported_ = false;
     audit_host_ids_.clear();
     audit_in_flight_.clear();
     LOG(LS_INFO) << "Connection to the router is lost ("
@@ -284,7 +288,9 @@ void RouterController::onTcpMessageReceived(uint8_t /* channel_id */, const base
         pending_id_requests_.pop();
         audit_supported_ = host_id_response.session_audit_supported();
         inventory_supported_ = host_id_response.inventory_supported();
+        live_status_supported_ = host_id_response.live_status_supported();
         audit_host_ids_.insert(host_id);
+        sendLiveStatus();
         flushAudit();
         refreshInventory();
     }
@@ -358,6 +364,7 @@ void RouterController::connectToRouter()
 {
     audit_supported_ = false;
     inventory_supported_ = false;
+    live_status_supported_ = false;
     audit_host_ids_.clear();
     audit_in_flight_.clear();
     LOG(LS_INFO) << "Connecting to router...";
@@ -537,6 +544,20 @@ void RouterController::sendInventory()
         proto::PeerToRouter message;
         *message.mutable_inventory_snapshot() = *cached_inventory_;
         message.mutable_inventory_snapshot()->set_host_id(host_id);
+        channel_->send(proto::ROUTER_CHANNEL_ID_SESSION, base::serialize(message));
+    }
+}
+
+void RouterController::sendLiveStatus()
+{
+    if (!live_status_supported_ || !delegate_ || !channel_ || !channel_->isConnected())
+        return;
+    for (const auto host_id : audit_host_ids_)
+    {
+        proto::PeerToRouter message;
+        auto* report = message.mutable_live_status();
+        report->set_host_id(host_id);
+        *report->mutable_details() = delegate_->hostStatus(host_id);
         channel_->send(proto::ROUTER_CHANNEL_ID_SESSION, base::serialize(message));
     }
 }
