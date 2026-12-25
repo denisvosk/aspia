@@ -58,6 +58,7 @@ message HostIdResponse
     ErrorCode error_code = 3;
     bool session_audit_supported = 4;
     bool inventory_supported = 5;
+    bool live_status_supported = 6;
 }
 
 message ConnectionRequest
@@ -110,7 +111,26 @@ message HostStatus
         STATUS_ONLINE  = 2;
     }
 
+    enum DesktopState
+    {
+        DESKTOP_UNKNOWN = 0;
+        DESKTOP_SIGNED_OUT = 1;
+        DESKTOP_UNLOCKED = 2;
+        DESKTOP_LOCKED = 3;
+        DESKTOP_DISCONNECTED = 4;
+    }
     Status status = 1;
+    repeated string local_ip = 2;
+    string computer_name = 3;
+    DesktopState desktop_state = 4;
+    bool details_available = 5;
+    uint32 details_age_seconds = 6;
+}
+
+message HostStatusReport
+{
+    fixed64 host_id = 1;
+    HostStatus details = 2;
 }
 
 message RouterToPeer
@@ -129,4 +149,5 @@ message PeerToRouter
     CheckHostStatus check_host_status    = 4;
     SessionAuditRecord session_audit_event = 5;
     InventorySnapshot inventory_snapshot = 6;
+    HostStatusReport live_status = 7;
 }

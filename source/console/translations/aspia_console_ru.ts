@@ -92,6 +92,16 @@
 </context>
 <context>
     <name>AddressBookTab</name>
+    <message><source>Local IP</source><translation>Локальный IP</translation></message>
+    <message><source>Local computer name</source><translation>Имя компьютера в Windows</translation></message>
+    <message><source>Marked</source><translation>Отметка</translation></message>
+    <message><source>Windows session</source><translation>Сеанс Windows</translation></message>
+    <message><source>No data</source><translation>Нет данных</translation></message>
+    <message><source>Signed out</source><translation>Вход не выполнен</translation></message>
+    <message><source>Desktop unlocked</source><translation>Рабочий стол разблокирован</translation></message>
+    <message><source>Desktop locked</source><translation>Рабочий стол заблокирован</translation></message>
+    <message><source>User session disconnected</source><translation>Сеанс пользователя отключён</translation></message>
+    <message><source>Checked at %1; sample age: %2 seconds</source><translation>Проверено: %1; возраст данных: %2 с</translation></message>
     <message>
         <location filename="../address_book_tab.ui" line="98"/>
         <source>Computer Name</source>

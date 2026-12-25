@@ -43,7 +43,11 @@ public:
         COLUMN_INDEX_COMMENT   = 2,
         COLUMN_INDEX_CREATED   = 3,
         COLUMN_INDEX_MODIFIED  = 4,
-        COLUMN_INDEX_STATUS    = 5
+        COLUMN_INDEX_STATUS    = 5,
+        COLUMN_INDEX_LOCAL_IP = 6,
+        COLUMN_INDEX_LOCAL_NAME = 7,
+        COLUMN_INDEX_MARKED = 8,
+        COLUMN_INDEX_DESKTOP = 9
     };
 
     proto::address_book::Computer* computer() { return computer_; }

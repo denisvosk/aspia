@@ -22,6 +22,8 @@
 #include "base/peer/host_id.h"
 #include "proto/router_peer.pb.h"
 #include "router/session.h"
+#include <map>
+#include <chrono>
 
 namespace router {
 
@@ -37,6 +39,7 @@ public:
 
     const HostIdList& hostIdList() const { return host_id_list_; }
     bool hasHostId(base::HostId host_id) const;
+    proto::HostStatus hostStatus(base::HostId host_id) const;
 
     void sendConnectionOffer(const proto::ConnectionOffer& offer);
 
@@ -52,6 +55,12 @@ private:
     void readSessionAudit(const proto::SessionAuditRecord& record);
 
     HostIdList host_id_list_;
+    struct LiveStatus
+    {
+        proto::HostStatus details;
+        std::chrono::steady_clock::time_point received;
+    };
+    std::map<base::HostId, LiveStatus> live_status_;
 
     DISALLOW_COPY_AND_ASSIGN(SessionHost);
 };

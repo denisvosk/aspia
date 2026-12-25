@@ -59,6 +59,7 @@ protected:
     // RouterController::Delegate implementation.
     void onRouterStateChanged(const proto::internal::RouterState& router_state) final;
     void onHostIdAssigned(const std::string& session_name, base::HostId host_id) final;
+    proto::HostStatus hostStatus(base::HostId host_id) const final;
     void onClientConnected(std::unique_ptr<base::TcpChannel> channel) final;
 
     // base::AuthenticatorManager::Delegate implementation.

@@ -37,6 +37,7 @@ ComputerItem::ComputerItem(proto::address_book::Computer* computer,
     computer_id_ = computer_id;
     ++computer_id;
 
+    setFlags(flags() | Qt::ItemIsUserCheckable);
     setIcon(0, QIcon(":/img/computer.png"));
     updateItem();
 }
@@ -65,6 +66,7 @@ void ComputerItem::updateItem()
         address_title = QString::fromStdU16String(address.toString());
     }
 
+    setCheckState(COLUMN_INDEX_MARKED, computer_->operator_marked() ? Qt::Checked : Qt::Unchecked);
     setText(COLUMN_INDEX_NAME, QString::fromStdString(computer_->name()));
     setText(COLUMN_INDEX_ADDRESS, address_title);
     setText(COLUMN_INDEX_COMMENT, QString::fromStdString(
@@ -145,6 +147,9 @@ bool ComputerItem::operator<(const QTreeWidgetItem& other) const
             return collator.compare(this_computer_name, other_computer_name) <= 0;
         }
         break;
+
+        case COLUMN_INDEX_MARKED:
+            return checkState(COLUMN_INDEX_MARKED) < other.checkState(COLUMN_INDEX_MARKED);
 
         case COLUMN_INDEX_CREATED:
         {

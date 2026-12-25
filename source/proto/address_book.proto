@@ -68,6 +68,9 @@ message Computer
     // Session configurations.
     SessionType session_type = 16;
     SessionConfig session_config  = 17;
+
+    // Manual operator checklist; independent of connection and polling state.
+    bool operator_marked = 18;
 }
 
 message ComputerGroupConfig

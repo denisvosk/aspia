@@ -17,6 +17,8 @@
 //
 
 #include "console/address_book_tab.h"
+#include <QDateTime>
+#include <QStringList>
 
 #include "base/logging.h"
 #include "base/crypto/data_cryptor_chacha20_poly1305.h"
@@ -117,6 +119,17 @@ AddressBookTab::AddressBookTab(const QString& file_path,
 
     Settings settings;
     restoreState(settings.addressBookState());
+    connect(ui.tree_computer, &QTreeWidget::itemChanged, this,
+            [this](QTreeWidgetItem* row, int column)
+    {
+        if (column != ComputerItem::COLUMN_INDEX_MARKED) return;
+        auto* item = dynamic_cast<ComputerItem*>(row);
+        if (!item) return;
+        const bool marked = item->checkState(column) == Qt::Checked;
+        if (item->computer()->operator_marked() == marked) return;
+        item->computer()->set_operator_marked(marked);
+        setChanged(true);
+    });
 
     reloadAll();
 
@@ -807,6 +820,10 @@ void AddressBookTab::stopOnlineChecker()
 
         computer_item->setIcon(ComputerItem::COLUMN_INDEX_NAME, QIcon(":/img/computer.png"));
         computer_item->setText(ComputerItem::COLUMN_INDEX_STATUS, QString());
+        computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
+        computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, QString());
+        computer_item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
+        computer_item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
     }
 
     emit sig_updateStateForComputers(false);
@@ -930,8 +947,9 @@ void AddressBookTab::onComputerContextMenu(const QPoint& point)
 }
 
 //--------------------------------------------------------------------------------------------------
-void AddressBookTab::onComputerItemDoubleClicked(QTreeWidgetItem* item, int /* column */)
+void AddressBookTab::onComputerItemDoubleClicked(QTreeWidgetItem* item, int column)
 {
+    if (column == ComputerItem::COLUMN_INDEX_MARKED) return;
     LOG(LS_INFO) << "[ACTION] Computer item double clicked";
 
     ComputerItem* current_item = dynamic_cast<ComputerItem*>(item);
@@ -1058,6 +1076,7 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
 
         if (item->computerId() == computer_id)
             break;
+        item = nullptr;
     }
 
     if (!item)
@@ -1082,9 +1101,46 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
 
     item->setIcon(ComputerItem::COLUMN_INDEX_NAME, icon);
     item->setText(ComputerItem::COLUMN_INDEX_STATUS, status);
+    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, tr("No data"));
+    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, tr("No data"));
+    item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, tr("No data"));
+    item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
 }
 
 //--------------------------------------------------------------------------------------------------
+void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostStatus& details)
+{
+    if (details.status() != proto::HostStatus::STATUS_ONLINE) return;
+    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i)
+    {
+        auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+        if (!item || item->computerId() != computer_id) continue;
+        if (!details.computer_name().empty())
+            item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME,
+                          QString::fromStdString(details.computer_name()));
+        if (!details.details_available()) return;
+        QStringList addresses;
+        for (const auto& ip : details.local_ip()) addresses.append(QString::fromStdString(ip));
+        item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP,
+                      addresses.isEmpty() ? tr("No data") : addresses.join(", "));
+        QString state = tr("No data");
+        switch (details.desktop_state())
+        {
+            case proto::HostStatus::DESKTOP_SIGNED_OUT: state = tr("Signed out"); break;
+            case proto::HostStatus::DESKTOP_UNLOCKED: state = tr("Desktop unlocked"); break;
+            case proto::HostStatus::DESKTOP_LOCKED: state = tr("Desktop locked"); break;
+            case proto::HostStatus::DESKTOP_DISCONNECTED: state = tr("User session disconnected"); break;
+            default: break;
+        }
+        item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, state);
+        item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,
+            tr("Checked at %1; sample age: %2 seconds")
+                .arg(QDateTime::currentDateTime().toString(Qt::ISODate))
+                .arg(details.details_age_seconds()));
+        return;
+    }
+}
+
 void AddressBookTab::onOnlineCheckerFinished()
 {
     LOG(LS_INFO) << "Online checked finished";

@@ -661,4 +661,9 @@ void Server::checkForUpdates()
 #endif // defined(OS_WIN)
 }
 
+proto::HostStatus Server::hostStatus(base::HostId host_id) const
+{
+    return user_session_manager_ ? user_session_manager_->hostStatus(host_id) : proto::HostStatus();
+}
+
 } // namespace host

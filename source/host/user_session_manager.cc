@@ -32,6 +32,8 @@
 #include "host/client_session.h"
 #include "host/host_ipc_storage.h"
 #include "host/user_session.h"
+#include "base/net/adapter_enumerator.h"
+#include <set>
 
 #if defined(OS_WIN)
 #include "base/win/desktop.h"
@@ -777,6 +779,52 @@ void UserSessionManager::addUserSession(const base::Location& location, base::Se
     LOG(LS_INFO) << "Start user session: " << session_id;
     sessions_.emplace_back(std::move(user_session));
     sessions_.back()->start(router_state_);
+}
+
+proto::HostStatus UserSessionManager::hostStatus(base::HostId host_id) const
+{
+    proto::HostStatus result;
+#if defined(OS_WIN)
+    // Match the Windows session behind this Host ID (including distinct RDP IDs).
+    for (const auto& session : sessions_)
+    {
+        if (session->hostId() != host_id)
+            continue;
+        base::win::SessionInfo info(session->sessionId());
+        if (info.isValid())
+        {
+            if (info.userName().empty())
+                result.set_desktop_state(proto::HostStatus::DESKTOP_SIGNED_OUT);
+            else if (info.connectState() == base::win::SessionInfo::ConnectState::DISCONNECTED)
+                result.set_desktop_state(proto::HostStatus::DESKTOP_DISCONNECTED);
+            else if (info.connectState() == base::win::SessionInfo::ConnectState::ACTIVE &&
+                     info.isLockStateKnown())
+                result.set_desktop_state(info.isUserLocked() ?
+                    proto::HostStatus::DESKTOP_LOCKED : proto::HostStatus::DESKTOP_UNLOCKED);
+        }
+        break;
+    }
+    std::set<std::string> addresses;
+    for (base::AdapterEnumerator adapter; !adapter.isAtEnd(); adapter.advance())
+    {
+        for (base::AdapterEnumerator::IpAddressEnumerator ip(adapter); !ip.isAtEnd(); ip.advance())
+        {
+            const std::string address = ip.address();
+            // All assigned IPv4 interfaces, including VPN. Never substitute the relay-facing IP.
+            if (address.empty() || address.find(':') != std::string::npos ||
+                address == "0.0.0.0" || address.compare(0, 4, "127.") == 0)
+                continue;
+            addresses.insert(address);
+        }
+    }
+    for (const auto& address : addresses)
+    {
+        if (result.local_ip_size() == 32) break;
+        result.add_local_ip(address);
+    }
+    result.set_details_available(true);
+#endif
+    return result;
 }
 
 } // namespace host

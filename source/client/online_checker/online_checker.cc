@@ -208,4 +208,12 @@ void OnlineChecker::onRouterCheckerFinished()
     }
 }
 
+void OnlineChecker::onRouterCheckerDetails(int computer_id, const proto::HostStatus& details)
+{
+    ui_task_runner_.postTask([this, computer_id, details]()
+    {
+        if (delegate_) delegate_->onOnlineCheckerDetails(computer_id, details);
+    });
+}
+
 } // namespace client

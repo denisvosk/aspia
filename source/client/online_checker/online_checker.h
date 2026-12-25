@@ -48,6 +48,7 @@ public:
 
         virtual void onOnlineCheckerResult(int computer_id, bool online) = 0;
         virtual void onOnlineCheckerFinished() = 0;
+        virtual void onOnlineCheckerDetails(int, const proto::HostStatus&) {}
     };
 
     struct Computer
@@ -74,6 +75,7 @@ protected:
     // OnlineCheckerRouter::Delegate implemenation.
     void onRouterCheckerResult(int computer_id, bool online) final;
     void onRouterCheckerFinished() final;
+    void onRouterCheckerDetails(int computer_id, const proto::HostStatus& details) final;
 
 private:
     base::Thread io_thread_;

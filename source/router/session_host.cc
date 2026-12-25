@@ -88,6 +88,14 @@ void SessionHost::onSessionMessageReceived(uint8_t /* channel_id */, const base:
     {
         readSessionAudit(message->session_audit_event());
     }
+    else if (message->has_live_status())
+    {
+        const auto& report = message->live_status();
+        // A Host can report only its own assigned IDs. Bound all untrusted metadata.
+        if (hasHostId(report.host_id()) && report.details().ByteSizeLong() <= 4096 &&
+            report.details().local_ip_size() <= 32)
+            live_status_[report.host_id()] = {report.details(), std::chrono::steady_clock::now()};
+    }
     else if (message->has_inventory_snapshot())
     {
         const auto& snapshot = message->inventory_snapshot();
@@ -121,6 +129,7 @@ void SessionHost::readHostIdRequest(const proto::HostIdRequest& host_id_request)
     proto::HostIdResponse* host_id_response = message->mutable_host_id_response();
     host_id_response->set_session_audit_supported(server().auditStore() != nullptr);
     host_id_response->set_inventory_supported(server().inventoryStore() != nullptr);
+    host_id_response->set_live_status_supported(true);
     base::ByteArray key_hash;
 
     if (host_id_request.type() == proto::HostIdRequest::NEW_ID)
@@ -218,6 +227,7 @@ void SessionHost::readResetHostId(const proto::ResetHostId& reset_host_id)
                 server().auditStore()->observeHost(host_id, computerName(), osName(), address(), now, false);
                 server().auditStore()->interruptHost(host_id);
             }
+            live_status_.erase(host_id);
             host_id_list_.erase(it);
             return;
         }
@@ -244,6 +254,26 @@ void SessionHost::readSessionAudit(const proto::SessionAuditRecord& record)
     if (!accepted)
         LOG(LS_ERROR) << "Session audit report rejected or could not be committed";
     sendMessage(proto::ROUTER_CHANNEL_ID_SESSION, response);
+}
+
+proto::HostStatus SessionHost::hostStatus(base::HostId host_id) const
+{
+    proto::HostStatus result;
+    const auto it = live_status_.find(host_id);
+    if (it != live_status_.end())
+    {
+        const auto age = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - it->second.received).count();
+        if (age >= 0 && age <= 45)
+        {
+            result = it->second.details;
+            result.set_details_age_seconds(static_cast<uint32_t>(age));
+        }
+    }
+    // Use authenticated identity and actual Router session state, not Host-supplied values.
+    result.set_computer_name(computerName());
+    result.set_status(proto::HostStatus::STATUS_ONLINE);
+    return result;
 }
 
 } // namespace router

@@ -159,6 +159,7 @@ void OnlineCheckerRouter::onTcpMessageReceived(
     const Computer& computer = computers_.front();
 
     delegate_->onRouterCheckerResult(computer.computer_id, online);
+    delegate_->onRouterCheckerDetails(computer.computer_id, message.host_status());
 
     computers_.pop_front();
     checkNextComputer();
