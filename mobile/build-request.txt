@@ -1,0 +1,4 @@
+Owner-authorized build: 2026-12-25
+Aspia+ Mobile 2.7.2-mobile.16, ARM64, same package ID and signing identity.
+Build the address-book editor IME fix; run all existing source, package and Android 12 startup checks.
+Retain temporary artifacts for two days. Do not deploy to an update server.

@@ -2,9 +2,9 @@ name: Aspia+ Mobile development - cached APK and startup test
 
 on:
   push:
-    branches: ['feature/mobile15-preserve-wallpaper']
+    branches: ['fix/mobile16-book-editor']
     paths:
-      - 'mobile/**'
+      - 'mobile/build-request.txt'
       - '.github/workflows/mobile-dev-build.yml'
   workflow_dispatch:
 

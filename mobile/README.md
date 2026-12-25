@@ -1,3 +1,7 @@
+# Сборка 25 декабря 2026 — Mobile16
+
+Исправлен расчёт отступа экранной клавиатуры в редакторе адресной книги: пустой прямоугольник клавиатуры больше не скрывает форму целиком. Сохранены прежний package ID, подпись и совместимость со старым Host. Версия APK: `2.7.2-mobile.16` (внутренний код 20702016, чтобы Android предложил обновление поверх Mobile15). Локальные проверки пройдены; успешная сборка не заменяет проверку на телефоне.
+
 # Mobile16 — address book editor IME fix (source candidate)
 
 Based on Mobile15, with the same package ID and signing certificate requirement.
@@ -12,7 +16,9 @@ Based on Mobile15, with the same package ID and signing certificate requirement.
 Run `python mobile/prepare-source.py --output mobile-src`, then
 `python mobile/test_mobile16_book_editor.py mobile-src`.
 The existing manual `mobile-dev-build.yml` also runs this regression before building.
-No Actions run was started for this candidate. APK/device acceptance remains pending.
+The owner authorized the Mobile16 ARM64 build on 2026-12-25. CI and device acceptance remain pending.
+On this branch, only a change to `mobile/build-request.txt` or the workflow triggers a build;
+ordinary source/documentation pushes do not spend build minutes.
 On the affected device, check name -> ID -> password -> comment, keyboard hide/Back, rotation,
 long ID, floating keyboard, Save/reopen and master-password locking after backgrounding.
 
@@ -20,7 +26,7 @@ long ID, floating keyboard, Save/reopen and master-password locking after backgr
 
 # Continuous Android development
 
-Keep `feature/mobile15-preserve-wallpaper` as the single mobile development branch.
+The Mobile16 candidate branch is `fix/mobile16-book-editor`; Mobile15 remains the previous baseline.
 Use `.github/workflows/mobile-dev-build.yml` for subsequent builds. Old branches remain historical snapshots.
 The sole final APK version is `mobile/source-lock.json`; increment it for a new installable release, not for every code or CI fix.
 
