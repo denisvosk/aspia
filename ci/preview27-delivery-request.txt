@@ -1,0 +1,3 @@
+Deliver the completed Preview 27 website archive requested by the owner.
+Transfer only; no compilation, no deployment, no publication, no updater changes.
+Verify the successful source runs and the immutable release asset SHA-256.

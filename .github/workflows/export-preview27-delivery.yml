@@ -1,0 +1,59 @@
+name: Export verified Preview 27 website archive
+on:
+  push:
+    branches: ['release/preview27-delivery']
+    paths: ['ci/preview27-delivery-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve and verify the already built website ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", "repos/" + repo + "/" + path], text=True))
+          expected = {
+              51795952217: "c4d98e817af279bd3afabb3cb57464d1f8f0d845",
+              51795952207: "c4d98e817af279bd3afabb3cb57464d1f8f0d845",
+              51796014365: "f445ef86e16fc7c255aa72c9c6adedc88538c1d5",
+          }
+          for run_id, sha in expected.items():
+              run = api("actions/runs/" + str(run_id))
+              if run["conclusion"] != "success" or run["head_sha"] != sha:
+                  raise RuntimeError("Source run has not passed for the expected commit")
+          release = api("releases/497415330")
+          tag = "v2.7.2-audit-inventory-preview.27"
+          if release["tag_name"] != tag or release["target_commitish"] != expected[51795952217]:
+              raise RuntimeError("Release identity mismatch")
+          name = "aspia-downloads-" + tag + ".zip"
+          asset = next(a for a in release["assets"] if a["name"] == name)
+          expected_hash = "97c8e93cb6674012095a242a435bbf9d681b73b5b20ecd0b9a134232397a1ec6"
+          if asset["digest"] != "sha256:" + expected_hash:
+              raise RuntimeError("Release asset has changed since verification")
+          pathlib.Path("delivery").mkdir()
+          subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", "delivery"], check=True)
+          file = pathlib.Path("delivery") / name
+          if file.stat().st_size != asset["size"] or hashlib.sha256(file.read_bytes()).hexdigest() != expected_hash:
+              raise RuntimeError("Downloaded archive checksum mismatch")
+          receipt = {"tag": tag, "source_commit": expected[51795952217], "asset_id": asset["id"],
+                     "filename": name, "sha256": expected_hash, "size_bytes": file.stat().st_size,
+                     "validated_runs": expected, "recompiled": False}
+          pathlib.Path("delivery/export-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print("Verified existing website ZIP; no sources compiled and no release published.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aspia-preview27-website-delivery
+          path: delivery
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
