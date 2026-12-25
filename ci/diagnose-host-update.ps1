@@ -18,6 +18,39 @@ $python = (Get-Command python.exe).Source
 $server = $null
 $started = [DateTime]::UtcNow
 try {
+    # Match the preceding upgrade gate's retained configuration, using only
+    # already-built, hash-pinned packages. No candidate source is compiled.
+    $original = Join-Path $work 'aspia-host-2.7.0-x86_64.msi'
+    Invoke-WebRequest 'https://github.com/dchapyshev/aspia/releases/download/v2.7.0/aspia-host-2.7.0-x86_64.msi' -OutFile $original
+    if ((Get-FileHash $original -Algorithm SHA256).Hash.ToLower() -ne '8ba2a5dbb716edfb7bbd72483163111f9efd6e978ae0f81a0769842970331d5d') { throw 'Original Host checksum mismatch.' }
+    gh release download 'v2.7.1-clipboard-preview.20' --repo $env:GITHUB_REPOSITORY --pattern 'aspia-host-2.7.1-x86_64.msi' --dir $work --clobber
+    if ($LASTEXITCODE) { throw 'Cannot obtain retained preview20.' }
+    $previous = Join-Path $work 'aspia-host-2.7.1-x86_64.msi'
+    if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLower() -ne 'ece4cdb9a1b669cce65af3603e23cd852fbf85eb2c3206231114a4cf989637d6') { throw 'Preview20 checksum mismatch.' }
+    function Invoke-Setup([string]$verb, [string]$path) {
+        $p = Start-Process msiexec.exe -ArgumentList @($verb, "`"$path`"", '/qn', '/norestart') -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "Previous-state setup failed: $($p.ExitCode)" }
+    }
+    Invoke-Setup '/i' $original
+    (Get-Service aspia-host-service).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    Stop-Service aspia-host-service
+    $configPath = Join-Path $env:ProgramData 'aspia/host.json'
+    $seed = if (Test-Path $configPath) { Get-Content $configPath -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+    $seed['PreviewUpgradeTest'] = [Guid]::NewGuid().ToString()
+    $seed['RouterEnabled'] = $false
+    $seed['RouterAddress'] = '127.0.0.1'
+    $seed['UpdateServer'] = 'https://updates.invalid.test'
+    $seed['AutoUpdateEnabled'] = $false
+    $seed['LastUpdateCheck'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    New-Item -ItemType Directory -Force (Split-Path $configPath) | Out-Null
+    $seed | ConvertTo-Json -Depth 30 | Set-Content $configPath -Encoding utf8
+    Start-Service aspia-host-service
+    Invoke-Setup '/i' $old
+    Invoke-Setup '/x' $old
+    Invoke-Setup '/i' $previous
+    Invoke-Setup '/i' $old
+    Invoke-Setup '/x' $old
+    Write-Host 'Prepared retained configuration through 2.7.0 and preview20 upgrades using published 2.7.2 packages.'
     $server = Start-Process $python -ArgumentList @("`"$fixture`"", '--msi', "`"$old`"", '--arch', 'x86_64', '--version', '2.7.3', '--ready', "`"$ready`"", '--requests', "`"$requests`"", '--probe-only') -PassThru -RedirectStandardError (Join-Path $out 'fixture-stderr.log')
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     while (!(Test-Path $ready)) {
@@ -37,6 +70,7 @@ try {
     $config['AutoUpdateEnabled'] = 'true'
     $config['UpdateCheckFrequency'] = '1'
     $config['LastUpdateCheck'] = '0'
+    $config['AutoUpgradeSentinel'] = [Guid]::NewGuid().ToString()
     $config | ConvertTo-Json -Depth 30 | Set-Content $configPath -Encoding utf8
     Start-Service aspia-host-service
     Write-Host 'Unchanged 2.7.2 service: waiting for its five-minute timer; no MSI payload will be delivered.'

@@ -1,1 +1,1 @@
-Capture updater logs from retained 2.7.2 x64 without rebuilding or installing a candidate.
+Capture updater logs after previous upgrade state, using retained MSI only. Diagnostic 2.
