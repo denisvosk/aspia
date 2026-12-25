@@ -1,1 +1,1 @@
-Capture updater logs after previous upgrade state, using retained MSI only. Diagnostic 2.
+Capture updater logs after previous upgrade state with access to retained draft MSI. Diagnostic 3.

@@ -5,7 +5,9 @@ on:
     paths: ['ci/host273-diagnostic-request.txt']
   workflow_dispatch:
 permissions:
-  contents: read
+  # GitHub exposes retained draft releases only to a token with push access.
+  # This job downloads pinned assets only; it never creates/edits a release.
+  contents: write
 concurrency:
   group: host-update-diagnostic-${{ github.ref }}
   cancel-in-progress: false
