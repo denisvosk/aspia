@@ -1,6 +1,7 @@
 """Loopback-only update server for the isolated Windows CI upgrade test."""
 import argparse
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -12,6 +13,8 @@ def main():
     p.add_argument('--version', required=True)
     p.add_argument('--ready', required=True, type=Path)
     p.add_argument('--requests', required=True, type=Path)
+    p.add_argument('--probe-only', action='store_true',
+                   help='Record the download request but withhold the MSI body for diagnosis.')
     args = p.parse_args()
     payload = args.msi.read_bytes()
     class Handler(BaseHTTPRequestHandler):
@@ -40,6 +43,12 @@ def main():
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
+            if args.probe_only and u.path == '/host.msi':
+                # The diagnostic stops the service before shutting this server down.
+                # Never deliver a different-version package as a candidate upgrade.
+                time.sleep(45)
+                self.close_connection = True
+                return
             self.wfile.write(body)
         def log_message(self, *args):
             pass

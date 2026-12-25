@@ -1,0 +1,29 @@
+name: Diagnose retained Host updater without rebuilding
+on:
+  push:
+    branches: ['release/host273-console-status']
+    paths: ['ci/host273-diagnostic-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: host-update-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Capture retained 2.7.2 service updater trace
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci/diagnose-host-update.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host272-update-diagnostic
+          path: updater-diagnostic/
+          if-no-files-found: error
+          retention-days: 1
