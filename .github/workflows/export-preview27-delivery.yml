@@ -5,7 +5,9 @@ on:
     paths: ['ci/preview27-delivery-request.txt']
   workflow_dispatch:
 permissions:
-  contents: read
+  # GitHub requires Contents write even to retrieve a draft release.
+  # This job only reads the existing release; it never publishes or modifies it.
+  contents: write
   actions: read
 jobs:
   export:

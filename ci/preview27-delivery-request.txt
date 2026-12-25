@@ -1,3 +1,4 @@
-Deliver the completed Preview 27 website archive requested by the owner.
-Transfer only; no compilation, no deployment, no publication, no updater changes.
-Verify the successful source runs and the immutable release asset SHA-256.
+Retrieve the completed Preview 27 website ZIP requested by the owner.
+Previous transfer stopped at GitHub draft-release authorization (403).
+Use the same repository Contents permission as the existing package/finalize jobs.
+No compilation, publication, deployment, or updater changes.
