@@ -1,7 +1,7 @@
 {
   "product": "Aspia+ Mobile",
-  "version": "2.7.2-mobile.15",
-  "version_code": 20702015,
+  "version": "2.7.2-mobile.16",
+  "version_code": 20702016,
   "application_id": "org.aspiaplus.client",
   "architecture": "arm64-v8a",
   "minimum_android_sdk": 31,
@@ -14,11 +14,11 @@
   "qt_version": "6.11.1",
   "ndk_version": "27.2.12479018",
   "jdk_version": "21",
-  "release_date": "2026-11-24",
+  "release_date": "2026-12-25",
   "signing_certificate_sha256": "9cbb086bc631621623b99fc77957ccbd932ff4a83b7436c2d05d3e9e4891a71c",
   "overlay_file": "upgrade-mobile-v2.py",
   "overlay_sha256": "91c8d1f446bcfbf2d10807c7b01c597f71c673f421c2216a5625e151da910654",
-  "build_state": "Mobile15 source candidate based on corrected Mobile14 (rebuild not yet accepted); Android wallpaper option removed and preservation enforced in legacy and modern outgoing configuration. CI and live Host checks pending.",
+  "build_state": "Mobile16 source candidate: repair book editor IME geometry; native regression tests passed; Android device acceptance pending.",
   "book_transfer": "local_aab_only",
   "startup_fix_file": "startup-fix.patch",
   "startup_fix_sha256": "580c934f26e66a30f68265d0e1325ad228efac3396ad37594c252b219ea34c44",
@@ -43,7 +43,7 @@
   "mobile6_overlay_file": "mobile6-uifixes.py",
   "mobile6_overlay_sha256": "aeaa0b2038fc094b69d301c5554b3232a7307dfe99605c50605b3c9c24ffd3d6",
   "mobile6_test_file": "test_mobile6_ui.py",
-  "mobile6_test_sha256": "3aec425b8b4638e4b28a26ae23cab37a4158b461d3802796f91e360d7724406e",
+  "mobile6_test_sha256": "ac9bceb701b9b434218020a5087e184330c6954859cf34ab5dafb295e181f3af",
   "mobile7_overlay_file": "mobile7-keyboard.py",
   "mobile7_overlay_sha256": "6e572d68c21c77270b3868b1074b1629d3f6145dc29c1fa3d5964dee9621f98b",
   "mobile7_test_file": "test_mobile7_keyboard.py",
@@ -85,5 +85,9 @@
   "mobile15_overlay_file": "mobile15-preserve-wallpaper.py",
   "mobile15_overlay_sha256": "ee18557f32f00b0c3fa6fe4c173cff25dfd73166065abf0445f957907ff6992a",
   "mobile15_test_file": "test_mobile15_preserve_wallpaper.py",
-  "mobile15_test_sha256": "b992fdd2d2fc452a7e7b1719f27595f5a732685dbfe224181f9bc0dbcf994a26"
+  "mobile15_test_sha256": "b992fdd2d2fc452a7e7b1719f27595f5a732685dbfe224181f9bc0dbcf994a26",
+  "mobile16_overlay_file": "mobile16-book-editor.py",
+  "mobile16_overlay_sha256": "55b93d7f53e7c41086f5ed7499d79cd0180b5f07b151e93d918ab31645d9a77b",
+  "mobile16_test_file": "test_mobile16_book_editor.py",
+  "mobile16_test_sha256": "8403e1420667a0e45cb4dd318fbe101c48c705d6e7d88e7e86caaadbb3d168e6"
 }

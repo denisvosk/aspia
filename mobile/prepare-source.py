@@ -117,6 +117,10 @@ def main() -> int:
     if hashlib.sha256(mobile15_overlay.read_bytes()).hexdigest() != lock["mobile15_overlay_sha256"]:
         raise RuntimeError("Mobile 15 wallpaper-preservation overlay checksum mismatch")
     run(sys.executable, str(mobile15_overlay), str(output), cwd=output)
+    mobile16_overlay = bundle / lock["mobile16_overlay_file"]
+    if hashlib.sha256(mobile16_overlay.read_bytes()).hexdigest() != lock["mobile16_overlay_sha256"]:
+        raise RuntimeError("Mobile 16 book editor overlay checksum mismatch")
+    run(sys.executable, str(mobile16_overlay), str(output), cwd=output)
     # Only the final APK version is controlled by source-lock.json.
     # Historical overlays remain unchanged and hash-pinned.
     version = lock["version"]

@@ -105,6 +105,8 @@ jobs:
         run: python "$GITHUB_WORKSPACE/mobile/test_mobile14_popup_buffer.py" .
       - name: Guard Mobile15 wallpaper preservation on both protocols
         run: python "$GITHUB_WORKSPACE/mobile/test_mobile15_preserve_wallpaper.py" .
+      - name: Test Mobile16 book editor IME geometry
+        run: python "$GITHUB_WORKSPACE/mobile/test_mobile16_book_editor.py" .
       - name: Native build tools
         run: |
           sudo apt-get update
@@ -278,7 +280,7 @@ jobs:
         with:
           name: aspia-plus-mobile-android-arm64
           path: mobile-src/mobile-artifacts
-          retention-days: 30
+          retention-days: 2
           if-no-files-found: error
       - name: Preserve a failed package-check report
         if: failure()
@@ -286,7 +288,7 @@ jobs:
         with:
           name: aspia-mobile-package-check-failure
           path: mobile-src/mobile-artifacts/package-check.json
-          retention-days: 14
+          retention-days: 2
           if-no-files-found: warn
       - name: Compiler cache statistics
         if: always() && steps.ccache-restore.outcome == 'success'
@@ -381,5 +383,5 @@ jobs:
         with:
           name: aspia-mobile-api31-startup-evidence
           path: startup-evidence
-          retention-days: 14
+          retention-days: 2
           if-no-files-found: warn

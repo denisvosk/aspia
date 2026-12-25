@@ -1,3 +1,23 @@
+# Mobile16 — address book editor IME fix (source candidate)
+
+Based on Mobile15, with the same package ID and signing certificate requirement.
+
+- `KeyboardInset` treated an empty keyboard rectangle as a full-window bottom margin.
+- It also divided logical window coordinates by display scaling and mixed them with global coordinates.
+- The new calculation ignores unknown/floating geometry, respects already-resized windows,
+  and preserves 160 logical pixels for navigation during malformed IME transitions.
+- Focus scrolling now moves only clipped fields. The master-password gate is unchanged.
+- Native regression tests compile and execute the actual production geometry helper.
+
+Run `python mobile/prepare-source.py --output mobile-src`, then
+`python mobile/test_mobile16_book_editor.py mobile-src`.
+The existing manual `mobile-dev-build.yml` also runs this regression before building.
+No Actions run was started for this candidate. APK/device acceptance remains pending.
+On the affected device, check name -> ID -> password -> comment, keyboard hide/Back, rotation,
+long ID, floating keyboard, Save/reopen and master-password locking after backgrounding.
+
+## Previous version
+
 # Continuous Android development
 
 Keep `feature/mobile15-preserve-wallpaper` as the single mobile development branch.
