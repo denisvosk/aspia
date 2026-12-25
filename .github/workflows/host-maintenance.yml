@@ -140,6 +140,19 @@ jobs:
         run: ./ci/package-host-maintenance.ps1 -Arch "${{ matrix.arch }}"
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Preserve built candidates and updater trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host273-candidate-${{ matrix.arch }}
+          path: |
+            preview/aspia-host-2.7.3-*.msi
+            preview/aspia-console-2.7.3-*.msi
+            preview/candidate-info-*.json
+            preview/auto-upgrade-*.trace.log
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: ignore
   finalize:
     name: Verify four packages and export update delivery
     needs: [audit, windows]

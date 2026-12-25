@@ -69,6 +69,14 @@ try {
 
 $hostMsi = Join-Path $out "aspia-host-$version-$packageArch.msi"
 & (Join-Path $PSScriptRoot 'test-host-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version
+$candidateSha = (git -C $root rev-parse HEAD).Trim()
+if ($LASTEXITCODE -or $candidateSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve candidate identity.' }
+$candidateHashes = [ordered]@{}
+foreach ($product in 'host','console') {
+    $name = "aspia-$product-$version-$packageArch.msi"
+    $candidateHashes[$name] = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLower()
+}
+[ordered]@{ version=$version; architecture=$packageArch; source_commit=$candidateSha; workflow_run_id=$env:GITHUB_RUN_ID; status='candidate awaiting automatic upgrade gate'; msi_sha256=$candidateHashes } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out "candidate-info-$packageArch.json") -Encoding utf8
 & (Join-Path $PSScriptRoot 'test-host-auto-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version
 $sha = (git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve source commit.' }

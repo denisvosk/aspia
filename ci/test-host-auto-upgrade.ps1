@@ -3,6 +3,7 @@ param([Parameter(Mandatory=$true)][string]$NewMsi,
       [ValidateSet('x86','x64')][string]$Arch,
       [Parameter(Mandatory=$true)][string]$ExpectedVersion)
 $ErrorActionPreference = 'Stop'
+$testStarted = [DateTime]::UtcNow
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'Disposable GitHub runner required.' }
 $root = Split-Path $PSScriptRoot -Parent
 $work = Join-Path $env:RUNNER_TEMP 'aspia-real-auto-upgrade'
@@ -77,6 +78,18 @@ try {
     Write-Host "PASS: automatic Host 2.7.2 -> $ExpectedVersion ($packageArch), exact binaries and preserved configuration."
 } catch {
     if (Test-Path $requests) { Get-Content $requests -Tail 15 }
+    # Flush the service log before the disposable runner is torn down.
+    $service = Get-Service aspia-host-service -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne 'Stopped') { Stop-Service aspia-host-service -ErrorAction Continue }
+    $trace = foreach ($dir in @((Join-Path $env:WINDIR 'Temp/aspia'), (Join-Path $env:TEMP 'aspia'))) {
+        if (Test-Path $dir) {
+            foreach ($file in Get-ChildItem $dir -File -Filter '*.log' | Where-Object { $_.LastWriteTimeUtc -ge $testStarted }) {
+                Get-Content $file.FullName | Select-String -Pattern 'server\.cc|update_checker\.cc|update_info\.cc|http_file_downloader\.cc|Version:|Git commit:' | ForEach-Object { $_.Line }
+            }
+        }
+    }
+    $trace | Set-Content (Join-Path $root "preview/auto-upgrade-$packageArch.trace.log") -Encoding utf8
+    $trace | Select-Object -Last 100 | Write-Host
     throw
 } finally {
     # Avoid another scheduled download even if cleanup follows a failed assertion.
