@@ -35,12 +35,14 @@ UpdateInfo UpdateInfo::fromXml(const base::ByteArray& buffer)
         return UpdateInfo();
     }
 
+    // RapidXML needs a writable, NUL-terminated string. Own the parse buffer
+    // so a network byte array is neither modified nor read past its end.
+    std::string xml_text(buffer.begin(), buffer.end());
     rapidxml::xml_document<> xml;
 
     try
     {
-        xml.parse<rapidxml::parse_default>(
-            reinterpret_cast<char*>(const_cast<uint8_t*>(buffer.data())));
+        xml.parse<rapidxml::parse_default>(xml_text.data());
     }
     catch (const rapidxml::parse_error& error)
     {

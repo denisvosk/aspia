@@ -171,7 +171,8 @@ add_custom_target(build_time_updater
 add_dependencies(aspia_common build_time_updater)
 
 add_executable(aspia_clipboard_tests clipboard_file_transfer_unittest.cc clipboard_content_unittest.cc
-    ../client/input_event_filter.cc ../client/input_event_filter_unittest.cc)
+    ../client/input_event_filter.cc ../client/input_event_filter_unittest.cc
+    update_info_unittest.cc)
 target_link_libraries(aspia_clipboard_tests PRIVATE aspia_common GTest::gtest_main zstd::libzstd_static)
 if (WIN32)
     target_sources(aspia_clipboard_tests PRIVATE clipboard_files_win_unittest.cc clipboard_content_win_unittest.cc)
