@@ -7,3 +7,5 @@ Verify Windows protoc CRLF output without changing binary collection or validati
 Do not publish or deploy automatically.
 
 Host legacy 2.7 compatibility hotfix: negotiate advertised Host protocol version only for 2.7 peers; keep true installed version, authenticated peer identity, access permissions and audit path unchanged. Run version unit tests and verify both x86/x64 Host MSIs. Do not deploy automatically.
+
+Owner-authorized build, 2026-12-25: Windows x86/x64 Host, Router, Console and Client, retaining version 2.7.2. Include local-address/session-status fields and saved operator checklist. Run all existing validation gates. Keep output as a new draft preview; do not deploy an update feed.
