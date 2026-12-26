@@ -1,4 +1,5 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+#include "build/build_config.h"
 #include "common/monitor_journal.h"
 #include <QDir>
 #include <QFile>

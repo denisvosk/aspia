@@ -63,7 +63,7 @@ jobs:
         id: cache
         with:
           path: C:/aspia-vcpkg-cache
-          key: aspia-27-v142-rel-${{ matrix.arch }}-7eb700c9-${{ github.run_id }}
+          key: aspia-27-v142-rel-${{ matrix.arch }}-7eb700c9-monitor-v1-${{ hashFiles('vcpkg.json', 'ci/triplets/*.cmake', 'ci/vcpkg-tools/vcpkg_acquire_msys.cmake') }}
           restore-keys: aspia-27-v142-rel-${{ matrix.arch }}-7eb700c9-
       - name: Validate PowerShell release scripts
         shell: pwsh
@@ -97,7 +97,7 @@ jobs:
           arch: ${{ matrix.arch }}
           toolset: 14.29
       - name: Configure and build dependencies
-        # Leave time to save completed packages even if the first Qt build times out.
+        # The dependency cache is saved before compiling project code.
         timeout-minutes: 100
         run: |
           $env:VCPKG_ROOT = "$env:GITHUB_WORKSPACE/vcpkg4aspia"
@@ -126,6 +126,21 @@ jobs:
             }
             exit $failure
           }
+      - name: Check dependency cache size
+        id: cache-size
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $bytes = (Get-ChildItem $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host "Dependency cache: $bytes bytes"
+          if ($bytes -gt 0 -and $bytes -le 1GB) { 'save=true' >> $env:GITHUB_OUTPUT }
+          else { Write-Warning 'Dependency cache is empty or exceeds the 1 GiB per-architecture storage bound; not saving.' }
+      - name: Save reusable dependencies
+        if: steps.cache-size.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:/aspia-vcpkg-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Build
         run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests aspia_diagnostic_report_tests aspia_monitor_journal_tests aspia_router_authorization_tests aspia_cleanup_windows_tests aspia_monitoring_model_tests
       - name: Tests
