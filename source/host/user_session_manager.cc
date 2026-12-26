@@ -786,7 +786,7 @@ void UserSessionManager::addUserSession(const base::Location& location, base::Se
 proto::HostStatus UserSessionManager::hostStatus(base::HostId host_id) const
 {
     proto::HostStatus result;
-    result.set_host_version(base::utf8FromUtf16(base::Version::kCurrentShortVersion.toString(3)));
+    result.set_host_version(base::utf8FromUtf16(base::Version::kCurrentFullVersion.toString(4)));
 #if defined(OS_WIN)
     // Match the Windows session behind this Host ID (including distinct RDP IDs).
     for (const auto& session : sessions_)
