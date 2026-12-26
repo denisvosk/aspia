@@ -77,7 +77,7 @@ std::unique_ptr<ClientSession> ClientSession::create(proto::SessionType session_
 
         case proto::SESSION_TYPE_SYSTEM_INFO:
             return std::unique_ptr<ClientSessionSystemInfo>(
-                new ClientSessionSystemInfo(std::move(channel)));
+                new ClientSessionSystemInfo(std::move(channel), std::move(task_runner)));
 
         case proto::SESSION_TYPE_TEXT_CHAT:
             return std::unique_ptr<ClientSessionTextChat>(

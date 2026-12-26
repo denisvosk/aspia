@@ -66,6 +66,9 @@ private:
     bool restartService();
 
     Ui::ConfigDialog ui;
+    QCheckBox* diagnostic_modules_[6] = {};
+    QSpinBox* diagnostic_disk_ = nullptr;
+    QSpinBox* diagnostic_shadows_ = nullptr;
 
     enum class ServiceState { NOT_INSTALLED, ACCESS_DENIED, NOT_STARTED, STARTED };
     ServiceState service_state_;

@@ -36,7 +36,7 @@ public:
     User(User&& other) noexcept = default;
     User& operator=(User&& other) noexcept = default;
 
-    enum Flags { ENABLED = 1 };
+    enum Flags { ENABLED = 1, DIAGNOSTICS_READ = 2 };
 
     static const size_t kMaxUserNameLength = 64;
     static const size_t kMinPasswordLength = 1;

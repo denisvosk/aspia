@@ -557,6 +557,7 @@ message SystemInfoRequest
     string category = 1;
     // Fields 2 - 10: Reserved.
     EventLogsData event_logs_data = 11;
+    DiagnosticsRequest diagnostics = 12;
 }
 
 message SystemInfoFooter
@@ -592,5 +593,54 @@ message SystemInfo
     LocalUsers local_users            = 24;
     LocalUserGroups local_user_groups = 25;
     Processes processes               = 26;
+    DiagnosticsReport diagnostics     = 27;
     SystemInfoFooter footer           = 128000;
+}
+
+// Read-only administrative diagnostics. Never accepts scripts, paths or XPath from a peer.
+message DiagnosticsRequest {
+    // Zero = snapshot, 1 = System, 2 = Application, 3 = Defender, 4 = Kaspersky Event Log.
+    uint32 channel = 1;
+    uint32 days = 2; // Host clamps to 1..35.
+    uint64 before_record = 3; // Reverse pagination; zero starts at newest retained event.
+    uint32 limit = 4; // Host clamps to 1..100; response <= 1 MiB.
+}
+message DiagnosticCheck {
+    enum State { UNKNOWN = 0; OK = 1; WARNING = 2; CRITICAL = 3; DISABLED = 4; }
+    string key = 1;
+    State state = 2;
+    string detail = 3;
+    uint64 value = 4;
+    uint64 total = 5;
+    uint64 maximum = 6;
+}
+message DiagnosticEvent {
+    uint64 record_id = 1;
+    uint32 event_id = 2;
+    uint32 level = 3; // Native Windows levels, not an inferred diagnosis.
+    int64 time_utc = 4;
+    string provider = 5;
+    string message = 6;
+    string xml = 7;
+    bool truncated = 8;
+}
+message DiagnosticsReport {
+    enum Status { UNKNOWN = 0; SUCCESS = 1; DISABLED = 2; ACCESS_DENIED = 3;
+        UNAVAILABLE = 4; BUSY = 5; }
+    Status status = 1;
+    int64 collected_at = 2;
+    string computer_name = 3;
+    string host_version = 4;
+    repeated DiagnosticCheck checks = 5;
+    uint32 channel = 6;
+    repeated DiagnosticEvent events = 7;
+    uint64 next_before_record = 8;
+    bool more = 9;
+    string note = 10;
+    // Native Windows logs are finite. A report never promises complete history.
+    uint64 oldest_record = 11;
+    uint64 newest_record = 12;
+    uint32 days = 13;
+    uint32 enabled_modules = 14;
+    repeated uint32 event_channels = 15;
 }

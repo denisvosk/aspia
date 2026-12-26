@@ -28,9 +28,12 @@
 #include <optional>
 #include <memory>
 
+class QTabWidget;
+
 namespace console {
 
 class ComputerItem;
+class DiagnosticWidget;
 
 class AddressBookTab final
     : public QWidget,
@@ -76,6 +79,7 @@ public slots:
     void removeComputer();
     void startOnlineChecker();
     void stopOnlineChecker();
+    void showDiagnostics();
 
 signals:
     void sig_addressBookChanged(bool changed);
@@ -123,7 +127,11 @@ private:
     static void showOpenError(QWidget* parent, const QString& message);
     static void showSaveError(QWidget* parent, const QString& message);
 
+    void updateDiagnosticIcons();
+    void ensureDiagnostics();
     Ui::AddressBookTab ui;
+    QTabWidget* diagnostic_tabs_ = nullptr;
+    DiagnosticWidget* diagnostics_ = nullptr;
 
     QString file_path_;
     std::string key_;

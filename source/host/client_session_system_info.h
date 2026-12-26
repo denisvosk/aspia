@@ -21,13 +21,15 @@
 
 #include "base/macros_magic.h"
 #include "host/client_session.h"
+#include "host/diagnostic_collector.h"
+#include <chrono>
 
 namespace host {
 
 class ClientSessionSystemInfo final : public ClientSession
 {
 public:
-    explicit ClientSessionSystemInfo(std::unique_ptr<base::TcpChannel> channel);
+    ClientSessionSystemInfo(std::unique_ptr<base::TcpChannel> channel, std::shared_ptr<base::TaskRunner> runner);
     ~ClientSessionSystemInfo() final;
 
 protected:
@@ -37,6 +39,8 @@ protected:
     void onWritten(uint8_t channel_id, size_t pending) final;
 
 private:
+    DiagnosticCollector diagnostics_;
+    std::chrono::steady_clock::time_point last_diagnostic_request_;
     DISALLOW_COPY_AND_ASSIGN(ClientSessionSystemInfo);
 };
 

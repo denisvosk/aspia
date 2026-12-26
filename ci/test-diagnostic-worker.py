@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Read-only collector smoke on the isolated Windows runner; never a fleet command."""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--service', type=Path, required=True)
+    parser.add_argument('--protoc', type=Path, required=True)
+    parser.add_argument('--schema', type=Path, required=True)
+    parser.add_argument('--config', type=Path, required=True)
+    args = parser.parse_args()
+    if os.name != 'nt' or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_OS') != 'Windows':
+        raise RuntimeError('This smoke test requires an isolated GitHub Windows runner')
+    spec = importlib.util.spec_from_file_location('inventory_probe', Path(__file__).with_name('test-inventory-worker.py'))
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    service, protoc, schema, config = (p.resolve(strict=True) for p in (args.service, args.protoc, args.schema, args.config))
+    original = config.read_bytes()
+    settings = json.loads(original.decode('utf-8-sig'))
+
+    def request(modules, channel, limit=5):
+        settings['DiagnosticModules'] = str(modules)
+        prepared = json.dumps(settings, ensure_ascii=False).encode('utf-8')
+        config.write_bytes(prepared)
+        code, payload, _ = probe.run_bounded([service, f'--diagnostics-stdout={channel},1,0,{limit}'],
+            timeout=35, stdout_limit=1024 * 1024, cwd=service.parent)
+        if code or not payload:
+            raise RuntimeError(f'Diagnostic helper failed: code={code}, bytes={len(payload)}')
+        if config.read_bytes() != prepared:
+            raise RuntimeError('Read-only diagnostic helper changed Host settings')
+        code, text, _ = probe.run_bounded([protoc, '--decode=proto.system_info.DiagnosticsReport',
+            f'--proto_path={schema.parent}', schema.name], data=payload, timeout=10,
+            stdout_limit=2 * 1024 * 1024, cwd=schema.parent)
+        if code:
+            raise RuntimeError('Collector output is not a valid DiagnosticsReport')
+        return text.decode('utf-8')
+
+    try:
+        disabled = request(0, 0)
+        if not re.search(r'^status: DISABLED\r?$', disabled, re.M) or re.search(r'^(events|checks) \{', disabled, re.M):
+            raise RuntimeError('Disabled modules leaked diagnostic data')
+        disk = request(4, 0)
+        if not re.search(r'^status: SUCCESS\r?$', disk, re.M) or 'key: "system_disk"' not in disk:
+            raise RuntimeError('System volume query failed')
+        if not re.search(r'^host_version: "\d+\.\d+\.\d+\.\d+"\r?$', disk, re.M):
+            raise RuntimeError('Diagnostic identity omitted the full Host version')
+        snapshot = request(63, 0)
+        if not re.search(r'^status: SUCCESS\r?$', snapshot, re.M) or 'key: "antivirus"' not in snapshot or 'key: "shadow_copies"' not in snapshot:
+            raise RuntimeError('Antivirus/VSS provider failed to return a state (unknown is allowed)')
+        channel_denied = request(4, 1)
+        if not re.search(r'^status: DISABLED\r?$', channel_denied, re.M):
+            raise RuntimeError('A disabled event source was queried')
+        system = request(16, 1)
+        if not re.search(r'^status: SUCCESS\r?$', system, re.M):
+            raise RuntimeError('Native System event query failed')
+        if len(re.findall(r'^events \{', system, re.M)) > 5:
+            raise RuntimeError('Collector exceeded the event page bound')
+        # No raw host names, paths or native event text in public CI output.
+        print('Installed diagnostic helper: opt-out, source policy, system volume, full version and native event bounds passed.')
+    finally:
+        config.write_bytes(original)
+
+
+if __name__ == '__main__':
+    main()

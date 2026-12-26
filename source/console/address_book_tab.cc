@@ -34,12 +34,16 @@
 #include "console/computer_item.h"
 #include "console/open_address_book_dialog.h"
 #include "console/settings.h"
+#include "console/diagnostic_widget.h"
+#include "console/diagnostic_report.h"
 #include "qt_base/application.h"
 
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QTimer>
+#include <QTabWidget>
+#include <QPainter>
 
 namespace console {
 
@@ -121,6 +125,11 @@ AddressBookTab::AddressBookTab(const QString& file_path,
 
     Settings settings;
     restoreState(settings.addressBookState());
+    ui.tree_computer->setColumnWidth(ComputerItem::COLUMN_INDEX_HEALTH, 30);
+    ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH, tr("Diagnostics: click for details. Old observations retain their collection time."));
+    auto* header = ui.tree_computer->header();
+    if (header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH) == ComputerItem::COLUMN_INDEX_HEALTH)
+        header->moveSection(header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH), 1);
     connect(ui.tree_computer, &QTreeWidget::itemChanged, this,
             [this](QTreeWidgetItem* row, int column)
     {
@@ -920,7 +929,7 @@ void AddressBookTab::onGroupItemDropped()
 }
 
 //--------------------------------------------------------------------------------------------------
-void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int /* column */)
+void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int column)
 {
     LOG(LS_INFO) << "[ACTION] Computer item clicked";
 
@@ -932,6 +941,13 @@ void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int /* column 
     }
 
     emit sig_computerActivated(true);
+    if (column == ComputerItem::COLUMN_INDEX_HEALTH) {
+        showDiagnostics();
+        client::Config config; config.router_config = routerConfig();
+        config.address_or_id = QString::fromStdString(current_item->computer()->address()).toStdU16String();
+        config.port = static_cast<uint16_t>(current_item->computer()->port());
+        diagnostics_->selectEndpoint(inventoryEndpointKey(config));
+    }
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -952,7 +968,7 @@ void AddressBookTab::onComputerContextMenu(const QPoint& point)
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::onComputerItemDoubleClicked(QTreeWidgetItem* item, int column)
 {
-    if (column == ComputerItem::COLUMN_INDEX_MARKED) return;
+    if (column == ComputerItem::COLUMN_INDEX_MARKED || column == ComputerItem::COLUMN_INDEX_HEALTH) return;
     LOG(LS_INFO) << "[ACTION] Computer item double clicked";
 
     ComputerItem* current_item = dynamic_cast<ComputerItem*>(item);
@@ -1190,6 +1206,71 @@ void AddressBookTab::onOnlineCheckerFinished()
 }
 
 //--------------------------------------------------------------------------------------------------
+
+void AddressBookTab::ensureDiagnostics()
+{
+    if (diagnostics_) return;
+    diagnostic_tabs_ = new QTabWidget(this);
+    ui.verticalLayout->removeWidget(ui.splitter);
+    diagnostic_tabs_->addTab(ui.splitter, tr("Computers"));
+    diagnostics_ = new DiagnosticWidget(diagnostic_tabs_);
+    diagnostic_tabs_->addTab(diagnostics_, tr("Diagnostics"));
+    ui.verticalLayout->insertWidget(0, diagnostic_tabs_);
+    connect(diagnostics_, &DiagnosticWidget::resultChanged, this, [this]() { updateDiagnosticIcons(); });
+}
+
+void AddressBookTab::showDiagnostics()
+{
+    ensureDiagnostics();
+    // Resolve inherited credentials from the root before selecting the current subtree.
+    auto targets = inventoryTargets(*rootComputerGroup(), routerConfig(), displayName());
+    const auto* selected = currentComputerGroup();
+    QString prefix;
+    std::function<void(const proto::address_book::ComputerGroup&, QString)> locate;
+    locate = [&](const proto::address_book::ComputerGroup& group, QString path) {
+        if (!group.name().empty()) {
+            if (!path.isEmpty()) path += QStringLiteral(" / ");
+            path += QString::fromStdString(group.name());
+        }
+        if (&group == selected) prefix = path;
+        for (const auto& child : group.computer_group()) locate(child, path);
+    };
+    locate(*rootComputerGroup(), QString());
+    if (selected && selected != rootComputerGroup()) {
+        for (int i = targets.size() - 1; i >= 0; --i)
+            if (targets[i].group != prefix && !targets[i].group.startsWith(prefix + QStringLiteral(" / ")))
+                targets.removeAt(i);
+    }
+    diagnostics_->setTargets(std::move(targets));
+    diagnostic_tabs_->setCurrentWidget(diagnostics_);
+}
+
+void AddressBookTab::updateDiagnosticIcons()
+{
+    if (!diagnostics_) return;
+    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+        auto* item = dynamic_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+        if (!item) continue;
+        client::Config config; config.router_config = routerConfig();
+        config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
+        config.port = static_cast<uint16_t>(item->computer()->port());
+        const auto report = diagnostics_->result(inventoryEndpointKey(config));
+        const int severity = diagnosticSeverity(report);
+        QIcon icon;
+        if (severity >= 2) {
+            QPixmap image(20, 20); image.fill(Qt::transparent);
+            QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen); painter.setBrush(severity == 3 ? QColor(190,40,40) : QColor(171,108,0));
+            painter.drawPolygon(QPolygonF({QPointF(10,1), QPointF(19,18), QPointF(1,18)}));
+            painter.setPen(Qt::white); painter.drawText(image.rect().adjusted(0,3,0,0), Qt::AlignCenter, QStringLiteral("!"));
+            painter.end(); icon = QIcon(image);
+        }
+        item->setIcon(ComputerItem::COLUMN_INDEX_HEALTH, icon);
+        item->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH,
+            report.isEmpty() ? tr("Diagnostics have not been collected") : diagnosticDetails(report));
+    }
+}
+
 void AddressBookTab::setChanged(bool value)
 {
     is_changed_ = value;
@@ -1269,6 +1350,7 @@ void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
         std::unique_ptr<QTreeWidgetItem> item_deleter(ui.tree_computer->takeTopLevelItem(i));
 
     ui.tree_computer->addTopLevelItems(computer_group->ComputerList());
+    updateDiagnosticIcons();
 }
 
 //--------------------------------------------------------------------------------------------------

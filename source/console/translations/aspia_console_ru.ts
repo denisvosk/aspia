@@ -134,6 +134,7 @@
         <source>Status</source>
         <translation>Состояние</translation>
     </message>
+    <message><source>Health</source><translation>Диагностика</translation></message>
 </context>
 <context>
     <name>ComputerDialog</name>
@@ -1187,6 +1188,11 @@
         <source>Failed to save address book</source>
         <translation>Не удалось сохранить адресную книгу</translation>
     </message>
+    <message><source>Computers</source><translation>Компьютеры</translation></message>
+    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
+    <message><source>Diagnostics have not been collected</source><translation>Диагностика ещё не получена</translation></message>
+    <message><source>Diagnostics: click for details. Old observations retain their collection time.</source><translation>Диагностика: нажмите для подробностей. У старых данных сохраняется исходная дата сбора.</translation></message>
+    <message><source>No data</source><translation>Нет данных</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1649,6 +1655,7 @@
         <source>Address Book &quot;%1&quot; is already open.</source>
         <translation>Адресная книга &quot;%1&quot; уже открыта.</translation>
     </message>
+    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
 </context>
 <context>
     <name>console::MruAction</name>
@@ -2148,5 +2155,104 @@
         <source>CSV files (*.csv)</source>
         <translation>Файлы CSV (*.csv)</translation>
     </message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source> min</source><translation> мин</translation></message>
+    <message><source>Address / ID</source><translation>Адрес / ID</translation></message>
+    <message><source>Automatic checks</source><translation>Автоопрос</translation></message>
+    <message><source>Check selected</source><translation>Опросить выбранные</translation></message>
+    <message><source>Check this list</source><translation>Опросить этот список</translation></message>
+    <message><source>Collection size limit reached; history is incomplete</source><translation>Достигнут лимит объёма; история неполная</translation></message>
+    <message><source>Computer</source><translation>Компьютер</translation></message>
+    <message><source>Event text was truncated by the collection limit.</source><translation>Текст события сокращён из-за ограничения объёма.</translation></message>
+    <message><source>Export HTML</source><translation>Экспорт HTML</translation></message>
+    <message><source>Export JSON</source><translation>Экспорт JSON</translation></message>
+    <message><source>Export diagnostic observations</source><translation>Экспорт диагностических данных</translation></message>
+    <message><source>Export failed</source><translation>Не удалось сохранить отчёт</translation></message>
+    <message><source>Filter events: provider, ID or message</source><translation>Фильтр событий: источник, ID или текст</translation></message>
+    <message><source>HTML (*.html)</source><translation>HTML (*.html)</translation></message>
+    <message><source>History, days:</source><translation>История, дней:</translation></message>
+    <message><source>Host credentials are missing in the address book</source><translation>В адресной книге не задан логин или пароль Host</translation></message>
+    <message><source>ID</source><translation>ID</translation></message>
+    <message><source>JSON (*.json)</source><translation>JSON (*.json)</translation></message>
+    <message><source>Last attempt</source><translation>Последняя попытка</translation></message>
+    <message><source>Level</source><translation>Уровень</translation></message>
+    <message><source>Message</source><translation>Сообщение</translation></message>
+    <message><source>Not checked</source><translation>Не опрошен</translation></message>
+    <message><source>Page limit or invalid cursor: history is incomplete</source><translation>Лимит страниц или ошибка курсора: история неполная</translation></message>
+    <message><source>Provider</source><translation>Поставщик события</translation></message>
+    <message><source>Read older event pages</source><translation>Читать более ранние события</translation></message>
+    <message><source>Read-only. Uses Host credentials from the address book and a separate diagnostic permission. Reports may include user names and paths.</source><translation>Только чтение. Используются учётные данные Host из адресной книги и отдельное разрешение диагностики. В отчёте могут быть имена пользователей и пути.</translation></message>
+    <message><source>Received; review source coverage and dates</source><translation>Получено; учитывайте доступность источников и даты</translation></message>
+    <message><source>Result</source><translation>Результат</translation></message>
+    <message><source>Running: %1; waiting: %2. Read-only requests, at most two computers at once.</source><translation>Опрашивается: %1; в очереди: %2. Только чтение, не более двух ПК одновременно.</translation></message>
+    <message><source>Showing previous observations</source><translation>Показаны ранее полученные данные</translation></message>
+    <message><source>Source</source><translation>Журнал</translation></message>
+    <message><source>Stop</source><translation>Остановить</translation></message>
+    <message><source>Stopped. %1 computers were not completed; previous observations remain dated as before.</source><translation>Остановлено. Не завершён опрос %1 компьютеров; даты прежних данных сохранены.</translation></message>
+    <message><source>The 32 MiB collection budget was reached. %1 computers remain unqueried; narrow the list or period.</source><translation>Достигнут лимит сбора 32 МиБ. Не опрошено %1 компьютеров; сократите список или период.</translation></message>
+    <message><source>Time</source><translation>Время</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticRequest</name>
+    <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>
+    <message><source>Diagnostic request timed out</source><translation>Истекло время запроса диагностики</translation></message>
+    <message><source>Diagnostic session ended</source><translation>Сеанс диагностики завершён</translation></message>
+    <message><source>Host disconnected (code %1)</source><translation>Host отключился (код %1)</translation></message>
+    <message><source>Host is unavailable</source><translation>Host недоступен</translation></message>
+    <message><source>Incompatible Host version</source><translation>Несовместимая версия Host</translation></message>
+    <message><source>Invalid diagnostic response</source><translation>Некорректный ответ диагностики</translation></message>
+    <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
+    <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
+    <message><source>This Host does not support diagnostics, or returned an invalid response</source><translation>Host не поддерживает диагностику или вернул некорректный ответ</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>  Latest copy (UTC): %1
+</source><translation>  Последняя копия (UTC): %1
+</translation></message>
+    <message><source>  Value / total / maximum: %1 / %2 / %3 GiB
+</source><translation>  Значение / всего / лимит: %1 / %2 / %3 ГиБ
+</translation></message>
+    <message><source>An antivirus detection was recorded. Check its action result and current antivirus state; this is not proof that a threat is still active.</source><translation>Антивирус зарегистрировал обнаружение. Проверьте результат обработки и текущее состояние защиты; это ещё не означает, что угроза остаётся активной.</translation></message>
+    <message><source>Antivirus</source><translation>Антивирус</translation></message>
+    <message><source>Antivirus license</source><translation>Лицензия антивируса</translation></message>
+    <message><source>Aspia diagnostics</source><translation>Диагностика Aspia</translation></message>
+    <message><source>Compare repeated failures by application and faulting module; check the application version and its own logs.</source><translation>Сопоставьте повторные сбои по приложению и модулю; проверьте версию приложения и его собственные журналы.</translation></message>
+    <message><source>Compare the time with CPU, RAM, disk and network load. A hang event alone does not prove insufficient hardware.</source><translation>Сопоставьте время с загрузкой процессора, памяти, диска и сети. Зависание само по себе не доказывает нехватку мощности компьютера.</translation></message>
+    <message><source>Critical</source><translation>Критично</translation></message>
+    <message><source>Diagnostic permission denied</source><translation>Нет разрешения на диагностику</translation></message>
+    <message><source>Disabled</source><translation>Выключено</translation></message>
+    <message><source>Disabled in Host settings</source><translation>Выключено в настройках Host</translation></message>
+    <message><source>Health snapshot</source><translation>Состояние компьютера</translation></message>
+    <message><source>Host diagnostic collector is busy</source><translation>Сборщик диагностики Host занят</translation></message>
+    <message><source>Identify the failed service and dependency errors around the same time before restarting it.</source><translation>Перед перезапуском выясните, какая служба отказала, и проверьте ошибки её зависимостей в это время.</translation></message>
+    <message><source>Inspect the hardware error details, recurrence and component named by Windows. The event ID alone is insufficient for a diagnosis.</source><translation>Изучите описание аппаратной ошибки, её повторяемость и указанный компонент. Одного номера события недостаточно для диагноза.</translation></message>
+    <message><source>Last attempt (UTC): %1
+%2
+</source><translation>Последняя попытка (UTC): %1
+%2
+</translation></message>
+    <message><source>More matching events exist; this page is not the complete history.
+</source><translation>Есть дополнительные события; эта страница не содержит всю историю.
+</translation></message>
+    <message><source>No data</source><translation>Нет данных</translation></message>
+    <message><source>No specific recommendation. Review the event text, recurrence and related events.</source><translation>Специальной рекомендации нет. Изучите текст, повторяемость и связанные события.</translation></message>
+    <message><source>OK</source><translation>Норма</translation></message>
+    <message><source>Read the antivirus action and result. An action event may mean Allow or No action, not necessarily successful removal.</source><translation>Проверьте действие и результат антивируса. Событие действия может означать разрешение или отсутствие действия, а не успешное удаление.</translation></message>
+    <message><source>Read-only observations. Missing or old data are not a clean bill of health. All timestamps below are UTC.</source><translation>Данные только для чтения. Отсутствие данных или старые сведения не подтверждают исправность. Ниже время указано в UTC.</translation></message>
+    <message><source>Received</source><translation>Получено</translation></message>
+    <message><source>Review disk/controller events and storage health; verify a usable backup before repair operations.</source><translation>Проверьте события диска и контроллера, состояние накопителя. Перед восстановительными действиями убедитесь в наличии пригодной резервной копии.</translation></message>
+    <message><source>Review the affected volume and backup status before planning a file-system check. No repair has been started.</source><translation>Проверьте затронутый том и резервную копию перед проверкой файловой системы. Исправления не запускались.</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>Shadow storage</source><translation>Хранилище теневых копий</translation></message>
+    <message><source>Source unavailable or incomplete</source><translation>Источник недоступен или данные неполные</translation></message>
+    <message><source>The antivirus reported an action failure. Review the threat details and the antivirus console promptly.</source><translation>Антивирус сообщил о неудачной обработке. Проверьте сведения об угрозе и консоль антивируса.</translation></message>
+    <message><source>Unexpected shutdown was recorded. Compare nearby disk, hardware and power events; this event alone does not identify the cause.</source><translation>Зафиксировано неожиданное выключение. Сопоставьте соседние события диска, оборудования и питания; одно это событие не устанавливает причину.</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Unknown source</source><translation>Неизвестный источник</translation></message>
+    <message><source>Warning</source><translation>Предупреждение</translation></message>
+    <message><source>Windows disk</source><translation>Диск Windows</translation></message>
 </context>
 </TS>

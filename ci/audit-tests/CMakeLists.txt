@@ -41,6 +41,8 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/client/session_audit_helpers_unittest.cc
     ${ROOT}/source/console/inventory_report.cc
     ${ROOT}/source/console/inventory_report_unittest.cc
+    ${ROOT}/source/console/diagnostic_report.cc
+    ${ROOT}/source/console/diagnostic_report_unittest.cc
     ${ROOT}/source/client/client_config.cc
     ${ROOT}/source/client/router_config.cc
     ${ROOT}/source/base/crypto/secure_memory.cc)
@@ -56,6 +58,12 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/client/ui/router_manager/session_audit_widget.cc
     ${ROOT}/source/client/ui/router_manager/session_audit_widget.h
     ${ROOT}/source/console/inventory_dialog.cc
+    ${ROOT}/source/console/diagnostic_request.cc
+    ${ROOT}/source/console/diagnostic_request.h
+    ${ROOT}/source/console/diagnostic_widget.cc
+    ${ROOT}/source/console/diagnostic_widget.h
+    ${ROOT}/source/host/diagnostic_collector.cc
+    ${ROOT}/source/host/client_session_system_info.cc
     ${ROOT}/source/console/inventory_dialog.h
     ${ROOT}/source/client/router.cc
     ${ROOT}/source/client/router_proxy.cc
@@ -94,3 +102,30 @@ target_include_directories(client_connection_syntax PRIVATE "${ROOT}/source"
     "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
 target_link_libraries(client_connection_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
 add_dependencies(client_connection_syntax audit_inventory_tests)
+
+add_executable(diagnostic_policy_tests ${ROOT}/ci/diagnostic-policy-test.cc)
+target_include_directories(diagnostic_policy_tests PRIVATE "${ROOT}/source")
+add_test(NAME diagnostic_policy_tests COMMAND diagnostic_policy_tests)
+
+qt5_wrap_ui(DIAGNOSTIC_UI_HEADERS
+    ${ROOT}/source/console/address_book_tab.ui
+    ${ROOT}/source/console/main_window.ui
+    ${ROOT}/source/host/ui/config_dialog.ui
+    ${ROOT}/source/host/ui/user_dialog.ui
+    ${ROOT}/source/host/ui/check_password_dialog.ui
+    ${ROOT}/source/host/ui/change_password_dialog.ui
+    ${ROOT}/source/console/address_book_dialog.ui
+    ${ROOT}/source/console/computer_dialog.ui
+    ${ROOT}/source/console/computer_group_dialog.ui
+    ${ROOT}/source/console/open_address_book_dialog.ui)
+add_library(diagnostic_ui_syntax OBJECT ${DIAGNOSTIC_UI_HEADERS}
+    ${ROOT}/source/console/address_book_tab.cc
+    ${ROOT}/source/console/address_book_tab.h
+    ${ROOT}/source/host/ui/config_dialog.cc
+    ${ROOT}/source/host/ui/config_dialog.h
+    ${ROOT}/source/host/ui/user_dialog.cc
+    ${ROOT}/source/host/ui/user_dialog.h)
+set_target_properties(diagnostic_ui_syntax PROPERTIES AUTOMOC ON)
+target_include_directories(diagnostic_ui_syntax PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
+target_link_libraries(diagnostic_ui_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
+add_dependencies(diagnostic_ui_syntax audit_inventory_tests)

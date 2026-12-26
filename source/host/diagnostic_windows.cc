@@ -1,0 +1,327 @@
+// Aspia Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Read-only Windows diagnostics, run only inside the bounded disposable helper.
+#include "host/system_settings.h"
+#include "build/version.h"
+#include "common/diagnostic_policy.h"
+#include "base/strings/unicode.h"
+#include "base/sys_info.h"
+#include "base/win/scoped_com_initializer.h"
+#include "proto/system_info.pb.h"
+#include <Windows.h>
+#include <winevt.h>
+#include <wscapi.h>
+#include <iwscapi.h>
+#include <wbemidl.h>
+#include <wrl/client.h>
+#include <chrono>
+#include <functional>
+#include <string>
+#include <vector>
+#include <cwctype>
+
+namespace host {
+namespace {
+using namespace proto::system_info;
+using Microsoft::WRL::ComPtr;
+namespace policy = common::diagnostics;
+int64_t now() { return std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()); }
+std::string utf8(const wchar_t* s) {
+    if (!s) return {};
+    return base::utf8FromUtf16(std::u16string_view(reinterpret_cast<const char16_t*>(s)));
+}
+struct EventHandle {
+    EVT_HANDLE value = nullptr;
+    explicit EventHandle(EVT_HANDLE handle) : value(handle) {}
+    ~EventHandle() { if (value) EvtClose(value); }
+};
+struct Bstr {
+    BSTR value;
+    explicit Bstr(const wchar_t* text) : value(SysAllocString(text)) {}
+    ~Bstr() { SysFreeString(value); }
+};
+std::wstring property(IWbemClassObject* object, const wchar_t* name) {
+    VARIANT value; VariantInit(&value);
+    std::wstring result;
+    if (SUCCEEDED(object->Get(name, 0, &value, nullptr, nullptr))) {
+        VARIANT text; VariantInit(&text);
+        if (SUCCEEDED(VariantChangeType(&text, &value, 0, VT_BSTR)) && text.bstrVal)
+            result.assign(text.bstrVal, SysStringLen(text.bstrVal));
+        VariantClear(&text);
+    }
+    VariantClear(&value);
+    return result;
+}
+uint64_t unsignedProperty(IWbemClassObject* object, const wchar_t* name) {
+    const auto text = property(object, name);
+    if (text.empty() || text.front() == L'-') return 0;
+    try { size_t length = 0; auto n = std::stoull(text, &length); return length == text.size() ? n : 0; }
+    catch (...) { return 0; }
+}
+bool query(const wchar_t* space, const wchar_t* text,
+           const std::function<void(IWbemClassObject*)>& visitor) {
+    ComPtr<IWbemLocator> locator;
+    if (FAILED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(locator.GetAddressOf())))) return false;
+    ComPtr<IWbemServices> services;
+    Bstr ns(space), language(L"WQL"), statement(text);
+    if (FAILED(locator->ConnectServer(ns.value, nullptr, nullptr, nullptr, 0, nullptr, nullptr,
+                                      services.GetAddressOf()))) return false;
+    if (FAILED(CoSetProxyBlanket(services.Get(), RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr,
+        RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE))) return false;
+    ComPtr<IEnumWbemClassObject> enumeration;
+    if (FAILED(services->ExecQuery(language.value, statement.value,
+        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr,
+        enumeration.GetAddressOf()))) return false;
+    for (unsigned i = 0; i < 256; ++i) {
+        ComPtr<IWbemClassObject> row;
+        ULONG returned = 0;
+        const HRESULT hr = enumeration->Next(2000, 1, row.GetAddressOf(), &returned);
+        if (FAILED(hr) || hr == WBEM_S_TIMEDOUT) return false;
+        if (!returned) return true;
+        visitor(row.Get());
+    }
+    return false; // Do not silently call a truncated enumeration complete.
+}
+DiagnosticCheck* check(DiagnosticsReport* result, const char* key, DiagnosticCheck::State state,
+                        const std::string& detail) {
+    auto* c = result->add_checks(); c->set_key(key); c->set_state(state); c->set_detail(detail);
+    return c;
+}
+void antivirus(DiagnosticsReport* result) {
+    // COM activation is optional: Windows 7 must not acquire a Windows 8 DLL import dependency.
+    ComPtr<IWSCProductList> products;
+    HRESULT hr = CoCreateInstance(__uuidof(WSCProductList), nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(products.GetAddressOf()));
+    if (SUCCEEDED(hr)) hr = products->Initialize(WSC_SECURITY_PROVIDER_ANTIVIRUS);
+    LONG count = 0;
+    if (SUCCEEDED(hr)) hr = products->get_Count(&count);
+    if (SUCCEEDED(hr) && count >= 0 && count <= 64) {
+        bool active = false, unknown = false, current = false;
+        std::string detail;
+        for (LONG i = 0; i < count; ++i) {
+            ComPtr<IWscProduct> product;
+            if (FAILED(products->get_Item(i, product.GetAddressOf()))) { unknown = true; continue; }
+            BSTR name = nullptr;
+            product->get_ProductName(&name);
+            if (!detail.empty()) detail += "; ";
+            detail += utf8(name); SysFreeString(name);
+            WSC_SECURITY_PRODUCT_STATE state;
+            WSC_SECURITY_SIGNATURE_STATUS signatures;
+            if (FAILED(product->get_ProductState(&state))) { unknown = true; detail += ": unknown"; continue; }
+            if (state == WSC_SECURITY_PRODUCT_STATE_ON) {
+                active = true; detail += ": on";
+                if (SUCCEEDED(product->get_SignatureStatus(&signatures))) {
+                    if (signatures == WSC_SECURITY_PRODUCT_UP_TO_DATE) { current = true; detail += ", current"; }
+                    else detail += ", outdated";
+                } else { unknown = true; detail += ", signature status unknown"; }
+            } else detail += ": inactive";
+        }
+        const auto status = current ? DiagnosticCheck::OK :
+            unknown ? DiagnosticCheck::UNKNOWN : active ? DiagnosticCheck::WARNING : DiagnosticCheck::CRITICAL;
+        check(result, "antivirus", status, detail.empty() ? "No antivirus registered with Windows Security Center" : detail);
+        return;
+    }
+    WSC_SECURITY_PROVIDER_HEALTH health = WSC_SECURITY_PROVIDER_HEALTH_NOTMONITORED;
+    hr = WscGetSecurityProviderHealth(WSC_SECURITY_PROVIDER_ANTIVIRUS, &health);
+    auto status = DiagnosticCheck::UNKNOWN;
+    if (hr == S_OK) {
+        if (health == WSC_SECURITY_PROVIDER_HEALTH_GOOD) status = DiagnosticCheck::OK;
+        if (health == WSC_SECURITY_PROVIDER_HEALTH_POOR) status = DiagnosticCheck::CRITICAL;
+        if (health == WSC_SECURITY_PROVIDER_HEALTH_SNOOZE) status = DiagnosticCheck::WARNING;
+    }
+    check(result, "antivirus", status,
+        "Aggregate Windows Security Center status only; detailed product state unavailable. Code " +
+        std::to_string(static_cast<unsigned long>(hr)) + "/" + std::to_string(health));
+}
+void disk(DiagnosticsReport* result, int threshold) {
+    wchar_t windows[MAX_PATH] = {};
+    wchar_t volume[MAX_PATH] = {};
+    ULARGE_INTEGER available{}, total{}, free{};
+    if (!GetWindowsDirectoryW(windows, MAX_PATH) || !GetVolumePathNameW(windows, volume, MAX_PATH) ||
+        !GetDiskFreeSpaceExW(volume, &available, &total, &free) || !total.QuadPart) {
+        check(result, "system_disk", DiagnosticCheck::UNKNOWN, "Cannot query system volume"); return;
+    }
+    const double percent = 100.0 * static_cast<double>(free.QuadPart) / static_cast<double>(total.QuadPart);
+    auto* c = check(result, "system_disk", percent < threshold ? DiagnosticCheck::WARNING : DiagnosticCheck::OK,
+                    utf8(volume) + " free space; configured threshold " + std::to_string(threshold) + "%");
+    c->set_value(free.QuadPart); c->set_total(total.QuadPart);
+}
+int64_t wmiTime(const std::wstring& text) {
+    if (text.size() != 25 || text[14] != L'.' || (text[21] != L'+' && text[21] != L'-')) return 0;
+    for (size_t i = 0; i < text.size(); ++i)
+        if (i != 14 && i != 21 && (text[i] < L'0' || text[i] > L'9')) return 0;
+    auto n = [&](size_t at, size_t length) { return std::stoi(text.substr(at, length)); };
+    SYSTEMTIME time{};
+    time.wYear = static_cast<WORD>(n(0,4)); time.wMonth = static_cast<WORD>(n(4,2));
+    time.wDay = static_cast<WORD>(n(6,2)); time.wHour = static_cast<WORD>(n(8,2));
+    time.wMinute = static_cast<WORD>(n(10,2)); time.wSecond = static_cast<WORD>(n(12,2));
+    FILETIME ft{}; if (!SystemTimeToFileTime(&time, &ft)) return 0;
+    ULARGE_INTEGER ticks{}; ticks.LowPart = ft.dwLowDateTime; ticks.HighPart = ft.dwHighDateTime;
+    if (ticks.QuadPart < 116444736000000000ULL) return 0;
+    return static_cast<int64_t>((ticks.QuadPart - 116444736000000000ULL) / 10000000ULL) -
+        n(22,3) * 60 * (text[21] == L'+' ? 1 : -1);
+}
+void shadows(DiagnosticsReport* result, int max_age) {
+    uint64_t count = 0; int64_t newest = 0;
+    wchar_t windows[MAX_PATH]{}, volume[MAX_PATH]{}, guid[MAX_PATH]{};
+    if (!GetWindowsDirectoryW(windows, MAX_PATH) || !GetVolumePathNameW(windows, volume, MAX_PATH) ||
+        !GetVolumeNameForVolumeMountPointW(volume, guid, MAX_PATH)) {
+        check(result, "shadow_copies", DiagnosticCheck::UNKNOWN, "System volume identity unavailable"); return;
+    }
+    const bool complete = query(L"ROOT\\CIMV2", L"SELECT ID, VolumeName, InstallDate FROM Win32_ShadowCopy",
+        [&](IWbemClassObject* row) {
+            if (_wcsicmp(property(row, L"VolumeName").c_str(), guid) != 0) return;
+            ++count; newest = (std::max)(newest, wmiTime(property(row, L"InstallDate")));
+        });
+    const auto state = !complete || (count && !newest) || newest > now() ? DiagnosticCheck::UNKNOWN :
+        !count || now() - newest > max_age * 86400LL ? DiagnosticCheck::WARNING : DiagnosticCheck::OK;
+    auto* c = check(result, "shadow_copies", state,
+        utf8(volume) + ": existing snapshots, not proof of a successful backup schedule; count " + std::to_string(count));
+    c->set_value(count); c->set_total(static_cast<uint64_t>(newest));
+    // Storage associations are shared with other VSS requesters; this is strictly read-only.
+    std::wstring volume_id(guid);
+    std::transform(volume_id.begin(), volume_id.end(), volume_id.begin(), towlower);
+    const bool storage_complete = query(L"ROOT\\CIMV2", L"SELECT Volume, UsedSpace, AllocatedSpace, MaxSpace FROM Win32_ShadowStorage",
+        [&](IWbemClassObject* row) {
+            auto association = property(row, L"Volume");
+            std::transform(association.begin(), association.end(), association.begin(), towlower);
+            const auto start = volume_id.find(L'{');
+            const auto end = volume_id.find(L'}');
+            if (start == std::wstring::npos || end == std::wstring::npos ||
+                association.find(volume_id.substr(start, end - start + 1)) == std::wstring::npos) return;
+            auto* storage = check(result, "shadow_storage", DiagnosticCheck::OK, "Used / allocated / maximum bytes");
+            storage->set_value(unsignedProperty(row, L"UsedSpace"));
+            storage->set_total(unsignedProperty(row, L"AllocatedSpace"));
+            storage->set_maximum(unsignedProperty(row, L"MaxSpace"));
+        });
+    if (!storage_complete) check(result, "shadow_storage", DiagnosticCheck::UNKNOWN, "VSS storage query incomplete");
+}
+std::string eventText(EVT_HANDLE event, EVT_HANDLE metadata, bool xml, bool* truncated) {
+    DWORD size = 0, properties = 0;
+    if (xml) EvtRender(nullptr, event, EvtRenderEventXml, 0, nullptr, &size, &properties);
+    else EvtFormatMessage(metadata, event, 0, 0, nullptr, EvtFormatMessageEvent, 0, nullptr, &size);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || !size) return {};
+    if (size > 131072) { *truncated = true; return {}; }
+    std::vector<wchar_t> buffer(xml ? (size + sizeof(wchar_t) - 1) / sizeof(wchar_t) : size);
+    const BOOL ok = xml ? EvtRender(nullptr, event, EvtRenderEventXml, size, buffer.data(), &size, &properties) :
+        EvtFormatMessage(metadata, event, 0, 0, nullptr, EvtFormatMessageEvent, size, buffer.data(), &size);
+    if (!ok) return {};
+    auto text = utf8(buffer.data());
+    if (text.size() > policy::kMaxEventText) {
+        size_t end = policy::kMaxEventText;
+        while (end && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
+        text.resize(end); *truncated = true;
+    }
+    return text;
+}
+void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
+    const wchar_t* paths[] = {L"", L"System", L"Application",
+        L"Microsoft-Windows-Windows Defender/Operational", L"Kaspersky Event Log"};
+    if (request.channel() < 1 || request.channel() > 4) return;
+    const auto channel = request.channel();
+    const auto interval = policy::days(request.days());
+    result->set_channel(channel); result->set_days(interval);
+    // Numeric-only query parameters; never execute a peer-supplied XPath or channel path.
+    std::wstring filter = L"*[System[TimeCreated[timediff(@SystemTime) <= " +
+        std::to_wstring(interval * 86400000ULL) + L"]";
+    if (channel <= 2 || channel == 4) filter += L" and (Level=1 or Level=2 or Level=3)";
+    if (channel == 3) filter += L" and (Level=1 or Level=2 or Level=3 or EventID=1116 or EventID=1117 or EventID=5000 or EventID=5001)";
+    if (request.before_record()) filter += L" and EventRecordID < " + std::to_wstring(request.before_record());
+    filter += L"]]";
+    EventHandle query_handle(EvtQuery(nullptr, paths[channel], filter.c_str(), EvtQueryChannelPath | EvtQueryReverseDirection));
+    if (!query_handle.value) {
+        result->set_status(DiagnosticsReport::UNAVAILABLE);
+        result->set_note("Channel unavailable or access denied, Windows error " + std::to_string(GetLastError())); return;
+    }
+    EventHandle log(EvtOpenLog(nullptr, paths[channel], EvtOpenChannelPath));
+    if (log.value) {
+        EVT_VARIANT v{}; DWORD used = 0;
+        if (EvtGetLogInfo(log.value, EvtLogOldestRecordNumber, sizeof(v), &v, &used) &&
+            v.Type == EvtVarTypeUInt64) result->set_oldest_record(v.UInt64Val);
+    }
+    EventHandle context(EvtCreateRenderContext(0, nullptr, EvtRenderContextSystem));
+    if (!context.value) { result->set_status(DiagnosticsReport::UNAVAILABLE); return; }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    for (uint32_t i = 0; i <= policy::limit(request.limit()); ++i) {
+        EVT_HANDLE raw = nullptr; DWORD count = 0;
+        if (!EvtNext(query_handle.value, 1, &raw, 200, 0, &count)) {
+            if (GetLastError() != ERROR_NO_MORE_ITEMS) {
+                result->set_status(DiagnosticsReport::UNAVAILABLE);
+                result->set_note("Partial event query, Windows error " + std::to_string(GetLastError()));
+            }
+            break;
+        }
+        EventHandle event(raw);
+        if (i == policy::limit(request.limit()) || result->ByteSizeLong() > 700000 ||
+            std::chrono::steady_clock::now() >= deadline) { result->set_more(true); break; }
+        DWORD bytes = 0, props = 0;
+        EvtRender(context.value, event.value, EvtRenderEventValues, 0, nullptr, &bytes, &props);
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || bytes > 131072) {
+            result->set_status(DiagnosticsReport::UNAVAILABLE); result->set_note("Event metadata cannot be rendered"); break;
+        }
+        std::vector<EVT_VARIANT> buffer((bytes + sizeof(EVT_VARIANT) - 1) / sizeof(EVT_VARIANT));
+        if (!EvtRender(context.value, event.value, EvtRenderEventValues, bytes, buffer.data(), &bytes, &props) ||
+            props <= EvtSystemEventRecordId) { result->set_status(DiagnosticsReport::UNAVAILABLE); break; }
+        const auto* v = buffer.data();
+        if (v[EvtSystemEventRecordId].Type != EvtVarTypeUInt64 || v[EvtSystemEventID].Type != EvtVarTypeUInt16 ||
+            v[EvtSystemProviderName].Type != EvtVarTypeString) {
+            result->set_status(DiagnosticsReport::UNAVAILABLE); result->set_note("Unexpected event field types"); break;
+        }
+        auto* e = result->add_events();
+        e->set_record_id(v[EvtSystemEventRecordId].UInt64Val);
+        e->set_event_id(v[EvtSystemEventID].UInt16Val);
+        e->set_provider(utf8(v[EvtSystemProviderName].StringVal));
+        if (v[EvtSystemLevel].Type == EvtVarTypeByte) e->set_level(v[EvtSystemLevel].ByteVal);
+        if (v[EvtSystemTimeCreated].Type == EvtVarTypeFileTime &&
+            v[EvtSystemTimeCreated].FileTimeVal >= 116444736000000000ULL)
+            e->set_time_utc(static_cast<int64_t>((v[EvtSystemTimeCreated].FileTimeVal - 116444736000000000ULL) / 10000000ULL));
+        bool truncated = false;
+        EventHandle metadata(EvtOpenPublisherMetadata(nullptr, v[EvtSystemProviderName].StringVal, nullptr, 0, 0));
+        if (metadata.value) e->set_message(eventText(event.value, metadata.value, false, &truncated));
+        e->set_xml(eventText(event.value, nullptr, true, &truncated));
+        e->set_truncated(truncated);
+        if (!result->newest_record()) result->set_newest_record(e->record_id());
+        result->set_next_before_record(e->record_id());
+    }
+    if (result->note().empty()) result->set_note("Only retained matching Windows events are available; absence of events does not prove absence of faults.");
+}
+} // namespace
+
+proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::system_info::DiagnosticsRequest& request) {
+    DiagnosticsReport result;
+    result.set_collected_at(now()); result.set_computer_name(base::utf8FromUtf16(base::SysInfo::computerName()));
+    result.set_host_version(ASPIA_VERSION_STRING); result.set_channel(request.channel());
+    SystemSettings settings;
+    const auto modules = settings.diagnosticModules(); result.set_enabled_modules(modules);
+    if (!modules || (request.channel() && !(modules & policy::channelModule(request.channel())))) {
+        result.set_status(DiagnosticsReport::DISABLED); return result;
+    }
+    result.set_status(DiagnosticsReport::SUCCESS);
+    base::win::ScopedCOMInitializer com(base::win::ScopedCOMInitializer::kMTA);
+    CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT,
+                         RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
+    if (request.channel()) { events(request, &result); return result; }
+    if (modules & policy::kAntivirus) {
+        antivirus(&result);
+        check(&result, "antivirus_license", DiagnosticCheck::UNKNOWN,
+              "Windows Security Center does not expose license expiration. A vendor-specific read-only source is required.");
+    }
+    if (modules & policy::kSystem) result.add_event_channels(1);
+    if (modules & policy::kApplication) result.add_event_channels(2);
+    if (modules & policy::kThreats) {
+        const wchar_t* optional_channels[] = {L"Microsoft-Windows-Windows Defender/Operational", L"Kaspersky Event Log"};
+        for (int i = 0; i < 2; ++i) {
+            EventHandle channel(EvtOpenChannelConfig(nullptr, optional_channels[i], 0));
+            if (channel.value) result.add_event_channels(3 + i);
+        }
+        bool found = false;
+        for (const auto channel : result.event_channels()) if (channel >= 3) found = true;
+        if (!found) check(&result, "antivirus_events", DiagnosticCheck::UNKNOWN,
+            "No supported dedicated antivirus event channel is available. Other products may publish to Application; enable that source separately.");
+    }
+    if (modules & policy::kDisk) disk(&result, settings.diagnosticDiskPercent());
+    if (modules & policy::kShadows) shadows(&result, settings.diagnosticShadowDays());
+    return result;
+}
+} // namespace host

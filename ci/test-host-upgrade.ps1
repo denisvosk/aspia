@@ -1,7 +1,8 @@
 # Runs only on an isolated GitHub Windows runner. Never uses a production config.
 param([Parameter(Mandatory=$true)][string]$NewMsi,
       [ValidateSet('x86','x64')][string]$Arch = 'x86',
-      [Parameter(Mandatory=$true)][string]$ExpectedVersion)
+      [Parameter(Mandatory=$true)][string]$ExpectedVersion,
+      [switch]$TestDiagnostics)
 $packageArch = if ($Arch -eq 'x64') { 'x86_64' } else { 'x86' }
 $expectedHash = if ($Arch -eq 'x64') { '8ba2a5dbb716edfb7bbd72483163111f9efd6e978ae0f81a0769842970331d5d' } else { '969b312fc7d6d178155faed901cb14c08cc5f55fb2746d6315fd2289829b247f' }
 $ErrorActionPreference = 'Stop'
@@ -106,6 +107,12 @@ try {
     if ($LASTEXITCODE) { throw 'Installed Host inventory worker smoke test failed.' }
     if ((Get-FileHash $configPath -Algorithm SHA256).Hash -ne $settingsHash) { throw 'Inventory worker changed Host configuration.' }
     if ((Get-Service aspia-host-service).Status -ne 'Running') { throw 'Host service stopped during the inventory smoke test.' }
+    if ($TestDiagnostics) {
+        python (Join-Path $PSScriptRoot 'test-diagnostic-worker.py') --service $exe --protoc $protoc --schema (Join-Path $root 'source/proto/system_info.proto') --config $configPath
+        if ($LASTEXITCODE) { throw 'Installed Host diagnostic worker smoke test failed.' }
+        if ((Get-FileHash $configPath -Algorithm SHA256).Hash -ne $settingsHash) { throw 'Diagnostic smoke did not restore the isolated fixture configuration.' }
+        if ((Get-Service aspia-host-service).Status -ne 'Running') { throw 'Host service stopped during the diagnostic smoke test.' }
+    }
 } finally {
     $p = Start-Process msiexec.exe -ArgumentList @('/x', "`"$installed`"", '/qn', '/norestart') -Wait -PassThru
     if ($p.ExitCode -notin 0,1605,3010) { Write-Warning "Cleanup MSI exit code: $($p.ExitCode)" }

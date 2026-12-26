@@ -45,6 +45,7 @@
 #include <QMessageBox>
 #include <QTimer>
 #include <QTranslator>
+#include <QFormLayout>
 
 namespace host {
 
@@ -54,6 +55,33 @@ ConfigDialog::ConfigDialog(QWidget* parent)
 {
     LOG(LS_INFO) << "Ctor";
     ui.setupUi(this);
+    auto* diagnostics_page = new QWidget(this);
+    auto* diagnostic_layout = new QVBoxLayout(diagnostics_page);
+    auto* explanation = new QLabel(tr("Read-only diagnostics. Enable only the required sources. Access also requires an explicit permission in the Host user properties. No new network ports are opened."), diagnostics_page);
+    explanation->setWordWrap(true);
+    diagnostic_layout->addWidget(explanation);
+    const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
+        tr("Free space on the Windows volume"), tr("Shadow copies and storage limits"),
+        tr("Windows System errors and warnings"), tr("Windows Application errors and warnings")};
+    for (int i = 0; i < 6; ++i) {
+        diagnostic_modules_[i] = new QCheckBox(labels[i], diagnostics_page);
+        diagnostic_layout->addWidget(diagnostic_modules_[i]);
+        connect(diagnostic_modules_[i], &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
+    }
+    auto* thresholds = new QFormLayout;
+    diagnostic_disk_ = new QSpinBox(diagnostics_page);
+    diagnostic_disk_->setRange(1, 50); diagnostic_disk_->setSuffix(tr(" %"));
+    diagnostic_shadows_ = new QSpinBox(diagnostics_page);
+    diagnostic_shadows_->setRange(1, 35); diagnostic_shadows_->setSuffix(tr(" days"));
+    thresholds->addRow(tr("Warn when free disk space is below:"), diagnostic_disk_);
+    thresholds->addRow(tr("Warn when the latest shadow copy is older than:"), diagnostic_shadows_);
+    diagnostic_layout->addLayout(thresholds);
+    auto* retention = new QLabel(tr("Event history is retained by Windows, not duplicated by Aspia. Queries are limited to 35 days and may contain gaps if Windows has already overwritten events. Shadow copy checks do not create, delete or resize snapshots."), diagnostics_page);
+    retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
+    diagnostic_layout->addStretch();
+    ui.tab_bar->addTab(diagnostics_page, tr("Diagnostics"));
+    connect(diagnostic_disk_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
+    connect(diagnostic_shadows_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
 
     QPushButton* cancel_button = ui.button_box->button(QDialogButtonBox::StandardButton::Cancel);
     if (cancel_button)
@@ -722,6 +750,11 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setConnConfirmNoUserAction(static_cast<SystemSettings::NoUserAction>(
             ui.combobox_no_user_action->currentData().toInt()));
 
+        uint32_t diagnostic_mask = 0;
+        for (int i = 0; i < 6; ++i) if (diagnostic_modules_[i]->isChecked()) diagnostic_mask |= (1u << i);
+        settings.setDiagnosticModules(diagnostic_mask);
+        settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
+        settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
         settings.flush();
 
         setConfigChanged(FROM_HERE, false);
@@ -779,6 +812,9 @@ bool ConfigDialog::isConfigChanged() const
 void ConfigDialog::reloadAll()
 {
     SystemSettings settings;
+    for (int i = 0; i < 6; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
+    diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
+    diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
 
     ui.checkbox_auto_update->setChecked(settings.isAutoUpdateEnabled());
 

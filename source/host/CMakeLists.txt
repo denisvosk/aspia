@@ -59,6 +59,8 @@ list(APPEND SOURCE_HOST_CORE
     input_injector.h
     integrity_check.cc
     integrity_check.h
+    diagnostic_collector.cc
+    diagnostic_collector.h
     inventory_collector.cc
     inventory_collector.h
     router_controller.cc
@@ -91,6 +93,7 @@ list(APPEND SOURCE_HOST_CORE
 
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE
+        diagnostic_windows.cc
         host_core.rc
         input_injector_win.cc
         input_injector_win.h
@@ -168,6 +171,10 @@ if (WIN32)
     source_group(win FILES ${SOURCE_HOST_CORE_WIN})
 
     set(HOST_PLATFORM_LIBS
+        wevtapi
+        wscapi
+        wbemuuid
+        oleaut32
         crypt32
         dbghelp
         dxgi

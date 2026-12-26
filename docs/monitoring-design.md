@@ -99,3 +99,12 @@ Android Mobile 16's editor keyboard-inset fix was built on `fix/mobile16-book-ed
 (run 51796014365, successful); real-phone acceptance is still needed. Do not add monitoring there
 or rebuild it merely for this Windows work. Existing site design and revision-aware Host updating
 must remain unchanged when the new Windows packages are eventually deployed.
+
+
+## Added diagnostic checkpoint and separate follow-ups
+
+See `diagnostics-v1.md` for the opt-in read-only Host/Console diagnostic source increment
+and its explicit limitations. It does not implement this document's continuous activity/
+network history or timeline. Production MSI builds remain separate from source progress.
+See `admin-operations-backlog.md` for guarded mass operations and `network-resources-design.md`
+for the Windows-server Open files / Configured connections tab and planned XLSX export.

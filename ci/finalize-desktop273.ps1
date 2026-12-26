@@ -54,7 +54,12 @@ acceptance remain separate checks. Router upgrade preserved users, IDs, configur
 The standalone Client has inline credentials and a private, stable My connections list,
 without saved Host passwords or visit timestamps. Router snapshots operator roles for new
 connections. Historical unknown roles stay unknown. Relay and Android were not rebuilt.
-The monitoring collector/timeline is NOT included in this Client/Router checkpoint.
+Host/Console include opt-in, read-only administrative diagnostics and bounded Windows log
+collection, with a separate Host-account permission, health triangles and JSON/HTML export.
+Antivirus license expiry remains unknown until a vendor source is implemented and verified.
+The installed Windows helper passed its isolated opt-out, source, disk, AV/VSS and event-bound checks.
+The continuous activity/traffic collector and timeline, mass actions and Network resources tab
+are NOT included in this checkpoint. See docs/diagnostics-v1.md for limitations and acceptance.
 No website design or production update feed was modified.
 
 Draft release. The operator must deploy the verified MSI files and Host XML feeds to the

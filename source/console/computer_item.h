@@ -48,7 +48,8 @@ public:
         COLUMN_INDEX_LOCAL_NAME = 7,
         COLUMN_INDEX_MARKED = 8,
         COLUMN_INDEX_DESKTOP = 9,
-        COLUMN_INDEX_HOST_VERSION = 10
+        COLUMN_INDEX_HOST_VERSION = 10,
+        COLUMN_INDEX_HEALTH = 11
     };
 
     proto::address_book::Computer* computer() { return computer_; }

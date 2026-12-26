@@ -70,7 +70,7 @@ try {
 $routerMsi = Join-Path $out "aspia-router-$version-$packageArch.msi"
 & (Join-Path $PSScriptRoot 'test-router-upgrade.ps1') -NewMsi $routerMsi -Arch $Arch -ExpectedVersion $version
 $hostMsi = Join-Path $out "aspia-host-$version-$packageArch.msi"
-& (Join-Path $PSScriptRoot 'test-host-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version
+& (Join-Path $PSScriptRoot 'test-host-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version -TestDiagnostics
 $candidateSha = (git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -or $candidateSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve candidate identity.' }
 $candidateHashes = [ordered]@{}
@@ -91,11 +91,12 @@ $revision = (git -C $root rev-list --count HEAD).Trim()
 if ($LASTEXITCODE -or $revision -notmatch '^[1-9][0-9]*$') { throw 'Cannot resolve Host build revision.' }
 Copy-Item "$root/LICENSE.md" "$out/LICENSE.md"
 Copy-Item "$root/docs/desktop273-connections.md" "$out/README-2.7.3.md"
+Get-Content "$root/docs/diagnostics-v1.md" -Raw | Add-Content "$out/README-2.7.3.md" -Encoding utf8
 [ordered]@{
     version=$version; architecture=$packageArch; source_commit=$sha;
     workflow_run_id=$env:GITHUB_RUN_ID;
     host_full_version="$version.$revision";
-    validation=@('ctest','localized-msi-extraction-and-hashes','router-2.7.0-upgrade-and-data-preservation','host-2.7.0-upgrade','host-preview20-upgrade','installed-host-inventory-worker-protobuf','host-2.7.2-automatic-service-upgrade','host-2.7.3-revision-auto-upgrade-and-no-repeat');
+    validation=@('ctest','localized-msi-extraction-and-hashes','router-2.7.0-upgrade-and-data-preservation','host-2.7.0-upgrade','host-preview20-upgrade','installed-host-inventory-worker-protobuf','installed-host-diagnostics-opt-out-bounds-and-read-only','host-2.7.2-automatic-service-upgrade','host-2.7.3-revision-auto-upgrade-and-no-repeat');
     interactive_acceptance='not_performed'
 } | ConvertTo-Json -Depth 5 | Set-Content "$out/build-info-$packageArch.json" -Encoding utf8
 $assets = @((Get-ChildItem "$out/aspia-*-$version-$packageArch.msi").FullName) + @( "$out/aspia-$version-source.zip", "$out/LICENSE.md", "$out/README-2.7.3.md", "$out/build-info-$packageArch.json", "$out/auto-upgrade-$packageArch.json", "$out/revision-upgrade-$packageArch.json")
@@ -106,7 +107,7 @@ $tag = "v$version-desktop-preview.$env:GITHUB_RUN_NUMBER"
 'Draft assembly in progress. Wait for both architectures and final verification. No production update feed has been changed.' | Set-Content "$out/release-notes.txt" -Encoding utf8
 gh release view $tag --repo $env:GITHUB_REPOSITORY --json id 1>$null 2>$null
 if ($LASTEXITCODE) {
-    gh release create $tag --repo $env:GITHUB_REPOSITORY --target $sha --draft --prerelease --title "Aspia+ $version Desktop — Client and Router" --notes-file "$out/release-notes.txt"
+    gh release create $tag --repo $env:GITHUB_REPOSITORY --target $sha --draft --prerelease --title "Aspia+ $version Desktop — Connections and diagnostics" --notes-file "$out/release-notes.txt"
     if ($LASTEXITCODE) { Run-Native 'gh' @('release','view',$tag,'--repo',$env:GITHUB_REPOSITORY,'--json','id') }
 }
 $release = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish,tagName | ConvertFrom-Json

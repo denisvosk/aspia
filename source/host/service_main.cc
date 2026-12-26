@@ -27,6 +27,7 @@
 #include "build/version.h"
 #include "host/integrity_check.h"
 #include "host/inventory_collector.h"
+#include "host/diagnostic_collector.h"
 #include "host/host_key_storage.h"
 #include "host/service.h"
 #include "host/service_constants.h"
@@ -295,6 +296,8 @@ int hostServiceMain(int argc, wchar_t* argv[])
 
     // Internal, short-lived inventory worker. It inherits only a private output pipe and
     // never starts or reconfigures the service. Its parent enforces a 60-second deadline.
+    if (command_line->hasSwitch(u"diagnostics-stdout"))
+        return integrityCheck() ? runDiagnosticCollectorProcess() : 1;
     if (command_line->hasSwitch(u"inventory-stdout"))
         return integrityCheck() ? runInventoryCollectorProcess() : 1;
 

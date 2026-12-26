@@ -74,6 +74,12 @@ list(APPEND SOURCE_CONSOLE
     fast_connect_dialog.ui
     import_export_util.cc
     import_export_util.h
+    diagnostic_request.cc
+    diagnostic_request.h
+    diagnostic_report.cc
+    diagnostic_report.h
+    diagnostic_widget.cc
+    diagnostic_widget.h
     inventory_dialog.cc
     inventory_dialog.h
     inventory_report.cc
@@ -187,3 +193,7 @@ add_executable(aspia_inventory_report_tests inventory_report.cc inventory_report
 target_link_libraries(aspia_inventory_report_tests PRIVATE aspia_base aspia_proto
     Qt5::Core GTest::gtest_main ${THIRD_PARTY_LIBS})
 add_test(NAME aspia_inventory_report_tests COMMAND aspia_inventory_report_tests)
+
+add_executable(aspia_diagnostic_report_tests diagnostic_report.cc diagnostic_report_unittest.cc)
+target_link_libraries(aspia_diagnostic_report_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
+add_test(NAME aspia_diagnostic_report_tests COMMAND aspia_diagnostic_report_tests)

@@ -1,4 +1,4 @@
-name: Desktop 2.7.3 Client and Router
+name: Desktop 2.7.3 connections and diagnostics
 on:
   push:
     branches: ['feature/monitoring-273']
@@ -127,7 +127,7 @@ jobs:
             exit $failure
           }
       - name: Build
-        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_client aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests
+        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_client aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests aspia_diagnostic_report_tests
       - name: Tests
         run: ctest --preset ninja-multi-vcpkg-ci-release --output-on-failure
       - name: Package preview

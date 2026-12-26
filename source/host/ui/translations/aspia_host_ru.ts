@@ -872,6 +872,19 @@
         <source>The service could not be stopped.</source>
         <translation>Не удалось остановить службу.</translation>
     </message>
+    <message><source> %</source><translation> %</translation></message>
+    <message><source> days</source><translation> дн.</translation></message>
+    <message><source>Antivirus event logs</source><translation>Журналы антивируса</translation></message>
+    <message><source>Antivirus protection status</source><translation>Состояние антивирусной защиты</translation></message>
+    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
+    <message><source>Event history is retained by Windows, not duplicated by Aspia. Queries are limited to 35 days and may contain gaps if Windows has already overwritten events. Shadow copy checks do not create, delete or resize snapshots.</source><translation>Историю событий хранит Windows. Запрос охватывает до 35 дней, но уже перезаписанные события недоступны. Проверка теневых копий не создаёт и не удаляет их, не меняет лимиты.</translation></message>
+    <message><source>Free space on the Windows volume</source><translation>Свободное место на диске Windows</translation></message>
+    <message><source>Read-only diagnostics. Enable only the required sources. Access also requires an explicit permission in the Host user properties. No new network ports are opened.</source><translation>Диагностика только для чтения. Включите необходимые источники и выдайте отдельное разрешение в свойствах пользователя Host. Новые сетевые порты не открываются.</translation></message>
+    <message><source>Shadow copies and storage limits</source><translation>Теневые копии и лимиты хранилища</translation></message>
+    <message><source>Warn when free disk space is below:</source><translation>Предупреждать, если свободного места меньше:</translation></message>
+    <message><source>Warn when the latest shadow copy is older than:</source><translation>Предупреждать, если последняя теневая копия старше:</translation></message>
+    <message><source>Windows Application errors and warnings</source><translation>Ошибки и предупреждения журнала Application</translation></message>
+    <message><source>Windows System errors and warnings</source><translation>Ошибки и предупреждения журнала System</translation></message>
 </context>
 <context>
     <name>host::ConnectConfirmDialog</name>
@@ -1134,5 +1147,7 @@
         <source>Double-click to change</source>
         <translation>Двойной щелчок для изменения</translation>
     </message>
+    <message><source>Also requires System information permission. Disabled for new accounts.</source><translation>Также требуется разрешение «Системная информация». Для новых пользователей выключено.</translation></message>
+    <message><source>Read administrative diagnostics and event logs</source><translation>Чтение административной диагностики и журналов событий</translation></message>
 </context>
 </TS>

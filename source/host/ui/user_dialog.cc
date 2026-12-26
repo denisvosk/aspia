@@ -35,6 +35,10 @@ UserDialog::UserDialog(const base::User& user, const QStringList& exist_names, Q
 {
     LOG(LS_INFO) << "Ctor";
     ui.setupUi(this);
+    diagnostic_permission_ = new QCheckBox(tr("Read administrative diagnostics and event logs"), this);
+    diagnostic_permission_->setChecked(user.flags & base::User::DIAGNOSTICS_READ);
+    diagnostic_permission_->setToolTip(tr("Also requires System information permission. Disabled for new accounts."));
+    ui.verticalLayout_4->insertWidget(ui.verticalLayout_4->count() - 1, diagnostic_permission_);
 
     QPushButton* cancel_button = ui.button_box->button(QDialogButtonBox::StandardButton::Cancel);
     if (cancel_button)
@@ -249,7 +253,8 @@ void UserDialog::onButtonBoxClicked(QAbstractButton* button)
                 sessions |= item->data(0, Qt::UserRole).toUInt();
         }
 
-        uint32_t flags = 0;
+        uint32_t flags = user_.flags & ~(base::User::ENABLED | base::User::DIAGNOSTICS_READ);
+        if (diagnostic_permission_->isChecked()) flags |= base::User::DIAGNOSTICS_READ;
         if (!ui.checkbox_disable_user->isChecked())
             flags |= base::User::ENABLED;
 

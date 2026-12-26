@@ -125,6 +125,11 @@ MainWindow::MainWindow(const QString& file_path)
     connect(ui.action_exit, &QAction::triggered, this, &MainWindow::close);
     connect(ui.action_fast_connect, &QAction::triggered, this, &MainWindow::onFastConnect);
     connect(ui.action_router_manage, &QAction::triggered, this, &MainWindow::connectToRouter);
+    auto* diagnostics_action = ui.tool_bar->addAction(QIcon(":/img/computer_info.png"), tr("Diagnostics"));
+    ui.menuTools->addAction(diagnostics_action);
+    connect(diagnostics_action, &QAction::triggered, this, [this]() {
+        if (auto* tab = currentAddressBookTab()) tab->showDiagnostics();
+    });
     connect(ui.action_equipment_report, &QAction::triggered, this, [this]()
     {
         AddressBookTab* tab = currentAddressBookTab();

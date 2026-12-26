@@ -91,7 +91,7 @@
        <bool>true</bool>
       </property>
       <property name="columnCount">
-       <number>11</number>
+       <number>12</number>
       </property>
       <column>
        <property name="text">
@@ -128,6 +128,7 @@
       <column><property name="text"><string>Marked</string></property></column>
       <column><property name="text"><string>Windows session</string></property></column>
       <column><property name="text"><string>Host version</string></property></column>
+      <column><property name="text"><string>Health</string></property></column>
      </widget>
     </widget>
    </item>

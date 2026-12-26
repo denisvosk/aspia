@@ -478,4 +478,31 @@ void SystemSettings::setBootToSafeMode(bool enable)
     settings_.set("BootToSafeMode", enable);
 }
 
+uint32_t SystemSettings::diagnosticModules() const
+{
+    return settings_.get<uint32_t>("DiagnosticModules", 0) & 63;
+}
+void SystemSettings::setDiagnosticModules(uint32_t modules)
+{
+    settings_.set<uint32_t>("DiagnosticModules", modules & 63);
+}
+int SystemSettings::diagnosticDiskPercent() const
+{
+    const int value = settings_.get<int>("DiagnosticDiskPercent", 10);
+    return value >= 1 && value <= 50 ? value : 10;
+}
+void SystemSettings::setDiagnosticDiskPercent(int percent)
+{
+    settings_.set<int>("DiagnosticDiskPercent", percent);
+}
+int SystemSettings::diagnosticShadowDays() const
+{
+    const int value = settings_.get<int>("DiagnosticShadowDays", 3);
+    return value >= 1 && value <= 35 ? value : 3;
+}
+void SystemSettings::setDiagnosticShadowDays(int days)
+{
+    settings_.set<int>("DiagnosticShadowDays", days);
+}
+
 } // namespace host
