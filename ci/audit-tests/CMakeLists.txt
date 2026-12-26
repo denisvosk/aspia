@@ -137,6 +137,8 @@ endfunction()
 file(GLOB CONSOLE_UI "${ROOT}/source/console/*.ui")
 diagnostic_audit_ui(DIAGNOSTIC_UI_HEADERS ${CONSOLE_UI}
     ${ROOT}/source/host/ui/config_dialog.ui
+    ${ROOT}/source/host/ui/change_password_dialog.ui
+    ${ROOT}/source/host/ui/check_password_dialog.ui
     ${ROOT}/source/host/ui/user_dialog.ui)
 add_library(diagnostic_ui_syntax OBJECT ${DIAGNOSTIC_UI_HEADERS}
     ${ROOT}/source/console/address_book_tab.cc
