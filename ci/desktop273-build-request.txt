@@ -1,0 +1,6 @@
+Approved build batch: 2026-12-26
+Source: f5df1c250752492db7edbc7fb8a517581367e5b0
+Workflow: desktop273.yml
+Scope: cheap Linux audit gate, then Windows x86 and x64; Host, Client, Console and Router.
+Run required native diagnostics and real Host upgrade tests before packaging.
+Keep the result a draft preview. Do not modify a production update feed.
