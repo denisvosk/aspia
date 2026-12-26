@@ -108,3 +108,8 @@ and its explicit limitations. It does not implement this document's continuous a
 network history or timeline. Production MSI builds remain separate from source progress.
 See `admin-operations-backlog.md` for guarded mass operations and `network-resources-design.md`
 for the Windows-server Open files / Configured connections tab and planned XLSX export.
+
+Multiple Consoles are independent readers. A Console's download/acknowledgement never removes
+or marks Host telemetry as globally consumed. Per-Console local bookmarks include Host identity,
+source and log generation; Host retention is exclusively age/size based. Signal explicit gaps
+when an offline Console requests records that have already rotated out.

@@ -9,7 +9,7 @@ Status: source prototype on `feature/monitoring-273`; no Windows package or desk
 * Existing authenticated System Information transport, additive protobuf fields, category `diagnostics.v1`; no new port or credentials in report files.
 * Recheck account permission and enabled sources before collection and before delivery. The helper has no client-supplied executable, path, shell command, XPath or WQL query.
 * A disposable helper inside a kill-on-close job with an inherited-handle allowlist, lower priority, one process-wide collector at a time, 30-second lifetime, 256 MiB process-memory cap and 1 MiB result cap. Native Windows calls do not run on the Host network thread.
-* Windows Security Center: registered protection state, aggregate fallback on Windows 7. Inactive Defender does not produce an unprotected alert if another registered antivirus is active and current. Windows Server or failed/unsupported queries produce **unknown**, not healthy.
+* Windows Security Center: registered protection state, aggregate fallback on Windows 7. Inactive Defender does not produce an unprotected alert if another registered antivirus is active and current. Security Center is dynamically loaded by absolute system path so a Windows Server without wscapi.dll can still start Host. Windows Server or failed/unsupported queries produce **unknown**, not healthy.
 * The Windows volume's actual free/total bytes; existing VSS snapshots and shared storage limits via read-only WMI. No snapshot creation/deletion/resize or restore is implemented here.
 * Fixed native Windows event sources, bounded to 1–35 days, 1–100 records per page, 8 KiB each of message/XML. Source/provider, event ID, record ID, level and UTC timestamp are preserved. System/Application return warnings and errors; Defender includes detection/action events. Optional vendor-specific channels are advertised only when available. Other antivirus products may publish to Application. This is not universal coverage of all vendor threat databases.
 * Console: one narrow health column; warning/critical triangles open an embedded Diagnostics tab for the selected book group. Snapshot and event details, source/ID/text filter, safe provider-specific diagnostic suggestions, group JSON/HTML exports. Recommendations never execute commands or claim to prove a root cause.
@@ -32,6 +32,22 @@ No automatic remediation, cleanup, mass execution, VSS changes, remote shutdown 
 * [osquery](https://github.com/osquery/osquery): SQL-oriented OS instrumentation and extension framework. Useful reference for schemas and collection semantics; a separately managed runtime is excessive for this first native Qt increment. Its own license file offers Apache-2.0 or GPL-2.0-only; no code was copied into this increment.
 * [Velociraptor](https://github.com/Velocidex/velociraptor): centralized forensic collection and query platform. Useful for investigation workflows, but not a drop-in widget or small monitoring library; engine/artifact licenses must be evaluated separately before reuse. No artifacts or engine code were copied.
 * [Windows classic samples](https://github.com/microsoft/Windows-classic-samples) and the documented [Windows Event Log API](https://learn.microsoft.com/en-us/windows/win32/wes/windows-event-log-functions): native foundations. This increment uses the APIs directly and adapts Aspia's existing isolated inventory-helper pattern.
+
+## Multiple consoles
+
+Diagnostic reads do not consume, acknowledge, clear or otherwise mark native Windows events.
+Each request carries its own reverse cursor; there is no global "already delivered" cursor on
+Host, Router or Relay. Independent consoles may request overlapping periods and receive the
+same retained events. A busy response is temporary contention, not delivery to another reader.
+The Windows smoke rereads an event through an independent helper when matching events exist.
+Two actual concurrent consoles still require interactive acceptance after native CI.
+
+For the future cyclic telemetry store, retention must depend only on the configured local
+age/size policy, never on any Console acknowledgement. Each Console owns its local resume
+cursor scoped to Host identity and log generation/source; a copied address-book GUID must not
+turn those into a shared consumer cursor. Return retained bounds and explicit gaps after
+rotation/reset, and make repeated reads idempotent. Offline Consoles can retrieve only the
+history still retained; no promise of unlimited retention.
 
 ## Acceptance checklist
 

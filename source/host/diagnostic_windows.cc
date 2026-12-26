@@ -123,7 +123,19 @@ void antivirus(DiagnosticsReport* result) {
         return;
     }
     WSC_SECURITY_PROVIDER_HEALTH health = WSC_SECURITY_PROVIDER_HEALTH_NOTMONITORED;
-    hr = WscGetSecurityProviderHealth(WSC_SECURITY_PROVIDER_ANTIVIRUS, &health);
+    // Windows Server may not provide Windows Security Center at all. Do not make
+    // the Host DLL depend on wscapi.dll loading successfully at process startup.
+    using GetHealth = HRESULT (WINAPI*)(DWORD, WSC_SECURITY_PROVIDER_HEALTH*);
+    wchar_t system[MAX_PATH] = {};
+    HMODULE library = nullptr;
+    const UINT length = GetSystemDirectoryW(system, MAX_PATH);
+    if (length && length < MAX_PATH) {
+        const std::wstring path = std::wstring(system) + L"\\wscapi.dll";
+        library = LoadLibraryW(path.c_str());
+    }
+    const auto get_health = library ? reinterpret_cast<GetHealth>(GetProcAddress(library, "WscGetSecurityProviderHealth")) : nullptr;
+    hr = get_health ? get_health(WSC_SECURITY_PROVIDER_ANTIVIRUS, &health) : HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    if (library) FreeLibrary(library);
     auto status = DiagnosticCheck::UNKNOWN;
     if (hr == S_OK) {
         if (health == WSC_SECURITY_PROVIDER_HEALTH_GOOD) status = DiagnosticCheck::OK;

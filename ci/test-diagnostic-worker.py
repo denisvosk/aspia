@@ -24,11 +24,11 @@ def main():
     original = config.read_bytes()
     settings = json.loads(original.decode('utf-8-sig'))
 
-    def request(modules, channel, limit=5):
+    def request(modules, channel, limit=5, before=0):
         settings['DiagnosticModules'] = str(modules)
         prepared = json.dumps(settings, ensure_ascii=False).encode('utf-8')
         config.write_bytes(prepared)
-        code, payload, _ = probe.run_bounded([service, f'--diagnostics-stdout={channel},1,0,{limit}'],
+        code, payload, _ = probe.run_bounded([service, f'--diagnostics-stdout={channel},1,{before},{limit}'],
             timeout=35, stdout_limit=1024 * 1024, cwd=service.parent)
         if code or not payload:
             raise RuntimeError(f'Diagnostic helper failed: code={code}, bytes={len(payload)}')
@@ -61,6 +61,14 @@ def main():
             raise RuntimeError('Native System event query failed')
         if len(re.findall(r'^events \{', system, re.M)) > 5:
             raise RuntimeError('Collector exceeded the event page bound')
+        records = re.findall(r'^  record_id: (\d+)\r?$', system, re.M)
+        if records:
+            # A second independent reader can obtain a record returned to the first.
+            # This uses a fresh helper and no shared delivery/acknowledgement state.
+            record = int(records[0])
+            again = request(16, 1, limit=1, before=record + 1)
+            if str(record) not in re.findall(r'^  record_id: (\d+)\r?$', again, re.M):
+                raise RuntimeError('A retained event was unavailable to an independent second read')
         # No raw host names, paths or native event text in public CI output.
         print('Installed diagnostic helper: opt-out, source policy, system volume, full version and native event bounds passed.')
     finally:
