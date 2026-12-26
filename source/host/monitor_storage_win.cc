@@ -85,7 +85,7 @@ bool trustedMonitoringOwner(HANDLE handle, bool* private_acl, bool allow_install
 
 bool secureMonitoringFile(const std::filesystem::path& path, PACL dacl)
 {
-    MonitoringHandle file{CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+    MonitoringHandle file{CreateFileW(path.c_str(), FILE_READ_DATA | READ_CONTROL | FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
     BY_HANDLE_FILE_INFORMATION info{};
     bool private_acl = false;
@@ -96,8 +96,10 @@ bool secureMonitoringFile(const std::filesystem::path& path, PACL dacl)
     if (private_acl) return true;
     // A formerly permissive file may still have an untrusted open reader/writer. Obtain
     // an exclusive handle before repairing its ACL so that handle cannot observe new data.
+    // Metadata-only access does not participate in the Windows sharing checks. Request
+    // FILE_READ_DATA even though no contents are read, so share mode zero is enforced.
     CloseHandle(file.value);
-    file.value = CreateFileW(path.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
+    file.value = CreateFileW(path.c_str(), FILE_READ_DATA | READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
         0, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (file.value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value, &info) ||
         info.nNumberOfLinks != 1 ||
@@ -125,7 +127,9 @@ HANDLE openDirectory(const std::filesystem::path& program_data,
     for (const auto& part : relative) { parent /= part; paths.push_back(parent); }
     for (const auto& component : paths)
     {
-        MonitoringHandle handle{CreateFileW(component.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+        // FILE_LIST_DIRECTORY makes this a read-access handle for sharing checks;
+        // READ_CONTROL/FILE_READ_ATTRIBUTES alone would not pin the directory name.
+        MonitoringHandle handle{CreateFileW(component.c_str(), FILE_LIST_DIRECTORY | READ_CONTROL | FILE_READ_ATTRIBUTES,
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
         BY_HANDLE_FILE_INFORMATION info{};
@@ -141,7 +145,7 @@ HANDLE openDirectory(const std::filesystem::path& program_data,
         L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1, &security.value, nullptr)) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
     SECURITY_ATTRIBUTES attributes{sizeof(attributes), security.value, FALSE};
     if (!CreateDirectoryW(path.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
-    MonitoringHandle directory{CreateFileW(path.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
+    MonitoringHandle directory{CreateFileW(path.c_str(), FILE_LIST_DIRECTORY | READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
     BY_HANDLE_FILE_INFORMATION info{};
     bool private_acl = false;
@@ -209,6 +213,27 @@ bool selfTest(const std::filesystem::path& program_data)
         return directory.value != INVALID_HANDLE_VALUE;
     };
     if (!secure(good)) return storageFailure(__LINE__);
+    // A pre-existing writer must prevent adoption of a directory. Conversely, a
+    // successfully pinned directory must reject subsequent write/delete handles.
+    {
+        MonitoringHandle writer{CreateFileW(good.c_str(), FILE_ADD_FILE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+        if (writer.value == INVALID_HANDLE_VALUE || secure(good)) return storageFailure(__LINE__);
+    }
+    {
+        struct Ancestors { std::vector<HANDLE> handles; ~Ancestors() {for(auto h : handles) CloseHandle(h);} } ancestors;
+        MonitoringHandle directory{openDirectory(program_data, good, &ancestors.handles)};
+        if (directory.value == INVALID_HANDLE_VALUE) return storageFailure(__LINE__);
+        for (const DWORD access : {DWORD(FILE_ADD_FILE), DWORD(DELETE)})
+        {
+            MonitoringHandle conflicting{CreateFileW(good.c_str(), access,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+            if (conflicting.value != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION)
+                return storageFailure(__LINE__);
+        }
+    }
     MonitoringSecurity permissive;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
         L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;WD)", SDDL_REVISION_1, &permissive.value, nullptr)) return storageFailure(__LINE__);
@@ -223,7 +248,11 @@ bool selfTest(const std::filesystem::path& program_data)
     {
         MonitoringHandle reader{CreateFileW(child.c_str(), GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr)};
-        if (reader.value == INVALID_HANDLE_VALUE || secure(good)) return storageFailure(__LINE__);
+        if (reader.value == INVALID_HANDLE_VALUE) return storageFailure(__LINE__);
+        if (secure(good)) {
+            std::cerr << "Storage must reject an existing reader before repairing a permissive file ACL" << std::endl;
+            return storageFailure(__LINE__, ERROR_SHARING_VIOLATION);
+        }
     }
     if (!secure(good)) return storageFailure(__LINE__);
     {

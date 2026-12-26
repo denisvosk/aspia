@@ -4,3 +4,4 @@ Keep Client 2.7.3.4925, Relay, Android, clipboard behavior and website design un
 Request 2: generate all Host configuration dependencies in the clean audit build.
 Request 3: fix Windows platform detection in the journal test; retain bounded reusable dependencies before project compilation.
 Request 4: expand the native cleanup fixture's short temporary path; run the real Windows storage and cleanup primitives before the dependency build, with explicit failure details.
+Request 5: require data/list-directory access for Windows storage sharing locks; verify active-reader rejection and directory pinning before the full build.
