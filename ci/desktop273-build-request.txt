@@ -4,3 +4,5 @@ Workflow: desktop273.yml
 Scope: cheap Linux audit gate, then Windows x86 and x64; Host, Client, Console and Router.
 Run required native diagnostics and real Host upgrade tests before packaging.
 Keep the result a draft preview. Do not modify a production update feed.
+Retry after correcting the Qt QStringBuilder-to-JSON compilation error in diagnostics.
+The previous run stopped at the Linux gate; no Windows package jobs ran.

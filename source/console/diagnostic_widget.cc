@@ -190,7 +190,12 @@ void DiagnosticWidget::finish(const std::shared_ptr<Work>& work) {
     bool has_observation = false;
     for (const auto& page : work->pages) if (page.toObject().value(QStringLiteral("status")).toInt() == proto::system_info::DiagnosticsReport::SUCCESS) has_observation = true;
     if (has_observation || result.isEmpty() || !result.contains(QStringLiteral("pages"))) result.insert(QStringLiteral("pages"), work->pages);
-    else result.insert(QStringLiteral("result"), result.value(QStringLiteral("result")).toString() + QStringLiteral("; ") + tr("Showing previous observations"));
+    else {
+        // Materialize QStringBuilder before converting the message to QJsonValue.
+        const QString message = result.value(QStringLiteral("result")).toString() +
+            QStringLiteral("; ") + tr("Showing previous observations");
+        result.insert(QStringLiteral("result"), message);
+    }
     const int new_size = QJsonDocument(result).toJson(QJsonDocument::Compact).size();
     cache_bytes_ -= result_sizes_.take(work->target.key);
     results_.remove(work->target.key);
