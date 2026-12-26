@@ -22,7 +22,8 @@ public:
 
     static bool validReport(const proto::SessionAuditRecord& record, int64_t now);
     bool issueGrant(uint64_t host_id, const std::string& token, const std::string& router_user_name,
-                    const std::string& client_address, int64_t now);
+                    const std::string& client_address, int64_t now,
+                    proto::RouterOperatorRole role = proto::ROUTER_OPERATOR_UNKNOWN);
     bool saveReport(proto::SessionAuditRecord record, int64_t now,
                     const std::string& host_name, const std::string& host_address);
     bool auditList(const proto::SessionAuditRequest& request, proto::SessionAuditList* result);

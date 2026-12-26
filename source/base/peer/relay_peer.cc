@@ -194,6 +194,19 @@ void RelayPeer::onConnected()
                     channel->audit_grant_token_ = connection_offer_.host_data().audit_grant_token();
                 }
 
+                if (connection_offer_.peer_role() == proto::ConnectionOffer::HOST)
+                {
+                    const auto& data = connection_offer_.host_data();
+                    if ((data.router_operator_role() == proto::ROUTER_OPERATOR_USER ||
+                         data.router_operator_role() == proto::ROUTER_OPERATOR_ADMIN) &&
+                        !data.router_user_name().empty() && data.router_user_name().size() <= 256 &&
+                        data.router_client_address().size() <= 256)
+                    {
+                        channel->router_operator_name_ = data.router_user_name();
+                        channel->router_operator_address_ = data.router_client_address();
+                        channel->router_operator_role_ = static_cast<uint32_t>(data.router_operator_role());
+                    }
+                }
                 delegate_->onRelayConnectionReady(std::move(channel));
             }
             else

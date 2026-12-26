@@ -117,6 +117,9 @@ public:
     // Trusted Router metadata installed by RelayPeer from the Host's connection offer.
     // Never populated from messages on this channel; direct connections leave it empty.
     const std::string& auditGrantToken() const { return audit_grant_token_; }
+    const std::string& routerOperatorName() const { return router_operator_name_; }
+    const std::string& routerOperatorAddress() const { return router_operator_address_; }
+    uint32_t routerOperatorRole() const { return router_operator_role_; }
 
     // Local Host bookkeeping, captured before authentication. Never read from the wire.
     const std::string& auditRouterIdentity() const { return audit_router_identity_; }
@@ -233,6 +236,9 @@ private:
     base::HostId host_id_ = base::kInvalidHostId;
     // No public setter: only the trusted relay-offer construction path writes this value.
     std::string audit_grant_token_;
+    std::string router_operator_name_;
+    std::string router_operator_address_;
+    uint32_t router_operator_role_ = 0;
     std::string audit_router_identity_;
     bool is_channel_id_supported_ = false;
 

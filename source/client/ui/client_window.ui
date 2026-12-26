@@ -6,265 +6,49 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>262</width>
-    <height>226</height>
+    <width>360</width>
+    <height>480</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>Aspia Client</string>
   </property>
   <widget class="QWidget" name="centralwidget">
-   <property name="styleSheet">
-    <string notr="true">QWidget#centralwidget { background-color:#FAFAFA; }</string>
-   </property>
+   <property name="styleSheet"><string notr="true">QWidget#centralwidget { background: #FAFAFA; }
+QLineEdit, QComboBox { min-height: 24px; }
+QPushButton#button_connect { min-height: 32px; font-weight: bold; }
+QLabel#label_hint { color: #606060; }
+QLabel#label_status { color: #315a82; }</string></property>
    <layout class="QVBoxLayout" name="verticalLayout">
-    <item>
-     <layout class="QHBoxLayout" name="horizontalLayout_2">
-      <item>
-       <widget class="QLabel" name="label_id_icon">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="pixmap">
-         <pixmap resource="../resources/client.qrc">:/img/computer.png</pixmap>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLabel" name="label_address">
-        <property name="styleSheet">
-         <string notr="true">QLabel {
-font: bold 11px;
-color:#505050;
-}</string>
-        </property>
-        <property name="text">
-         <string>ID / Address</string>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </item>
-    <item>
-     <widget class="QComboBox" name="combo_address">
-      <property name="styleSheet">
-       <string notr="true">QComboBox {
-border: 1px solid #CDCDCD;
-border-radius: 3px;
-background: #FAFAFA;
-color: #505050;
-padding: 4px;
-}
-QComboBox::drop-down {
-subcontrol-origin: padding;
-subcontrol-position: top right;
-border-left-width: 1px;
-border-left-color: #E1E8EE;
-border-left-style: solid;
-border-top-right-radius: 3px;
-border-bottom-right-radius: 3px;
-width: 25px;
-}
-QComboBox::drop-down::hover {
-background: #E9E9E9;
-}
-QComboBox::drop-down::pressed {
-background: #CDCDCD;
-}
-QComboBox::down-arrow {
-image: url(:/img/arrow-down.png);
-background-repeat: no-repeat;
-background-position: center center;
-width: 10px;
-height: 10px;
-}</string>
-      </property>
-      <property name="editable">
-       <bool>true</bool>
-      </property>
-     </widget>
-    </item>
-    <item>
-     <layout class="QHBoxLayout" name="horizontalLayout_3">
-      <item>
-       <widget class="QLabel" name="label_session_type_icon">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="pixmap">
-         <pixmap resource="../resources/client.qrc">:/img/gear.png</pixmap>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLabel" name="label_session_type">
-        <property name="styleSheet">
-         <string notr="true">QLabel {
-font: bold 11px;
-color:#505050;
-}</string>
-        </property>
-        <property name="text">
-         <string>Session Type</string>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </item>
-    <item>
-     <layout class="QHBoxLayout" name="horizontalLayout_4">
-      <item>
-       <widget class="QComboBox" name="combo_session_type">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="styleSheet">
-         <string notr="true">QComboBox {
-border: 1px solid #CDCDCD;
-border-radius: 3px;
-background: #FAFAFA;
-color: #505050;
-padding: 4px;
-}
-QComboBox::drop-down {
-subcontrol-origin: padding;
-subcontrol-position: top right;
-border-left-width: 1px;
-border-left-color: #E1E8EE;
-border-left-style: solid;
-border-top-right-radius: 3px;
-border-bottom-right-radius: 3px;
-width: 25px;
-}
-QComboBox::drop-down::hover {
-background: #E9E9E9;
-}
-QComboBox::drop-down::pressed {
-background: #CDCDCD;
-}
-QComboBox::down-arrow {
-image: url(:/img/arrow-down.png);
-background-repeat: no-repeat;
-background-position: center center;
-width: 10px;
-height: 10px;
-}</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="button_session_config">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="styleSheet">
-         <string notr="true">QPushButton {
-color: #505050;
-font: bold 11px;
-background-color: #FAFAFA;
-border: 1px solid #CDCDCD;
-border-radius: 3px;
-padding: 4px;
-}
-QPushButton:hover {
-background: #EBEBEB;
-border: 1px solid #AAAAAA;
-border-radius: 2px;
-}
-QPushButton:pressed {
-background: #D7D7D7;
-border: 1px solid #AAAAAA;
-border-radius: 2px;
-}</string>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset resource="../resources/client.qrc">
-          <normaloff>:/img/gear-pencil.png</normaloff>:/img/gear-pencil.png</iconset>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </item>
-    <item>
-     <layout class="QHBoxLayout" name="horizontalLayout">
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>6</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <spacer name="horizontalSpacer">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item>
-       <widget class="QPushButton" name="button_connect">
-        <property name="styleSheet">
-         <string notr="true">QPushButton {
-color: #505050;
-font: bold 11px;
-background-color: #E9E9E9;
-border: 1px solid #CDCDCD;
-border-radius: 3px;
-padding: 5px 25px 5px 25px;
-}
-QPushButton:hover {
-background: #EBEBEB;
-border: 1px solid #AAAAAA;
-border-radius: 2px;
-}
-QPushButton:pressed {
-background: #D7D7D7;
-border: 1px solid #AAAAAA;
-border-radius: 2px;
-}</string>
-        </property>
-        <property name="text">
-         <string>Connect</string>
-        </property>
-        <property name="autoDefault">
-         <bool>true</bool>
-        </property>
-        <property name="default">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </item>
+    <property name="spacing"><number>8</number></property>
+    <property name="leftMargin"><number>16</number></property>
+    <property name="topMargin"><number>12</number></property>
+    <property name="rightMargin"><number>16</number></property>
+    <property name="bottomMargin"><number>16</number></property>
+    <item><widget class="QLabel" name="label_address"><property name="text"><string>ID / Address</string></property><property name="buddy"><cstring>edit_address</cstring></property></widget></item>
+    <item><widget class="QLineEdit" name="edit_address"><property name="maxLength"><number>253</number></property><property name="placeholderText"><string>Host ID or computer address</string></property></widget></item>
+    <item><widget class="QLabel" name="label_username"><property name="text"><string>Host username</string></property><property name="buddy"><cstring>edit_username</cstring></property></widget></item>
+    <item><widget class="QLineEdit" name="edit_username"><property name="maxLength"><number>256</number></property></widget></item>
+    <item><widget class="QLabel" name="label_password"><property name="text"><string>Password</string></property><property name="buddy"><cstring>edit_password</cstring></property></widget></item>
+    <item><layout class="QHBoxLayout" name="passwordLayout">
+     <item><widget class="QLineEdit" name="edit_password"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="maxLength"><number>1024</number></property><property name="placeholderText"><string>Enter for each connection</string></property></widget></item>
+     <item><widget class="QToolButton" name="button_show_password"><property name="toolTip"><string>Hold to show password</string></property><property name="icon"><iconset resource="../resources/client.qrc"><normaloff>:/img/eye.png</normaloff>:/img/eye.png</iconset></property></widget></item>
+    </layout></item>
+    <item><widget class="QCheckBox" name="checkbox_one_time_password"><property name="text"><string>One-time password connection</string></property></widget></item>
+    <item><widget class="QCheckBox" name="checkbox_remember"><property name="text"><string>Save ID and username to My connections</string></property></widget></item>
+    <item><widget class="QLabel" name="label_hint"><property name="text"><string>The Host password is never saved.</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+     <item><widget class="QLabel" name="label_session_type"><property name="text"><string>Session Type</string></property><property name="buddy"><cstring>combo_session_type</cstring></property></widget></item>
+     <item><layout class="QHBoxLayout" name="sessionLayout">
+      <item><widget class="QComboBox" name="combo_session_type"/></item>
+      <item><widget class="QPushButton" name="button_session_config"><property name="text"><string/></property><property name="toolTip"><string>Session settings</string></property><property name="icon"><iconset resource="../resources/client.qrc"><normaloff>:/img/gear.png</normaloff>:/img/gear.png</iconset></property></widget></item>
+     </layout></item>
+    <item><widget class="QPushButton" name="button_connect"><property name="text"><string>Connect</string></property><property name="default"><bool>true</bool></property></widget></item>
+    <item><widget class="QLabel" name="label_status"><property name="text"><string/></property><property name="textFormat"><enum>Qt::PlainText</enum></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+    <item><layout class="QHBoxLayout" name="savedHeadingLayout">
+     <item><widget class="QLabel" name="label_recent"><property name="text"><string>My connections</string></property><property name="buddy"><cstring>list_connections</cstring></property></widget></item>
+     <item><widget class="QToolButton" name="button_remove_recent"><property name="text"><string>Remove</string></property><property name="toolTip"><string>Remove the selected connection from the list</string></property></widget></item>
+    </layout></item>
+    <item><widget class="QListWidget" name="list_connections"><property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property><property name="textElideMode"><enum>Qt::ElideRight</enum></property><property name="alternatingRowColors"><bool>true</bool></property><property name="selectionMode"><enum>QAbstractItemView::SingleSelection</enum></property></widget></item>
    </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
@@ -272,7 +56,7 @@ border-radius: 2px;
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>262</width>
+     <width>360</width>
      <height>32</height>
     </rect>
    </property>
@@ -373,10 +157,11 @@ border-radius: 2px;
   </action>
   <action name="action_clear_history">
    <property name="text">
-    <string>Clear history</string>
+    <string>Clear saved connections</string>
    </property>
   </action>
  </widget>
+ <tabstops><tabstop>edit_address</tabstop><tabstop>edit_username</tabstop><tabstop>edit_password</tabstop><tabstop>button_connect</tabstop><tabstop>checkbox_one_time_password</tabstop><tabstop>checkbox_remember</tabstop><tabstop>combo_session_type</tabstop><tabstop>button_session_config</tabstop><tabstop>list_connections</tabstop></tabstops>
  <resources>
   <include location="../resources/client.qrc"/>
  </resources>

@@ -128,6 +128,11 @@ void SessionClient::readConnectionRequest(const proto::ConnectionRequest& reques
 
                     proto::HostOfferData* offer_data = offer->mutable_host_data();
                     offer_data->set_host_id(request.host_id());
+                    const auto operator_role = (allowedSessionTypes() & proto::ROUTER_SESSION_ADMIN)
+                        ? proto::ROUTER_OPERATOR_ADMIN : proto::ROUTER_OPERATOR_USER;
+                    offer_data->set_router_user_name(userName());
+                    offer_data->set_router_client_address(address());
+                    offer_data->set_router_operator_role(operator_role);
 
                     // Only the Router knows the authenticated operator identity. Persist an
                     // opaque grant before sending it to the Host, and never trust a username
@@ -137,7 +142,7 @@ void SessionClient::readConnectionRequest(const proto::ConnectionRequest& reques
                         const std::string grant = base::Random::string(16);
                         const int64_t now = static_cast<int64_t>(
                             std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
-                        if (audit_store->issueGrant(request.host_id(), grant, userName(), address(), now))
+                        if (audit_store->issueGrant(request.host_id(), grant, userName(), address(), now, operator_role))
                             offer_data->set_audit_grant_token(grant);
                         else
                             LOG(LS_ERROR) << "Unable to persist operator audit grant; identity unavailable";

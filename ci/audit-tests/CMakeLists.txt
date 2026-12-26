@@ -18,7 +18,7 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proto")
 set(PROTO_SOURCES)
 set(PROTO_NAMES common desktop address_book system_info session_audit inventory
     key_exchange router_common router_admin desktop_extensions desktop_internal
-    relay_peer router_peer router_relay task_manager text_chat)
+    relay_peer router_peer router_relay task_manager text_chat file_transfer)
 set(PROTO_INPUTS)
 foreach(NAME IN LISTS PROTO_NAMES)
     list(APPEND PROTO_INPUTS "${ROOT}/source/proto/${NAME}.proto")
@@ -67,3 +67,30 @@ set_target_properties(audit_widget_syntax PROPERTIES AUTOMOC ON)
 target_include_directories(audit_widget_syntax PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
 target_link_libraries(audit_widget_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
 add_dependencies(audit_widget_syntax audit_inventory_tests)
+
+# Standalone connection UX: cheap local/Ubuntu gates before the Windows package jobs.
+add_executable(recent_connections_tests ${ROOT}/ci/recent-connections-test.cc)
+target_include_directories(recent_connections_tests PRIVATE "${ROOT}/source")
+add_test(NAME recent_connections_tests COMMAND recent_connections_tests)
+add_executable(saved_connections_tests ${ROOT}/source/client/recent_connections_settings_unittest.cc)
+target_include_directories(saved_connections_tests PRIVATE "${ROOT}/source")
+target_link_libraries(saved_connections_tests PRIVATE Qt5::Core GTest::gtest_main)
+add_test(NAME saved_connections_tests COMMAND saved_connections_tests)
+
+qt5_wrap_ui(CLIENT_UI_HEADERS
+    ${ROOT}/source/client/ui/client_window.ui
+    ${ROOT}/source/client/ui/client_settings_dialog.ui
+    ${ROOT}/source/client/ui/authorization_dialog.ui
+    ${ROOT}/source/client/ui/update_settings_dialog.ui)
+add_library(client_connection_syntax OBJECT
+    ${CLIENT_UI_HEADERS}
+    ${ROOT}/source/client/ui/client_window.cc
+    ${ROOT}/source/client/ui/client_window.h
+    ${ROOT}/source/client/ui/session_window.cc
+    ${ROOT}/source/client/ui/session_window.h
+    ${ROOT}/source/client/ui/client_settings.cc)
+set_target_properties(client_connection_syntax PROPERTIES AUTOMOC ON)
+target_include_directories(client_connection_syntax PRIVATE "${ROOT}/source"
+    "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
+target_link_libraries(client_connection_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
+add_dependencies(client_connection_syntax audit_inventory_tests)

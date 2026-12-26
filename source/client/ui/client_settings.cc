@@ -22,6 +22,7 @@
 #include "client/config_factory.h"
 
 #include <QLocale>
+#include "client/ui/recent_connections_settings.h"
 
 namespace client {
 
@@ -61,6 +62,26 @@ QString ClientSettings::locale() const
 void ClientSettings::setLocale(const QString& locale)
 {
     settings_.setValue(kLocaleParam, locale);
+}
+
+RecentConnections ClientSettings::recentConnections() const
+{
+    return readRecentConnections(settings_);
+}
+
+void ClientSettings::setRecentConnections(const RecentConnections& entries)
+{
+    writeRecentConnections(settings_, entries);
+}
+
+bool ClientSettings::rememberConnections() const
+{
+    return settings_.value(QStringLiteral("RememberConnections"), true).toBool();
+}
+
+void ClientSettings::setRememberConnections(bool enabled)
+{
+    settings_.setValue(QStringLiteral("RememberConnections"), enabled);
 }
 
 //--------------------------------------------------------------------------------------------------

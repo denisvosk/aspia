@@ -41,6 +41,12 @@
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QUrl>
+#include <QSignalBlocker>
+#include <QListWidget>
+#include <QLayout>
+#include <QScreen>
+#include <QTimer>
+#include <algorithm>
 
 namespace client {
 
@@ -55,15 +61,61 @@ ClientWindow::ClientWindow(QWidget* parent)
         Qt::AA_DontShowIconsInMenus, !settings.showIconsInMenus());
 
     ui.setupUi(this);
-    setFixedHeight(sizeHint().height());
+    ui.label_status->hide();
+    setMinimumWidth(350);
 
     createLanguageMenu(settings.locale());
     reloadSessionTypes();
 
-    QComboBox* combo_address = ui.combo_address;
-
-    combo_address->addItems(settings.addressList());
-    combo_address->setCurrentIndex(0);
+    ui.edit_password->setInputMethodHints(Qt::ImhHiddenText | Qt::ImhSensitiveData |
+        Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText);
+    ui.checkbox_remember->setChecked(settings.rememberConnections());
+    ui.checkbox_one_time_password->setChecked(false);
+    connect(ui.list_connections, &QListWidget::currentRowChanged,
+            this, &ClientWindow::selectRecentConnection);
+    connect(ui.list_connections, &QListWidget::itemClicked, this, [this](QListWidgetItem*) {
+        selectRecentConnection(ui.list_connections->currentRow());
+    });
+    connect(ui.button_remove_recent, &QToolButton::clicked, this, [this]() {
+        const int index = ui.list_connections->currentRow();
+        if (index < 0 || index >= static_cast<int>(visible_history_.size()))
+            return;
+        ++history_generation_; // A pending connection must not restore a removed entry.
+        ClientSettings settings;
+        auto entries = settings.recentConnections();
+        removeRecentConnection(&entries, visible_history_[index]);
+        settings.setRecentConnections(entries);
+        reloadHistory();
+    });
+    connect(ui.checkbox_remember, &QCheckBox::toggled, this, [](bool enabled) {
+        ClientSettings().setRememberConnections(enabled);
+    });
+    connect(ui.checkbox_one_time_password, &QCheckBox::toggled,
+            this, &ClientWindow::updateCredentialMode);
+    connect(ui.edit_address, &QLineEdit::textChanged, this, &ClientWindow::updateCredentialMode);
+    connect(ui.edit_username, &QLineEdit::textEdited, ui.edit_password, &QLineEdit::clear);
+    connect(ui.button_show_password, &QToolButton::pressed, this, [this]() {
+        ui.edit_password->setEchoMode(QLineEdit::Normal);
+    });
+    connect(ui.button_show_password, &QToolButton::released, this, [this]() {
+        ui.edit_password->setEchoMode(QLineEdit::Password);
+    });
+    if (!settings.addressList().isEmpty())
+    {
+        auto entries = settings.recentConnections();
+        const QStringList legacy = settings.addressList();
+        for (auto it = legacy.crbegin(); it != legacy.crend(); ++it)
+        {
+            const QString address = it->trimmed();
+            const bool by_id = !address.isEmpty() && std::all_of(address.begin(), address.end(),
+                [](QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); });
+            rememberRecentConnection(&entries, {by_id ? historyScope() : "direct:v1",
+                address.toStdString(), {}, false});
+        }
+        settings.setRecentConnections(entries);
+        settings.setAddressList({});
+    }
+    reloadHistory(true);
 
     ui.action_show_icons_in_menus->setChecked(settings.showIconsInMenus());
     connect(ui.action_show_icons_in_menus, &QAction::triggered, this, [=](bool enable)
@@ -77,7 +129,12 @@ ClientWindow::ClientWindow(QWidget* parent)
         settings.setShowIconsInMenus(enable);
     });
 
-    connect(combo_address->lineEdit(), &QLineEdit::returnPressed, this, &ClientWindow::connectToHost);
+    connect(ui.edit_address, &QLineEdit::returnPressed, this, [this]() {
+        (ui.edit_username->isEnabled() && ui.edit_username->text().isEmpty()
+            ? ui.edit_username : ui.edit_password)->setFocus();
+    });
+    connect(ui.edit_username, &QLineEdit::returnPressed, ui.edit_password, QOverload<>::of(&QWidget::setFocus));
+    connect(ui.edit_password, &QLineEdit::returnPressed, this, &ClientWindow::connectToHost);
 
     connect(ui.menu_language, &QMenu::triggered, this, &ClientWindow::onLanguageChanged);
     connect(ui.action_settings, &QAction::triggered, this, &ClientWindow::onSettings);
@@ -90,7 +147,7 @@ ClientWindow::ClientWindow(QWidget* parent)
 
         QMessageBox messagebox(this);
         messagebox.setWindowTitle(tr("Confirmation"));
-        messagebox.setText(tr("Are you sure you want to clear your connection history?"));
+        messagebox.setText(tr("Remove all saved IDs and usernames?"));
         messagebox.setIcon(QMessageBox::Question);
         messagebox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
         messagebox.button(QMessageBox::Yes)->setText(tr("Yes"));
@@ -102,7 +159,9 @@ ClientWindow::ClientWindow(QWidget* parent)
 
             ClientSettings settings;
             settings.setAddressList(QStringList());
-            ui.combo_address->clear();
+            ++history_generation_;
+            settings.setRecentConnections({});
+            reloadHistory();
         }
         else
         {
@@ -141,7 +200,13 @@ ClientWindow::ClientWindow(QWidget* parent)
     ui.action_update_settings->setVisible(false);
 #endif
 
-    combo_address->setFocus();
+    if (ui.edit_address->text().isEmpty())
+        ui.edit_address->setFocus();
+    else if (ui.edit_username->isEnabled() && ui.edit_username->text().isEmpty())
+        ui.edit_username->setFocus();
+    else
+        ui.edit_password->setFocus();
+    fitHeight();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -205,13 +270,24 @@ void ClientWindow::onLanguageChanged(QAction* action)
 
     ui.retranslateUi(this);
     reloadSessionTypes();
+    reloadHistory();
+    setConnecting(pending_session_ != nullptr);
+    fitHeight();
 }
 
 //--------------------------------------------------------------------------------------------------
 void ClientWindow::onSettings()
 {
     LOG(LS_INFO) << "[ACTION] Settings button";
+    const std::string old_scope = historyScope();
     ClientSettingsDialog(this).exec();
+    if (old_scope != historyScope())
+    {
+        ui.edit_address->clear();
+        ui.edit_username->clear();
+        ui.edit_password->clear();
+        reloadHistory(true);
+    }
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -295,84 +371,86 @@ void ClientWindow::sessionConfigButtonPressed()
 //--------------------------------------------------------------------------------------------------
 void ClientWindow::connectToHost()
 {
-    LOG(LS_INFO) << "[ACTION] Connect to host";
-
+    if (pending_session_)
+    {
+        pending_session_->close();
+        pending_session_.clear();
+        setConnecting(false);
+        ui.label_status->setText(tr("Connection cancelled."));
+        ui.label_status->show();
+        fitHeight();
+        return;
+    }
+    const auto show_error = [this](const QString& text, QWidget* field) {
+        ui.label_status->setText(text);
+        ui.label_status->show();
+        field->setFocus();
+        fitHeight();
+    };
     RouterConfig router_config = RouterConfigStorage().routerConfig();
     Config config;
-
-    QComboBox* combo_address = ui.combo_address;
-    QString current_address = combo_address->currentText();
-
-    bool host_id_entered = true;
-
-    for (int i = 0; i < current_address.length(); ++i)
+    QString current_address = ui.edit_address->text().trimmed();
+    if (current_address.isEmpty())
     {
-        if (!current_address[i].isDigit())
-        {
-            host_id_entered = false;
-            break;
-        }
+        show_error(tr("Enter a Host ID or computer address."), ui.edit_address);
+        return;
     }
-
-    if (!host_id_entered)
+    const bool host_id_entered = std::all_of(current_address.begin(), current_address.end(),
+        [](QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); });
+    if (host_id_entered)
     {
-        LOG(LS_INFO) << "Direct connection selected";
-
-        base::Address address = base::Address::fromString(
-            current_address.toStdU16String(), DEFAULT_HOST_TCP_PORT);
-
-        if (!address.isValid())
+        bool valid_id = false;
+        const auto id = current_address.toULongLong(&valid_id);
+        if (!valid_id || id == 0)
         {
-            LOG(LS_ERROR) << "Invalid computer address";
-            QMessageBox::warning(this,
-                                 tr("Warning"),
-                                 tr("An invalid computer address was entered."),
-                                 QMessageBox::Ok);
-            combo_address->setFocus();
+            show_error(tr("Enter a valid Host ID."), ui.edit_address);
             return;
         }
-
-        config.address_or_id = address.host();
-        config.port = address.port();
+        current_address = QString::number(id);
+        if (!router_config.isValid())
+        {
+            show_error(tr("Configure the Router in the Settings menu before connecting by ID."), ui.edit_address);
+            return;
+        }
+        config.address_or_id = current_address.toStdU16String();
+        config.router_config = std::move(router_config);
     }
     else
     {
-        LOG(LS_INFO) << "Relay connection selected";
-
-        if (!router_config.isValid())
+        const base::Address address = base::Address::fromString(
+            current_address.toStdU16String(), DEFAULT_HOST_TCP_PORT);
+        if (!address.isValid())
         {
-            LOG(LS_ERROR) << "Router not configured";
-            QMessageBox::warning(this,
-                                 tr("Warning"),
-                                 tr("A host ID was entered, but the router was not configured. "
-                                    "You need to configure your router before connecting."),
-                                 QMessageBox::Ok);
+            show_error(tr("An invalid computer address was entered."), ui.edit_address);
             return;
         }
-
-        config.address_or_id = current_address.toStdU16String();
+        config.address_or_id = address.host();
+        config.port = address.port();
     }
-
-    int current_index = combo_address->findText(current_address);
-    if (current_index != -1)
-        combo_address->removeItem(current_index);
-
-    combo_address->insertItem(0, current_address);
-    combo_address->setCurrentIndex(0);
-
-    QStringList address_list;
-    for (int i = 0; i < std::min(combo_address->count(), 15); ++i)
-        address_list.append(combo_address->itemText(i));
-
+    const bool one_time = host_id_entered && ui.checkbox_one_time_password->isChecked();
+    const QString username = one_time ? QString() : ui.edit_username->text().trimmed();
+    if (!one_time && username.isEmpty())
+    {
+        show_error(tr("Username cannot be empty."), ui.edit_username);
+        return;
+    }
+    if (ui.edit_password->text().isEmpty())
+    {
+        show_error(tr("Password cannot be empty."), ui.edit_password);
+        return;
+    }
+    // A one-time Host username is already resolved, so SessionWindow needs no extra dialog.
+    config.username = one_time ? u"#" + config.address_or_id : username.toStdU16String();
+    config.password = ui.edit_password->text().toStdU16String();
+    ui.edit_password->clear();
+    ui.edit_password->setEchoMode(QLineEdit::Password);
     ClientSettings settings;
-    settings.setAddressList(address_list);
-
-    if (host_id_entered)
-        config.router_config = std::move(router_config);
-
-    config.session_type = static_cast<proto::SessionType>(
-        ui.combo_session_type->currentData().toInt());
+    config.session_type = static_cast<proto::SessionType>(ui.combo_session_type->currentData().toInt());
     config.display_name = settings.displayName().toStdU16String();
+    const RecentConnection entry{host_id_entered ? historyScope() : "direct:v1",
+        current_address.toStdString(), username.toStdString(), one_time};
+    const bool remember = ui.checkbox_remember->isChecked();
+    const unsigned generation = history_generation_;
 
     SessionWindow* session_window = nullptr;
 
@@ -410,10 +488,50 @@ void ClientWindow::connectToHost()
     }
 
     session_window->setAttribute(Qt::WA_DeleteOnClose);
+    session_window->setInlineConnectionStatus(true);
+    pending_session_ = session_window;
+    setConnecting(true);
+    connect(session_window, &SessionWindow::connectionMessage, this,
+        [this, session_window](const QString& message) {
+            if (pending_session_ != session_window)
+                return;
+            ui.label_status->setText(message);
+            ui.label_status->show();
+            fitHeight();
+        });
+    connect(session_window, &SessionWindow::connectionEstablished, this,
+        [this, session_window, entry, remember, generation]() {
+            bool saved = true;
+            if (remember && generation == history_generation_ && ClientSettings().rememberConnections())
+            {
+                ClientSettings settings;
+                auto entries = settings.recentConnections();
+                saved = rememberRecentConnection(&entries, entry);
+                settings.setRecentConnections(entries);
+                reloadHistory();
+            }
+            if (pending_session_ == session_window)
+            {
+                pending_session_.clear();
+                setConnecting(false);
+                ui.label_status->setText(saved ? tr("Connected.") :
+                    tr("Connected. The list is full (50 entries); remove an unused entry to save another."));
+                fitHeight();
+            }
+        });
+    connect(session_window, &SessionWindow::connectionStopped, this, [this, session_window]() {
+        if (pending_session_ == session_window)
+        {
+            pending_session_.clear();
+            setConnecting(false);
+            ui.edit_password->setFocus();
+        }
+    });
     if (!session_window->connectToHost(config))
     {
-        LOG(LS_ERROR) << "Unable to connect to host";
         session_window->close();
+        pending_session_.clear();
+        setConnecting(false);
     }
 }
 
@@ -426,6 +544,123 @@ void ClientWindow::onCheckUpdates()
     common::UpdateDialog(settings.updateServer().toStdU16String(),
                          u"client", this).exec();
 #endif
+}
+
+std::string ClientWindow::historyScope() const
+{
+    const RouterConfig router = RouterConfigStorage().routerConfig();
+    return recentRouterScope(QString::fromStdU16String(router.address).trimmed().toLower().toStdString(),
+        router.port, QString::fromStdU16String(router.username).toStdString());
+}
+
+void ClientWindow::reloadHistory(bool select_first)
+{
+    std::optional<RecentConnection> selected;
+    const int previous = ui.list_connections->currentRow();
+    if (previous >= 0 && previous < static_cast<int>(visible_history_.size()))
+        selected = visible_history_[previous];
+    const QSignalBlocker block(ui.list_connections);
+    ui.list_connections->clear();
+    visible_history_.clear();
+    const std::string scope = historyScope();
+    for (const auto& entry : ClientSettings().recentConnections())
+    {
+        if (entry.scope != scope && entry.scope != "direct:v1")
+            continue;
+        const QString login = entry.one_time_password ? tr("One-time password") :
+            (entry.username.empty() ? tr("Enter username") : QString::fromStdString(entry.username));
+        ui.list_connections->addItem(QStringLiteral("%1 — %2").arg(
+            QString::fromStdString(entry.address), login));
+        auto* item = ui.list_connections->item(ui.list_connections->count() - 1);
+        item->setToolTip(item->text());
+        visible_history_.push_back(entry);
+        if (selected && *selected == entry)
+            ui.list_connections->setCurrentRow(static_cast<int>(visible_history_.size()) - 1);
+    }
+    if (select_first && !visible_history_.empty())
+    {
+        ui.list_connections->setCurrentRow(0);
+        selectRecentConnection(0);
+    }
+    ui.button_remove_recent->setEnabled(!pending_session_ && ui.list_connections->currentRow() >= 0);
+    fitHeight();
+}
+
+void ClientWindow::selectRecentConnection(int index)
+{
+    ui.button_remove_recent->setEnabled(!pending_session_ && index >= 0);
+    if (pending_session_ || index < 0 || index >= static_cast<int>(visible_history_.size()))
+        return;
+    const RecentConnection& entry = visible_history_[index];
+    ui.edit_address->setText(QString::fromStdString(entry.address));
+    ui.checkbox_one_time_password->setChecked(entry.one_time_password);
+    ui.edit_username->setText(QString::fromStdString(entry.username));
+    updateCredentialMode();
+    (ui.edit_username->isEnabled() && entry.username.empty()
+        ? ui.edit_username : ui.edit_password)->setFocus();
+    ui.label_status->hide();
+    fitHeight();
+}
+
+void ClientWindow::updateCredentialMode()
+{
+    const QString address = ui.edit_address->text().trimmed();
+    const bool by_id = !address.isEmpty() && std::all_of(address.begin(), address.end(),
+        [](QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); });
+    const QSignalBlocker block(ui.checkbox_one_time_password);
+    if (!by_id)
+        ui.checkbox_one_time_password->setChecked(false);
+    ui.checkbox_one_time_password->setEnabled(!pending_session_ && by_id);
+    ui.edit_username->setEnabled(!pending_session_ && !ui.checkbox_one_time_password->isChecked());
+    ui.edit_password->clear();
+    ui.edit_password->setEchoMode(QLineEdit::Password);
+}
+
+void ClientWindow::fitHeight()
+{
+    QTimer::singleShot(0, this, [this]() {
+        const int row_height = std::max(ui.list_connections->sizeHintForRow(0),
+            ui.list_connections->fontMetrics().height() + 8);
+        ui.list_connections->setFixedHeight(row_height * std::clamp(ui.list_connections->count(), 2, 6) +
+            2 * ui.list_connections->frameWidth());
+        setMinimumHeight(0);
+        setMaximumHeight(QWIDGETSIZE_MAX);
+        layout()->activate();
+        QScreen* display = QGuiApplication::screenAt(frameGeometry().center());
+        if (!display)
+            display = QGuiApplication::primaryScreen();
+        if (display)
+        {
+            const int maximum = display->availableGeometry().height() - 48;
+            const int excess = sizeHint().height() - maximum;
+            if (excess > 0)
+                ui.list_connections->setFixedHeight(std::max(row_height + 2 *
+                    ui.list_connections->frameWidth(), ui.list_connections->height() - excess));
+        }
+        layout()->activate();
+        setFixedHeight(sizeHint().height());
+    });
+}
+
+void ClientWindow::setConnecting(bool connecting)
+{
+    ui.edit_address->setEnabled(!connecting);
+    ui.edit_username->setEnabled(!connecting && !ui.checkbox_one_time_password->isChecked());
+    ui.edit_password->setEnabled(!connecting);
+    ui.button_show_password->setEnabled(!connecting);
+    ui.list_connections->setEnabled(!connecting);
+    ui.button_remove_recent->setEnabled(!connecting && ui.list_connections->currentRow() >= 0);
+    ui.checkbox_remember->setEnabled(!connecting);
+    const QString address = ui.edit_address->text().trimmed();
+    ui.checkbox_one_time_password->setEnabled(!connecting && !address.isEmpty() &&
+        std::all_of(address.begin(), address.end(),
+            [](QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); }));
+    ui.combo_session_type->setEnabled(!connecting);
+    ui.button_session_config->setEnabled(!connecting &&
+        (ui.combo_session_type->currentData().toInt() == proto::SESSION_TYPE_DESKTOP_MANAGE ||
+         ui.combo_session_type->currentData().toInt() == proto::SESSION_TYPE_DESKTOP_VIEW));
+    ui.action_settings->setEnabled(!connecting);
+    ui.button_connect->setText(connecting ? tr("Cancel") : tr("Connect"));
 }
 
 //--------------------------------------------------------------------------------------------------

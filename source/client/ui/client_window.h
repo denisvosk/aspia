@@ -22,6 +22,8 @@
 #include "base/macros_magic.h"
 #include "base/memory/byte_array.h"
 #include "client/client_config.h"
+#include "client/recent_connections.h"
+#include <QPointer>
 #include "common/update_checker.h"
 #include "proto/desktop.pb.h"
 #include "ui_client_window.h"
@@ -29,6 +31,8 @@
 #include <QMainWindow>
 
 namespace client {
+
+class SessionWindow;
 
 class ClientWindow final
     : public QMainWindow,
@@ -60,8 +64,17 @@ private slots:
 private:
     void createLanguageMenu(const QString& current_locale);
     void reloadSessionTypes();
+    void reloadHistory(bool select_first = false);
+    void selectRecentConnection(int index);
+    void updateCredentialMode();
+    void fitHeight();
+    void setConnecting(bool connecting);
+    std::string historyScope() const;
 
     Ui::ClientWindow ui;
+    RecentConnections visible_history_;
+    QPointer<SessionWindow> pending_session_;
+    unsigned history_generation_ = 0;
     std::unique_ptr<common::UpdateChecker> update_checker_;
 
     DISALLOW_COPY_AND_ASSIGN(ClientWindow);

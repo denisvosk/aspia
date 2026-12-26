@@ -72,6 +72,10 @@ message HostOfferData
     // Router-issued correlation, carried only to the Host over its authenticated Router channel.
     // This entire message is removed before an offer is sent to the Client.
     bytes audit_grant_token = 2;
+    // Host-only snapshot from the authenticated Router channel, independent of the audit store.
+    string router_user_name = 3;
+    string router_client_address = 4;
+    RouterOperatorRole router_operator_role = 5;
 }
 
 message ConnectionOffer

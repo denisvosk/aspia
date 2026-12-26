@@ -20,6 +20,7 @@
 #define CLIENT_UI_CLIENT_SETTINGS_H
 
 #include "base/macros_magic.h"
+#include "client/recent_connections.h"
 #include "proto/common.pb.h"
 #include "proto/desktop.pb.h"
 
@@ -35,6 +36,11 @@ public:
 
     QString locale() const;
     void setLocale(const QString& locale);
+
+    RecentConnections recentConnections() const;
+    void setRecentConnections(const RecentConnections& entries);
+    bool rememberConnections() const;
+    void setRememberConnections(bool enabled);
 
     QStringList addressList() const;
     void setAddressList(const QStringList& list);

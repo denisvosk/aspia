@@ -70,6 +70,7 @@ list(APPEND SOURCE_CLIENT_CORE
     frame_factory.h
     input_event_filter.cc
     input_event_filter.h
+    recent_connections.h
     router.cc
     router.h
     router_proxy.cc
@@ -122,6 +123,7 @@ list(APPEND SOURCE_CLIENT_CORE_UI
     ui/client_window.h
     ui/client_window.ui
     ui/client_settings.cc
+    ui/recent_connections_settings.h
     ui/client_settings.h
     ui/client_settings_dialog.cc
     ui/client_settings_dialog.h

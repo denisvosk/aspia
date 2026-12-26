@@ -314,6 +314,58 @@
         <source>Exit</source>
         <translation>Выход</translation>
     </message>
+    <message>
+        <source>My connections</source>
+        <translation>Мои подключения</translation>
+    </message>
+    <message>
+        <source>Host ID or computer address</source>
+        <translation>ID хоста или адрес компьютера</translation>
+    </message>
+    <message>
+        <source>Host username</source>
+        <translation>Пользователь хоста</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Enter for each connection</source>
+        <translation>Введите пароль для подключения</translation>
+    </message>
+    <message>
+        <source>Hold to show password</source>
+        <translation>Удерживайте, чтобы увидеть пароль</translation>
+    </message>
+    <message>
+        <source>One-time password connection</source>
+        <translation>Подключение по одноразовому паролю</translation>
+    </message>
+    <message>
+        <source>Save ID and username to My connections</source>
+        <translation>Сохранять ID и пользователя в «Мои подключения»</translation>
+    </message>
+    <message>
+        <source>The Host password is never saved.</source>
+        <translation>Пароль хоста не сохраняется.</translation>
+    </message>
+    <message>
+        <source>Session settings</source>
+        <translation>Настройки сеанса</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Remove the selected connection from the list</source>
+        <translation>Удалить выбранное подключение из списка</translation>
+    </message>
+    <message>
+        <source>Clear saved connections</source>
+        <translation>Очистить список подключений</translation>
+    </message>
 </context>
 <context>
     <name>DesktopConfigDialog</name>
@@ -2786,6 +2838,58 @@
         <location filename="../ui/client_window.cc" line="347"/>
         <source>A host ID was entered, but the router was not configured. You need to configure your router before connecting.</source>
         <translation>Введен ID хоста, но маршрутизатор не настроен. Вам необходимо настроить ваш машрутизатор перед подключением.</translation>
+    </message>
+    <message>
+        <source>Remove all saved IDs and usernames?</source>
+        <translation>Удалить все сохранённые ID и имена пользователей?</translation>
+    </message>
+    <message>
+        <source>Connection cancelled.</source>
+        <translation>Подключение отменено.</translation>
+    </message>
+    <message>
+        <source>Enter a Host ID or computer address.</source>
+        <translation>Укажите ID хоста или адрес компьютера.</translation>
+    </message>
+    <message>
+        <source>Enter a valid Host ID.</source>
+        <translation>Введите корректный ID хоста.</translation>
+    </message>
+    <message>
+        <source>Configure the Router in the Settings menu before connecting by ID.</source>
+        <translation>Для подключения по ID укажите маршрутизатор в меню «Настройки».</translation>
+    </message>
+    <message>
+        <source>Username cannot be empty.</source>
+        <translation>Введите имя пользователя.</translation>
+    </message>
+    <message>
+        <source>Password cannot be empty.</source>
+        <translation>Введите пароль.</translation>
+    </message>
+    <message>
+        <source>Connected.</source>
+        <translation>Подключено.</translation>
+    </message>
+    <message>
+        <source>Connected. The list is full (50 entries); remove an unused entry to save another.</source>
+        <translation>Подключено. В списке уже 50 записей. Удалите ненужную, чтобы сохранить новую.</translation>
+    </message>
+    <message>
+        <source>One-time password</source>
+        <translation>Одноразовый пароль</translation>
+    </message>
+    <message>
+        <source>Enter username</source>
+        <translation>Укажите пользователя</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Подключиться</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
     </message>
 </context>
 <context>
@@ -6661,6 +6765,22 @@
     <message>
         <source>Export failed</source>
         <translation>Ошибка выгрузки</translation>
+    </message>
+    <message>
+        <source>Role at connection</source>
+        <translation>Роль при подключении</translation>
+    </message>
+    <message>
+        <source>Administrator</source>
+        <translation>Администратор</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Пользователь</translation>
+    </message>
+    <message>
+        <source>Role captured when Router authenticated the connection. Older sessions remain unknown; later account changes do not rewrite history.</source>
+        <translation>Роль сохранена при авторизации на маршрутизаторе. Для старых сеансов роль неизвестна. Изменение прав позднее не меняет историю.</translation>
     </message>
 </context>
 </TS>

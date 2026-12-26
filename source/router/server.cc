@@ -491,6 +491,7 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
     session->setComputerName(session_info.computer_name);
     session->setArchitecture(session_info.architecture);
     session->setUserName(session_info.user_name);
+    session->setAllowedSessionTypes(session_info.allowed_session_types);
 
     sessions_.emplace_back(std::move(session));
     sessions_.back()->start(this);

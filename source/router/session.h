@@ -66,6 +66,9 @@ public:
     void setUserName(const std::string& username);
     const std::string& userName() const { return username_; }
 
+    void setAllowedSessionTypes(uint32_t types) { allowed_session_types_ = types; }
+    uint32_t allowedSessionTypes() const { return allowed_session_types_; }
+
     proto::RouterSession sessionType() const { return session_type_; }
     SessionId sessionId() const { return session_id_; }
     const std::string& address() const { return address_; }
@@ -104,6 +107,7 @@ private:
 
     std::string address_;
     std::string username_;
+    uint32_t allowed_session_types_ = 0;
     base::Version version_;
     std::string os_name_;
     std::string computer_name_;

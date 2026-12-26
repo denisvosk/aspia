@@ -17,6 +17,7 @@
 //
 
 #include "client/ui/session_window.h"
+#include <QTimer>
 
 #include "base/logging.h"
 #include "client/client.h"
@@ -114,6 +115,8 @@ bool SessionWindow::connectToHost(Config config)
 void SessionWindow::closeEvent(QCloseEvent* /* event */)
 {
     LOG(LS_INFO) << "Close event";
+    if (inline_connection_status_ && !connection_established_)
+        emit connectionStopped();
 
     if (client_proxy_)
     {
@@ -131,14 +134,18 @@ void SessionWindow::closeEvent(QCloseEvent* /* event */)
 void SessionWindow::onStarted()
 {
     LOG(LS_INFO) << "Session started";
-    status_dialog_->addMessageAndActivate(tr("Session started."));
+    showConnectionMessage(tr("Session started."));
 }
 
 //--------------------------------------------------------------------------------------------------
 void SessionWindow::onStopped()
 {
     LOG(LS_INFO) << "Connection stopped";
-    status_dialog_->close();
+    emit connectionStopped();
+    if (inline_connection_status_)
+        close();
+    else
+        status_dialog_->close();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -149,13 +156,13 @@ void SessionWindow::onRouterConnecting()
     const std::optional<RouterConfig>& router = session_state_->router();
     if (router.has_value())
     {
-        status_dialog_->addMessageAndActivate(
+        showConnectionMessage(
             tr("Connecting to router %1:%2...")
                .arg(QString::fromStdU16String(router->address)).arg(router->port));
     }
     else
     {
-        status_dialog_->addMessageAndActivate(tr("Connecting to router..."));
+        showConnectionMessage(tr("Connecting to router..."));
     }
 }
 
@@ -167,13 +174,13 @@ void SessionWindow::onRouterConnected()
     const std::optional<RouterConfig>& router = session_state_->router();
     if (router.has_value())
     {
-        status_dialog_->addMessageAndActivate(
+        showConnectionMessage(
             tr("Connection to router %1:%2 established.")
                .arg(QString::fromStdU16String(router->address)).arg(router->port));
     }
     else
     {
-        status_dialog_->addMessageAndActivate(tr("Connection to router established."));
+        showConnectionMessage(tr("Connection to router established."));
     }
 }
 
@@ -196,7 +203,7 @@ void SessionWindow::onHostConnecting()
                       .arg(session_state_->hostPort());
     }
 
-    status_dialog_->addMessageAndActivate(message);
+    showConnectionMessage(message);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -218,8 +225,10 @@ void SessionWindow::onHostConnected()
                       .arg(session_state_->hostPort());
     }
 
-    status_dialog_->addMessageAndActivate(message);
+    showConnectionMessage(message);
     status_dialog_->hide();
+    connection_established_ = true;
+    emit connectionEstablished();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -233,7 +242,7 @@ void SessionWindow::onHostDisconnected(base::TcpChannel::ErrorCode error_code)
 void SessionWindow::onWaitForRouter()
 {
     LOG(LS_INFO) << "Wait for router";
-    onErrorOccurred(tr("Router is unavailable yet. Waiting to reconnect..."));
+    showConnectionMessage(tr("Router is unavailable yet. Waiting to reconnect..."));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -247,7 +256,7 @@ void SessionWindow::onWaitForRouterTimeout()
 void SessionWindow::onWaitForHost()
 {
     LOG(LS_INFO) << "Wait for host";
-    onErrorOccurred(tr("Host is unavailable yet. Waiting to reconnect..."));
+    showConnectionMessage(tr("Host is unavailable yet. Waiting to reconnect..."));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -353,13 +362,23 @@ void SessionWindow::setClientTitle(const Config& config)
     setWindowTitle(QString("%1 - %2").arg(computer_name, session_name));
 }
 
+void SessionWindow::showConnectionMessage(const QString& message)
+{
+    if (inline_connection_status_ && !connection_established_)
+        emit connectionMessage(message);
+    else
+        status_dialog_->addMessageAndActivate(message);
+}
+
 //--------------------------------------------------------------------------------------------------
 void SessionWindow::onErrorOccurred(const QString& message)
 {
     hide();
     onInternalReset();
 
-    status_dialog_->addMessageAndActivate(message);
+    showConnectionMessage(message);
+    if (inline_connection_status_ && !connection_established_)
+        QTimer::singleShot(0, this, &QWidget::close);
 }
 
 //--------------------------------------------------------------------------------------------------

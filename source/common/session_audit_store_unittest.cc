@@ -628,5 +628,98 @@ TEST(SessionAuditPersistenceTest, CommittedOutboxAndJournalSurviveReopen)
     std::filesystem::remove(path.string() + "-shm", error);
 }
 
+TEST_F(SessionAuditStoreTest, RouterRoleIsSnapshotAndHostCannotPromoteIt)
+{
+    const std::string user_grant(16, 'u');
+    ASSERT_TRUE(store->issueGrant(42, user_grant, "operator", "192.0.2.90", kNow,
+        proto::ROUTER_OPERATOR_USER));
+    auto r = record();
+    r.set_audit_grant_token(user_grant);
+    r.set_router_operator_role(proto::ROUTER_OPERATOR_ADMIN);
+    ASSERT_TRUE(save(r));
+    auto rows = list();
+    ASSERT_EQ(rows.record_size(), 1);
+    EXPECT_EQ(rows.record(0).router_operator_role(), proto::ROUTER_OPERATOR_USER);
+
+    // A new login has admin rights. Its grant must not rewrite an older accepted session.
+    const std::string admin_grant(16, 'a');
+    ASSERT_TRUE(store->issueGrant(42, admin_grant, "operator", "192.0.2.90", kNow,
+        proto::ROUTER_OPERATOR_ADMIN));
+    r.set_revision(2);
+    r.set_audit_grant_token(admin_grant);
+    ASSERT_TRUE(save(r));
+    rows = list();
+    EXPECT_EQ(rows.record(0).router_operator_role(), proto::ROUTER_OPERATOR_USER);
+    auto second = record('b');
+    second.set_audit_grant_token(admin_grant);
+    ASSERT_TRUE(save(second));
+    rows = list();
+    ASSERT_EQ(rows.record_size(), 2);
+    EXPECT_EQ(rows.record(0).router_operator_role(), proto::ROUTER_OPERATOR_ADMIN);
+    EXPECT_EQ(rows.record(1).router_operator_role(), proto::ROUTER_OPERATOR_USER);
+}
+
+TEST_F(SessionAuditStoreTest, UnverifiedAndLegacyRolesStayUnknown)
+{
+    auto direct = record();
+    direct.set_router_operator_role(proto::ROUTER_OPERATOR_ADMIN);
+    direct.set_router_identity_verified(true);
+    direct.set_router_user_name("Admin");
+    ASSERT_TRUE(save(direct));
+    EXPECT_EQ(list().record(0).router_operator_role(), proto::ROUTER_OPERATOR_UNKNOWN);
+    const std::string grant(16, 'g');
+    ASSERT_TRUE(store->issueGrant(42, grant, "Admin", "192.0.2.90", kNow));
+    auto legacy = record('b');
+    legacy.set_audit_grant_token(grant);
+    ASSERT_TRUE(save(legacy));
+    const auto rows = list();
+    ASSERT_TRUE(rows.record(0).router_identity_verified());
+    EXPECT_EQ(rows.record(0).router_operator_role(), proto::ROUTER_OPERATOR_UNKNOWN);
+}
+
+TEST(SessionAuditPersistenceTest, MigratesOldGrantSchemaAndKeepsRolesAcrossRestart)
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(testing::TempDir()) /
+        ("aspia-role-migration-" + std::to_string(suffix) + ".db3");
+    sqlite3* db = nullptr;
+    ASSERT_EQ(sqlite3_open(path.string().c_str(), &db), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(db,
+        "CREATE TABLE audit_grants(token BLOB PRIMARY KEY,host_id INTEGER NOT NULL,"
+        "router_user_name TEXT NOT NULL,client_address TEXT NOT NULL,created_at INTEGER NOT NULL,"
+        "event_id BLOB NOT NULL DEFAULT X'');"
+        "CREATE TABLE audit_router_identity(host_id INTEGER NOT NULL,event_id BLOB NOT NULL,"
+        "router_user_name TEXT NOT NULL,client_address TEXT NOT NULL,PRIMARY KEY(host_id,event_id));"
+        "INSERT INTO audit_grants VALUES(CAST('gggggggggggggggg' AS BLOB),42,'old-user','192.0.2.90',1800000000,X'');",
+        nullptr, nullptr, nullptr), SQLITE_OK);
+    ASSERT_EQ(sqlite3_close(db), SQLITE_OK);
+    {
+        auto store = SessionAuditStore::open(path.string());
+        ASSERT_TRUE(store);
+        auto old = record();
+        old.set_audit_grant_token(std::string(16, 'g'));
+        ASSERT_TRUE(store->saveReport(old, kNow, "PC", "192.0.2.2"));
+        ASSERT_TRUE(store->issueGrant(42, std::string(16, 'n'), "new-user", "192.0.2.91", kNow,
+            proto::ROUTER_OPERATOR_ADMIN));
+    }
+    {
+        auto store = SessionAuditStore::open(path.string());
+        ASSERT_TRUE(store); // Reopening repeats the migration safely.
+        auto fresh = record('b');
+        fresh.set_audit_grant_token(std::string(16, 'n'));
+        ASSERT_TRUE(store->saveReport(fresh, kNow, "PC", "192.0.2.2"));
+        proto::SessionAuditList rows;
+        ASSERT_TRUE(store->auditList(proto::SessionAuditRequest(), &rows));
+        ASSERT_EQ(rows.record_size(), 2);
+        EXPECT_EQ(rows.record(0).router_operator_role(), proto::ROUTER_OPERATOR_ADMIN);
+        EXPECT_EQ(rows.record(1).router_user_name(), "old-user");
+        EXPECT_EQ(rows.record(1).router_operator_role(), proto::ROUTER_OPERATOR_UNKNOWN);
+    }
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    std::filesystem::remove(path.string() + "-wal", error);
+    std::filesystem::remove(path.string() + "-shm", error);
+}
+
 } // namespace
 } // namespace common

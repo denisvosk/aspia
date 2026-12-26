@@ -59,6 +59,26 @@ bool execute(sqlite3* db, const char* sql)
     return sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK;
 }
 
+// Additive migration preserves legacy databases. Existing rows have UNKNOWN, not USER.
+bool ensureRoleColumn(sqlite3* db, const char* table)
+{
+    const std::string inspect = std::string("PRAGMA table_info(") + table + ")";
+    Statement columns(db, inspect.c_str());
+    if (!columns)
+        return false;
+    int step;
+    while ((step = columns.step()) == SQLITE_ROW)
+    {
+        if (columns.text(1) == "operator_role")
+            return true;
+    }
+    if (step != SQLITE_DONE)
+        return false;
+    const std::string alter = std::string("ALTER TABLE ") + table +
+        " ADD COLUMN operator_role INTEGER NOT NULL DEFAULT 0";
+    return execute(db, alter.c_str());
+}
+
 class Transaction
 {
 public:
@@ -123,6 +143,17 @@ std::unique_ptr<SessionAuditStore> SessionAuditStore::open(const std::string& fi
         sqlite3_close(db);
         return nullptr;
     }
+    bool migrated = false;
+    {
+        Transaction migration(db);
+        migrated = migration && ensureRoleColumn(db, "audit_grants") &&
+            ensureRoleColumn(db, "audit_router_identity") && migration.commit();
+    } // Roll back a failed migration before closing its handle.
+    if (!migrated)
+    {
+        sqlite3_close(db);
+        return nullptr;
+    }
     return std::unique_ptr<SessionAuditStore>(new SessionAuditStore(db));
 }
 
@@ -130,15 +161,18 @@ SessionAuditStore::~SessionAuditStore() { sqlite3_close(db_); }
 
 bool SessionAuditStore::issueGrant(uint64_t host_id, const std::string& token,
                                  const std::string& router_user_name,
-                                 const std::string& client_address, int64_t now)
+                                 const std::string& client_address, int64_t now,
+                                 proto::RouterOperatorRole role)
 {
     if (!fitsId(host_id) || token.size() != 16 || router_user_name.empty() ||
-        !bounded(router_user_name, 256) || !bounded(client_address, 256) || now <= 0)
+        !bounded(router_user_name, 256) || !bounded(client_address, 256) || now <= 0 ||
+        (role != proto::ROUTER_OPERATOR_UNKNOWN && role != proto::ROUTER_OPERATOR_USER &&
+         role != proto::ROUTER_OPERATOR_ADMIN))
         return false;
-    Statement insert(db_, "INSERT INTO audit_grants(token,host_id,router_user_name,client_address,created_at)"
-        " VALUES(?,?,?,?,?)");
+    Statement insert(db_, "INSERT INTO audit_grants(token,host_id,router_user_name,client_address,created_at,operator_role)"
+        " VALUES(?,?,?,?,?,?)");
     return insert && insert.blob(1, token) && insert.integer(2, static_cast<int64_t>(host_id)) &&
-        insert.text(3, router_user_name) && insert.text(4, client_address) && insert.integer(5, now) &&
+        insert.text(3, router_user_name) && insert.text(4, client_address) && insert.integer(5, now) && insert.integer(6, static_cast<int>(role)) &&
         insert.step() == SQLITE_DONE;
 }
 
@@ -163,8 +197,9 @@ bool SessionAuditStore::correlateGrant(uint64_t host_id, const std::string& even
     std::string user_name;
     std::string address;
     std::string bound_event;
+    proto::RouterOperatorRole role = proto::ROUTER_OPERATOR_UNKNOWN;
     {
-        Statement grant(db_, "SELECT router_user_name,client_address,event_id FROM audit_grants "
+        Statement grant(db_, "SELECT router_user_name,client_address,event_id,operator_role FROM audit_grants "
             "WHERE token=? AND host_id=?");
         if (!grant || !grant.blob(1, token) || !grant.integer(2, static_cast<int64_t>(host_id)))
             return false;
@@ -176,6 +211,7 @@ bool SessionAuditStore::correlateGrant(uint64_t host_id, const std::string& even
         user_name = grant.text(0);
         address = grant.text(1);
         bound_event = grant.bytes(2);
+        role = static_cast<proto::RouterOperatorRole>(grant.integer(3));
     }
     if ((!bound_event.empty() && bound_event != event_id) || user_name.empty() ||
         !bounded(user_name, 256) || !bounded(address, 256))
@@ -188,10 +224,11 @@ bool SessionAuditStore::correlateGrant(uint64_t host_id, const std::string& even
             sqlite3_changes(db_) != 1)
             return false;
     }
-    Statement identity(db_, "INSERT INTO audit_router_identity(host_id,event_id,router_user_name,client_address)"
-        " VALUES(?,?,?,?)");
+    Statement identity(db_, "INSERT INTO audit_router_identity(host_id,event_id,router_user_name,client_address,operator_role)"
+        " VALUES(?,?,?,?,?)");
     return identity && identity.integer(1, static_cast<int64_t>(host_id)) && identity.blob(2, event_id) &&
-        identity.text(3, user_name) && identity.text(4, address) && identity.step() == SQLITE_DONE;
+        identity.text(3, user_name) && identity.text(4, address) &&
+        identity.integer(5, static_cast<int>(role)) && identity.step() == SQLITE_DONE;
 }
 
 bool SessionAuditStore::validReport(const proto::SessionAuditRecord& r, int64_t now)
@@ -225,6 +262,7 @@ bool SessionAuditStore::saveReport(proto::SessionAuditRecord record, int64_t now
     record.clear_router_user_name();
     record.clear_router_client_address();
     record.clear_router_identity_verified();
+    record.clear_router_operator_role();
     Transaction transaction(db_);
     if (!transaction)
         return false;
@@ -294,7 +332,7 @@ bool SessionAuditStore::auditList(const proto::SessionAuditRequest& request,
         return true;
     }
     const uint32_t limit = request.limit() ? request.limit() : 200;
-    Statement query(db_, "SELECT a.id,a.payload,a.state,i.router_user_name,i.client_address "
+    Statement query(db_, "SELECT a.id,a.payload,a.state,i.router_user_name,i.client_address,i.operator_role "
         "FROM audit a LEFT JOIN audit_router_identity i ON a.host_id=i.host_id AND a.event_id=i.event_id "
         "WHERE (?=0 OR a.started_at>=?) AND (?=0 OR a.started_at<?) "
         "AND (?=0 OR a.started_at<? OR (a.started_at=? AND a.id<?)) "
@@ -330,6 +368,10 @@ bool SessionAuditStore::auditList(const proto::SessionAuditRequest& request,
         record->set_router_user_name(query.text(3));
         record->set_router_client_address(query.text(4));
         record->set_router_identity_verified(!record->router_user_name().empty());
+        const auto role = static_cast<proto::RouterOperatorRole>(query.integer(5));
+        record->set_router_operator_role(record->router_identity_verified() &&
+            (role == proto::ROUTER_OPERATOR_USER || role == proto::ROUTER_OPERATOR_ADMIN)
+                ? role : proto::ROUTER_OPERATOR_UNKNOWN);
     }
     return step == SQLITE_DONE;
 }

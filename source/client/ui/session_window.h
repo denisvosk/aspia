@@ -55,6 +55,12 @@ public:
     bool connectToHost(Config config);
 
     std::shared_ptr<SessionState> sessionState() { return session_state_; }
+    void setInlineConnectionStatus(bool enabled) { inline_connection_status_ = enabled; }
+
+signals:
+    void connectionEstablished();
+    void connectionMessage(const QString& message);
+    void connectionStopped();
 
 protected:
     virtual std::unique_ptr<Client> createClient() = 0;
@@ -81,6 +87,7 @@ protected:
 
 private:
     void setClientTitle(const Config& config);
+    void showConnectionMessage(const QString& message);
     void onErrorOccurred(const QString& message);
 
     static QString netErrorToString(base::TcpChannel::ErrorCode error_code);
@@ -91,6 +98,8 @@ private:
     std::shared_ptr<StatusWindowProxy> status_window_proxy_;
     std::unique_ptr<ClientProxy> client_proxy_;
     common::StatusDialog* status_dialog_ = nullptr;
+    bool inline_connection_status_ = false;
+    bool connection_established_ = false;
 };
 
 } // namespace client

@@ -104,6 +104,13 @@ void ClientSession::start(Delegate* delegate)
         audit_record_.set_event_id(base::Random::string(16));
         audit_record_.set_host_id(audit_host_id_);
         audit_record_.set_audit_grant_token(channel_->auditGrantToken());
+        // Local history may use this authenticated Host-only Router snapshot. When sent to
+        // Router, the store independently verifies it through the grant and ignores these claims.
+        audit_record_.set_router_user_name(channel_->routerOperatorName());
+        audit_record_.set_router_client_address(channel_->routerOperatorAddress());
+        audit_record_.set_router_operator_role(
+            static_cast<proto::RouterOperatorRole>(channel_->routerOperatorRole()));
+        audit_record_.set_router_identity_verified(!channel_->routerOperatorName().empty());
         audit_record_.set_user_name(username_);
         audit_record_.set_client_computer(computer_name_);
         audit_record_.set_peer_address(base::utf8FromUtf16(channel_->peerAddress()));

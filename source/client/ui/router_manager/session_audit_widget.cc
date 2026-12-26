@@ -27,6 +27,7 @@ enum Column
 {
     STARTED = 0,
     ROUTER_LOGIN,
+    ROUTER_ROLE,
     HOST_LOGIN,
     COMPUTER,
     HOST_ID,
@@ -135,7 +136,7 @@ SessionAuditWidget::SessionAuditWidget(QWidget* parent) : QWidget(parent)
 
 QStringList SessionAuditWidget::headings() const
 {
-    return {tr("Started"), tr("Router login"), tr("Host login"), tr("Computer / book alias"), tr("Host ID"),
+    return {tr("Started"), tr("Router login"), tr("Role at connection"), tr("Host login"), tr("Computer / book alias"), tr("Host ID"),
             tr("Session type"), tr("Ended"), tr("Duration (h:mm:ss)"), tr("Status"),
             tr("Client computer (reported)"), tr("Client address (Router)"), tr("Transport peer"), tr("Recorded Host name"),
             tr("Host address"), tr("Last server confirmation")};
@@ -291,6 +292,9 @@ QStringList SessionAuditWidget::recordCells(const proto::SessionAuditRecord& rec
     const bool router_verified = record.router_identity_verified() && !record.router_user_name().empty();
     return {timeText(record.started_at()),
         router_verified ? QString::fromStdString(record.router_user_name()) : tr("Not confirmed"),
+        !router_verified ? tr("Unknown") :
+            (record.router_operator_role() == proto::ROUTER_OPERATOR_ADMIN ? tr("Administrator") :
+             record.router_operator_role() == proto::ROUTER_OPERATOR_USER ? tr("User") : tr("Unknown")),
         QString::fromStdString(record.user_name()),
         alias.isEmpty() ? name : alias, QString::number(record.host_id()),
         common::sessionTypeToLocalizedString(static_cast<proto::SessionType>(record.session_type())),
@@ -348,6 +352,8 @@ void SessionAuditWidget::rebuild()
             ? tr("Account authenticated by Router and bound to this accepted Host session. A shared Router login cannot identify individual people.")
             : tr("No verified Router identity for this session. Direct connections, older components or an unavailable correlation record may have only a Host login."));
         row->setToolTip(HOST_LOGIN, tr("Account authenticated by the Host. A shared login cannot identify individual people."));
+        row->setToolTip(ROUTER_ROLE, tr("Role captured when Router authenticated the connection. "
+            "Older sessions remain unknown; later account changes do not rewrite history."));
         row->setToolTip(ROUTER_CLIENT_ADDRESS, tr("Client address observed by Router when it authorized this routed connection."));
         row->setToolTip(TRANSPORT_PEER, tr("The actual transport peer; for relayed sessions this may be the Relay address."));
         ++shown;
