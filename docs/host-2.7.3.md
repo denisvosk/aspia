@@ -52,3 +52,15 @@ Console also suppresses link-local/loopback addresses reported by older Hosts.
 Protocol and Router are unchanged. Version remains 2.7.3 by request; a Host
 already on 2.7.3 will not discover this same-version replacement automatically.
 Hosts on 2.7.2 can upgrade normally.
+
+
+## Full Host version in status
+
+Host now reports kCurrentFullVersion (all four components, e.g. 2.7.3.4915)
+through the existing host_version string. The current Console already renders
+that string without truncation; Router and Console need no update. The revision
+comes from git rev-list --count HEAD, exactly as in the application's About box.
+Previously built Hosts cannot expose the missing revision in this status field.
+This maintenance delivery builds and packages Host only, for x86 and x64.
+Base MSI and update version remains 2.7.3. Already installed 2.7.3 requires a
+manual same-version upgrade; 2.7.2 automatic upgrades retain their existing gate.

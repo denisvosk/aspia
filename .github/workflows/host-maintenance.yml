@@ -1,4 +1,4 @@
-name: Host and Console 2.7.3 maintenance
+name: Host 2.7.3 maintenance
 on:
   push:
     branches: ['release/host273-console-status']
@@ -132,7 +132,7 @@ jobs:
           path: C:/aspia-vcpkg-cache
           key: aspia-27-v142-rel-${{ matrix.arch }}-7eb700c9-${{ github.run_id }}
       - name: Build
-        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_console aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests
+        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests
       - name: Tests
         run: ctest --preset ninja-multi-vcpkg-ci-release --output-on-failure
       - name: Package preview
@@ -154,7 +154,7 @@ jobs:
           compression-level: 0
           if-no-files-found: ignore
   finalize:
-    name: Verify four packages and export update delivery
+    name: Verify two Host packages and export update delivery
     needs: [audit, windows]
     runs-on: windows-2022
     timeout-minutes: 15
@@ -169,8 +169,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: aspia-2.7.3-host-console-delivery
-          path: delivery/AspiaPlus-2.7.3-Host-Console-Packages.zip
+          name: aspia-2.7.3-host-delivery
+          path: delivery/AspiaPlus-2.7.3-Host-Packages.zip
           retention-days: 2
           compression-level: 0
           if-no-files-found: error

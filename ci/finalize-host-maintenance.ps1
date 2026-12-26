@@ -13,9 +13,13 @@ if ($LASTEXITCODE -or !$release.isDraft -or $release.tagName -ne $tag -or $relea
 gh release download $tag --repo $env:GITHUB_REPOSITORY --dir $files --clobber
 if ($LASTEXITCODE) { throw 'Could not download both architecture packages.' }
 $expected = @{}
+$fullVersion = $null
 foreach ($arch in 'x86','x86_64') {
     $info = Get-Content (Join-Path $files "build-info-$arch.json") -Raw | ConvertFrom-Json
     if ($info.version -ne $version -or $info.architecture -ne $arch -or $info.source_commit -ne $sha -or $info.workflow_run_id -ne $env:GITHUB_RUN_ID) { throw "Build provenance mismatch: $arch" }
+    if ($info.host_full_version -notmatch ('^' + [regex]::Escape($version) + '\.[1-9][0-9]*$')) { throw "Missing full Host version: $arch" }
+    if ($fullVersion -and $fullVersion -ne $info.host_full_version) { throw 'Host revision differs between architectures.' }
+    $fullVersion = $info.host_full_version
     $auto = Get-Content (Join-Path $files "auto-upgrade-$arch.json") -Raw | ConvertFrom-Json
     if (!$auto.automatic_service_upgrade -or !$auto.configuration_preserved -or !$auto.installed_payload_hashes_match -or !$auto.service_running -or $auto.to -ne $version) { throw "Automatic upgrade gate failed: $arch" }
     foreach ($line in Get-Content (Join-Path $files "SHA256SUMS-$arch.txt")) {
@@ -25,21 +29,21 @@ foreach ($arch in 'x86','x86_64') {
         $expected[$name] = $hash
         if ((Get-FileHash (Join-Path $files $name) -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw "Checksum mismatch: $name" }
     }
-    foreach ($product in 'host','console') {
+    foreach ($product in @('host')) {
         if (!$expected.ContainsKey("aspia-$product-$version-$arch.msi")) { throw "Missing $product $arch" }
     }
 }
 $lines = foreach ($name in $expected.Keys | Sort-Object) { "$($expected[$name])  $name" }
 $lines | Set-Content (Join-Path $files 'SHA256SUMS.txt') -Encoding utf8
-$zip = Join-Path $out 'AspiaPlus-2.7.3-Host-Console-Packages.zip'
+$zip = Join-Path $out 'AspiaPlus-2.7.3-Host-Packages.zip'
 Compress-Archive -Path (Join-Path $files '*') -DestinationPath $zip -Force
 gh release upload $tag --repo $env:GITHUB_REPOSITORY --clobber $zip (Join-Path $files 'SHA256SUMS.txt')
 if ($LASTEXITCODE) { throw 'Could not upload verified package ZIP.' }
 $notes = Join-Path $out 'release-notes-complete.md'
 @"
-Aspia+ $version Host and Console from $sha.
+Aspia+ $version Host from $sha.
 
-Both Windows architectures and all required CI gates passed. Four localized MSI packages.
+Both Windows architectures and all required CI gates passed. Two localized Host MSI packages.
 The retained 2.7.2 Host automatically checked, downloaded and silently installed this Host,
 using its real service timer on an isolated runner. Configuration was preserved, installed
 binary hashes matched and the service restarted. The fixture used loopback HTTP; production
@@ -47,7 +51,7 @@ HTTPS and real fleet acceptance are separate checks. Existing 2.7.0/2.7.1 upgrad
 
 Console displays the Host's own reported version and retains the last computer name in a
 saved address book for offline entries. Existing Preview 27 Router remains compatible.
-Router, Relay, Client and Android are not rebuilt. Website design is unchanged.
+Console, Router, Relay, Client and Android are not rebuilt. Website design is unchanged.
 
 Draft release. The operator must deploy the verified MSI files and Host XML feeds to the
 existing update server. No production server or installed host was modified by this workflow.

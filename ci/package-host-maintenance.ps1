@@ -26,7 +26,7 @@ function Run-Native([string]$exe, [string[]]$arguments) {
 }
 Push-Location (Join-Path $root 'installer')
 try {
-    foreach ($product in @('host', 'console')) {
+    foreach ($product in @('host')) {
         $base = Join-Path $out "aspia-$product-$version-$packageArch.msi"
         $object = Join-Path $out "$product.wixobj"
         Run-Native "$wixBin/candle.exe" @('-nologo', '-out', $object, '-arch', $Arch, '-ext', 'WixUtilExtension', '-ext', 'WixUIExtension', "$product.wxs")
@@ -72,7 +72,7 @@ $hostMsi = Join-Path $out "aspia-host-$version-$packageArch.msi"
 $candidateSha = (git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -or $candidateSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve candidate identity.' }
 $candidateHashes = [ordered]@{}
-foreach ($product in 'host','console') {
+foreach ($product in @('host')) {
     $name = "aspia-$product-$version-$packageArch.msi"
     $candidateHashes[$name] = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLower()
 }
@@ -81,15 +81,18 @@ foreach ($product in 'host','console') {
 $sha = (git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve source commit.' }
 Run-Native 'git' @('-C', $root, 'archive', '--format=zip', "--output=$out/aspia-$version-source.zip", $sha)
+$revision = (git -C $root rev-list --count HEAD).Trim()
+if ($LASTEXITCODE -or $revision -notmatch '^[1-9][0-9]*$') { throw 'Cannot resolve Host build revision.' }
 Copy-Item "$root/LICENSE.md" "$out/LICENSE.md"
 Copy-Item "$root/docs/host-2.7.3.md" "$out/README-2.7.3.md"
 [ordered]@{
     version=$version; architecture=$packageArch; source_commit=$sha;
     workflow_run_id=$env:GITHUB_RUN_ID;
+    host_full_version="$version.$revision";
     validation=@('ctest','localized-msi-extraction-and-hashes','host-2.7.0-upgrade','host-preview20-upgrade','installed-host-inventory-worker-protobuf','host-2.7.2-automatic-service-upgrade');
     interactive_acceptance='not_performed'
 } | ConvertTo-Json -Depth 5 | Set-Content "$out/build-info-$packageArch.json" -Encoding utf8
-$assets = @("$out/aspia-host-$version-$packageArch.msi", "$out/aspia-console-$version-$packageArch.msi", "$out/aspia-$version-source.zip", "$out/LICENSE.md", "$out/README-2.7.3.md", "$out/build-info-$packageArch.json", "$out/auto-upgrade-$packageArch.json")
+$assets = @("$out/aspia-host-$version-$packageArch.msi", "$out/aspia-$version-source.zip", "$out/LICENSE.md", "$out/README-2.7.3.md", "$out/build-info-$packageArch.json", "$out/auto-upgrade-$packageArch.json")
 $hashes = foreach ($asset in $assets) { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $asset).Hash.ToLower(), (Split-Path $asset -Leaf) }
 $hashes | Set-Content "$out/SHA256SUMS-$packageArch.txt" -Encoding utf8
 $assets += "$out/SHA256SUMS-$packageArch.txt"
@@ -97,7 +100,7 @@ $tag = "v$version-host-console-preview.$env:GITHUB_RUN_NUMBER"
 'Draft assembly in progress. Wait for both architectures and final verification. No production update feed has been changed.' | Set-Content "$out/release-notes.txt" -Encoding utf8
 gh release view $tag --repo $env:GITHUB_REPOSITORY --json id 1>$null 2>$null
 if ($LASTEXITCODE) {
-    gh release create $tag --repo $env:GITHUB_REPOSITORY --target $sha --draft --prerelease --title "Aspia+ $version Host and Console" --notes-file "$out/release-notes.txt"
+    gh release create $tag --repo $env:GITHUB_REPOSITORY --target $sha --draft --prerelease --title "Aspia+ $version Host" --notes-file "$out/release-notes.txt"
     if ($LASTEXITCODE) { Run-Native 'gh' @('release','view',$tag,'--repo',$env:GITHUB_REPOSITORY,'--json','id') }
 }
 $release = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish,tagName | ConvertFrom-Json

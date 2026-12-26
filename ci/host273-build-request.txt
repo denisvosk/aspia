@@ -1,1 +1,1 @@
-Host/Console 2.7.3: report connected physical LAN addresses only; suppress APIPA from older Hosts.
+Build Host only: report complete four-component installed version in status.
