@@ -22,6 +22,7 @@
 #include "base/peer/host_id.h"
 #include "proto/router_peer.pb.h"
 #include "router/session.h"
+#include "common/router_authorization.h"
 #include <map>
 #include <chrono>
 
@@ -42,6 +43,8 @@ public:
     proto::HostStatus hostStatus(base::HostId host_id) const;
 
     void sendConnectionOffer(const proto::ConnectionOffer& offer);
+    std::string issueAdministrativeGrant(base::HostId host_id, const base::User& authenticated);
+    void revokeAdministrativeGrants(int64_t account_id) { administrative_grants_.revoke(account_id); }
 
 protected:
     // Session implementation.
@@ -53,6 +56,8 @@ private:
     void readHostIdRequest(const proto::HostIdRequest& host_id_request);
     void readResetHostId(const proto::ResetHostId& reset_host_id);
     void readSessionAudit(const proto::SessionAuditRecord& record);
+    void readAdministrativeAuthorization(const proto::AdministrativeAuthorizationRequest& request);
+    common::RouterAuthorizationGrants administrative_grants_;
 
     HostIdList host_id_list_;
     struct LiveStatus

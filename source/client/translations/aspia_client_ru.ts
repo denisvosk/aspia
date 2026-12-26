@@ -1258,6 +1258,13 @@
         <source>User Name</source>
         <translation>Имя пользователя</translation>
     </message>
+    <message><source>Administrators only</source><translation>Только администраторы</translation></message>
+    <message><source>Role</source><translation>Роль</translation></message>
+    <message><source>Account</source><translation>Учётная запись</translation></message>
+    <message><source>Administrator</source><translation>Администратор</translation></message>
+    <message><source>User</source><translation>Пользователь</translation></message>
+    <message><source>Enabled</source><translation>Включена</translation></message>
+    <message><source>Disabled</source><translation>Отключена</translation></message>
 </context>
 <context>
     <name>RouterStatusDialog</name>
@@ -1298,6 +1305,8 @@
         <source>Allowed Session Types:</source>
         <translation>Разрешенные типы сессий:</translation>
     </message>
+    <message><source>Grant administrator access</source><translation>Выдать права администратора</translation></message>
+    <message><source>Grant Router administrator rights to %1? This permits Router management and administrative diagnostics on connected Hosts.</source><translation>Выдать пользователю %1 права администратора Router? Они разрешают управление маршрутизатором и административную диагностику подключённых Host.</translation></message>
 </context>
 <context>
     <name>ServiceItem</name>

@@ -1,0 +1,103 @@
+// Aspia Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "console/monitoring_request.h"
+#include "client/client_system_info.h"
+#include "client/client_proxy.h"
+#include "client/client_session_state.h"
+#include "client/status_window_proxy.h"
+#include "client/system_info_window_proxy.h"
+#include "client/system_info_control_proxy.h"
+#include "console/monitoring_model.h"
+#include "qt_base/application.h"
+
+namespace console {
+MonitoringRequest::MonitoringRequest(const client::Config& config,
+    const proto::system_info::MonitoringRequest& request, Callback callback, QObject* parent)
+    : QObject(parent), request_(request), callback_(std::move(callback)) {
+    timer_.setSingleShot(true);
+    connect(&timer_, &QTimer::timeout, this, [this]() { finish({}, tr("Monitoring request timed out")); });
+    status_ = std::make_shared<client::StatusWindowProxy>(qt_base::Application::uiTaskRunner(), this);
+    window_ = std::make_shared<client::SystemInfoWindowProxy>(qt_base::Application::uiTaskRunner(), this);
+    auto worker = std::make_unique<client::ClientSystemInfo>(qt_base::Application::ioTaskRunner());
+    client::Config read_config = config;
+    read_config.session_type = proto::SESSION_TYPE_SYSTEM_INFO;
+    auto state = std::make_shared<client::SessionState>(read_config);
+    state->setAutoReconnect(false);
+    worker->setSessionState(state); worker->setStatusWindow(status_); worker->setSystemInfoWindow(window_);
+    client_ = std::make_unique<client::ClientProxy>(qt_base::Application::ioTaskRunner(), std::move(worker));
+}
+MonitoringRequest::~MonitoringRequest() {
+    close();
+}
+void MonitoringRequest::begin() { timer_.start(20000); client_->start(); }
+void MonitoringRequest::start(std::shared_ptr<client::SystemInfoControlProxy> control) {
+    if (done_) return;
+    control_ = std::move(control);
+    readNext(request_);
+}
+void MonitoringRequest::readNext(const proto::system_info::MonitoringRequest& query) {
+    if(done_ || waiting_ || !control_)return;
+    request_=query; waiting_=true;
+    proto::system_info::SystemInfoRequest request;
+    request.set_category("monitoring.v1"); *request.mutable_monitoring()=query;
+    timer_.start(20000);control_->onSystemInfoRequest(request);
+}
+void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
+    if(done_ || !waiting_)return;
+    if(info.ByteSizeLong()>272*1024 || !info.has_monitoring() || info.footer().category()!="monitoring.v1") {
+        finish({},tr("This Host does not support monitoring, or returned an invalid response"));return;
+    }
+    const auto& report=info.monitoring();
+    if(report.records_size()>256 || report.journal_id().size()>128 || report.current().sessions_size()>64 ||
+       report.current().network_size()>64 || report.current().active_remote_size()>128 ||
+       report.current().duration_ms()>120000 || report.current().time_utc()<0 ||
+       report.current().time_utc()>253402300799LL) {
+        finish({},tr("Invalid monitoring response"));return;
+    }
+    for(const auto& remote:report.current().active_remote())if(remote.connection_id().size()>256) {
+        finish({},tr("Invalid monitoring response"));return;
+    }
+    quint64 previous=0;
+    for(const auto& record:report.records()) {
+        if(!record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
+           record.time_utc()<=0 || record.time_utc()>253402300799LL ||
+           record.sample().sessions_size()>64 || record.sample().network_size()>64 ||
+           record.sample().duration_ms()>120000 || record.event().connection_id().size()>256) {
+            finish({},tr("Invalid monitoring history"));return;
+        }
+        previous=record.seq();
+    }
+    if(previous>report.next_seq()) {finish({},tr("Invalid monitoring cursor"));return;}
+    finish(report,QString());
+}
+void MonitoringRequest::close() {
+    done_=true;timer_.stop();control_.reset();status_->dettach();window_->dettach();client_.reset();
+}
+void MonitoringRequest::finish(const proto::system_info::MonitoringReport& report,const QString& error) {
+    if(done_)return;
+    waiting_=false;timer_.stop();
+    if(!error.isEmpty())close();
+    const auto callback=callback_;
+    if(callback)callback(report,error);
+}
+void MonitoringRequest::onStopped() { finish({}, tr("Monitoring session ended")); }
+void MonitoringRequest::onHostDisconnected(base::TcpChannel::ErrorCode code) {
+    finish({}, tr("Host disconnected (code %1)").arg(static_cast<int>(code)));
+}
+void MonitoringRequest::onWaitForRouterTimeout() { finish({}, tr("Router connection timed out")); }
+void MonitoringRequest::onWaitForHostTimeout() { finish({}, tr("Host is unavailable")); }
+void MonitoringRequest::onVersionMismatch() { finish({}, tr("Incompatible Host version")); }
+void MonitoringRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode code) {
+    proto::system_info::MonitoringReport report;
+    report.set_status(proto::system_info::MonitoringReport::ACCESS_DENIED);
+    finish(report, tr("Authentication or session permission denied (code %1)").arg(static_cast<int>(code)));
+}
+void MonitoringRequest::onRouterError(const client::RouterController::Error& error) {
+    proto::system_info::MonitoringReport report;
+    if (error.type == client::RouterController::ErrorType::AUTHENTICATION ||
+        (error.type == client::RouterController::ErrorType::ROUTER &&
+         error.code.router == client::RouterController::ErrorCode::ACCESS_DENIED))
+        report.set_status(proto::system_info::MonitoringReport::ACCESS_DENIED);
+    finish(report, tr("Router connection failed"));
+}
+}

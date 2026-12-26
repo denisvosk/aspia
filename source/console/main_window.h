@@ -26,8 +26,11 @@
 #include "ui_main_window.h"
 
 #include <optional>
+#include <QHash>
+#include <QVector>
 
 class QSystemTrayIcon;
+class QToolBar;
 
 namespace console {
 
@@ -112,9 +115,12 @@ private:
                            const std::string& display_name,
                            const std::optional<client::RouterConfig>& router_config);
     void connectToRouter();
+    void updateContextToolbar();
 
     Ui::ConsoleMainWindow ui;
     Mru mru_;
+    QToolBar* context_tool_bar_ = nullptr;
+    QHash<AddressBookTab*, QVector<QAction*>> tool_control_actions_;
 
     std::unique_ptr<QSystemTrayIcon> tray_icon_;
     std::unique_ptr<QMenu> tray_menu_;

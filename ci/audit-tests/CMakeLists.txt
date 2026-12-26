@@ -17,7 +17,7 @@ get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proto")
 set(PROTO_SOURCES)
 set(PROTO_NAMES common desktop address_book system_info session_audit inventory
-    key_exchange router_common router_admin desktop_extensions desktop_internal
+    host_internal key_exchange router_common router_admin desktop_extensions desktop_internal
     relay_peer router_peer router_relay task_manager text_chat file_transfer)
 set(PROTO_INPUTS)
 foreach(NAME IN LISTS PROTO_NAMES)
@@ -35,6 +35,7 @@ add_executable(audit_inventory_tests
     ${PROTO_SOURCES}
     ${ROOT}/source/common/session_audit_store.cc
     ${ROOT}/source/common/session_audit_store_unittest.cc
+    ${ROOT}/source/common/router_authorization_unittest.cc
     ${ROOT}/source/common/inventory_store.cc
     ${ROOT}/source/common/inventory_store_unittest.cc
     ${ROOT}/source/client/ui/router_manager/session_audit_helpers.cc
@@ -43,6 +44,8 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/console/inventory_report_unittest.cc
     ${ROOT}/source/console/diagnostic_report.cc
     ${ROOT}/source/console/diagnostic_report_unittest.cc
+    ${ROOT}/source/console/monitoring_model.cc
+    ${ROOT}/source/console/monitoring_model_unittest.cc
     ${ROOT}/source/client/client_config.cc
     ${ROOT}/source/client/router_config.cc
     ${ROOT}/source/base/crypto/secure_memory.cc)
@@ -70,7 +73,23 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/client/router_window_proxy.cc
     ${ROOT}/source/base/peer/relay_peer.cc
     ${ROOT}/source/host/client_session.cc
-    ${ROOT}/source/router/session_client.cc)
+    ${ROOT}/source/router/session_client.cc
+    ${ROOT}/source/router/session_host.cc
+    ${ROOT}/source/router/session_admin.cc
+    ${ROOT}/source/host/router_controller.cc
+    ${ROOT}/source/base/peer/server_authenticator.cc
+    ${ROOT}/source/base/peer/server_authenticator_manager.cc
+    ${ROOT}/source/host/monitor_service.cc
+    ${ROOT}/source/host/cleanup_service.cc
+    ${ROOT}/source/host/cleanup_windows.cc
+    ${ROOT}/source/console/monitoring_request.cc
+    ${ROOT}/source/console/monitoring_request.h
+    ${ROOT}/source/console/monitoring_controller.cc
+    ${ROOT}/source/console/monitoring_controller.h
+    ${ROOT}/source/console/monitoring_widget.cc
+    ${ROOT}/source/console/monitoring_widget.h
+    ${ROOT}/source/console/monitoring_model.cc)
+target_sources(audit_widget_syntax PRIVATE ${ROOT}/source/console/monitoring_archive.cc)
 set_target_properties(audit_widget_syntax PROPERTIES AUTOMOC ON)
 target_include_directories(audit_widget_syntax PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
 target_link_libraries(audit_widget_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
@@ -107,25 +126,38 @@ add_executable(diagnostic_policy_tests ${ROOT}/ci/diagnostic-policy-test.cc)
 target_include_directories(diagnostic_policy_tests PRIVATE "${ROOT}/source")
 add_test(NAME diagnostic_policy_tests COMMAND diagnostic_policy_tests)
 
-qt5_wrap_ui(DIAGNOSTIC_UI_HEADERS
-    ${ROOT}/source/console/address_book_tab.ui
-    ${ROOT}/source/console/main_window.ui
+# Keep Console headers separate: Host also has main_window.ui, and Client has
+# its own update_settings_dialog.ui. Sharing output names silently tests the wrong form.
+function(diagnostic_audit_ui output)
+    set(CMAKE_CURRENT_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/diagnostic-ui")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    qt5_wrap_ui(headers ${ARGN})
+    set(${output} ${headers} PARENT_SCOPE)
+endfunction()
+file(GLOB CONSOLE_UI "${ROOT}/source/console/*.ui")
+diagnostic_audit_ui(DIAGNOSTIC_UI_HEADERS ${CONSOLE_UI}
     ${ROOT}/source/host/ui/config_dialog.ui
-    ${ROOT}/source/host/ui/user_dialog.ui
-    ${ROOT}/source/host/ui/check_password_dialog.ui
-    ${ROOT}/source/host/ui/change_password_dialog.ui
-    ${ROOT}/source/console/address_book_dialog.ui
-    ${ROOT}/source/console/computer_dialog.ui
-    ${ROOT}/source/console/computer_group_dialog.ui
-    ${ROOT}/source/console/open_address_book_dialog.ui)
+    ${ROOT}/source/host/ui/user_dialog.ui)
 add_library(diagnostic_ui_syntax OBJECT ${DIAGNOSTIC_UI_HEADERS}
     ${ROOT}/source/console/address_book_tab.cc
     ${ROOT}/source/console/address_book_tab.h
+    ${ROOT}/source/console/main_window.cc
+    ${ROOT}/source/console/main_window.h
+    ${ROOT}/source/console/computer_item.cc
     ${ROOT}/source/host/ui/config_dialog.cc
     ${ROOT}/source/host/ui/config_dialog.h
     ${ROOT}/source/host/ui/user_dialog.cc
     ${ROOT}/source/host/ui/user_dialog.h)
 set_target_properties(diagnostic_ui_syntax PROPERTIES AUTOMOC ON)
-target_include_directories(diagnostic_ui_syntax PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
+target_include_directories(diagnostic_ui_syntax PRIVATE "${ROOT}/source"
+    "${CMAKE_CURRENT_BINARY_DIR}/diagnostic-ui" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
 target_link_libraries(diagnostic_ui_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
 add_dependencies(diagnostic_ui_syntax audit_inventory_tests)
+
+add_executable(monitor_journal_tests ${ROOT}/source/common/monitor_journal.cc ${ROOT}/source/common/monitor_journal_unittest.cc)
+target_include_directories(monitor_journal_tests PRIVATE "${ROOT}/source")
+target_link_libraries(monitor_journal_tests PRIVATE Qt5::Core GTest::gtest_main)
+add_test(NAME monitor_journal_tests COMMAND monitor_journal_tests)
+add_executable(cleanup_policy_tests ${ROOT}/ci/cleanup-policy-test.cc)
+target_include_directories(cleanup_policy_tests PRIVATE "${ROOT}/source")
+add_test(NAME cleanup_policy_tests COMMAND cleanup_policy_tests)

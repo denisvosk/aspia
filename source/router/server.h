@@ -50,6 +50,7 @@ public:
 
     std::unique_ptr<proto::SessionList> sessionList() const;
     bool stopSession(Session::SessionId session_id);
+    void revokeAdministrativeGrants(int64_t account_id);
     void onHostSessionWithId(SessionHost* session);
     void recordHostPresence(SessionHost* session, bool online);
     common::SessionAuditStore* auditStore() const { return audit_store_.get(); }

@@ -25,6 +25,7 @@ def main():
     settings = json.loads(original.decode('utf-8-sig'))
 
     def request(modules, channel, limit=5, before=0):
+        settings['DiagnosticPolicyVersion'] = '1'
         settings['DiagnosticModules'] = str(modules)
         prepared = json.dumps(settings, ensure_ascii=False).encode('utf-8')
         config.write_bytes(prepared)

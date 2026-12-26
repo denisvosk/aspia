@@ -22,6 +22,7 @@
 #include "base/version.h"
 #include "base/net/tcp_channel.h"
 #include "base/memory/local_memory.h"
+#include "base/peer/user.h"
 #include "proto/router_common.pb.h"
 
 namespace router {
@@ -68,6 +69,8 @@ public:
 
     void setAllowedSessionTypes(uint32_t types) { allowed_session_types_ = types; }
     uint32_t allowedSessionTypes() const { return allowed_session_types_; }
+    void setAuthenticatedUser(base::User user) { authenticated_user_ = std::move(user); }
+    const base::User& authenticatedUser() const { return authenticated_user_; }
 
     proto::RouterSession sessionType() const { return session_type_; }
     SessionId sessionId() const { return session_id_; }
@@ -108,6 +111,7 @@ private:
     std::string address_;
     std::string username_;
     uint32_t allowed_session_types_ = 0;
+    base::User authenticated_user_;
     base::Version version_;
     std::string os_name_;
     std::string computer_name_;

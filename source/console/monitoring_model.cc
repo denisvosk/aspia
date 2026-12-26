@@ -1,0 +1,88 @@
+// Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+#include "console/monitoring_model.h"
+#include <algorithm>
+#include <limits>
+#include <map>
+namespace console {
+namespace {
+quint64 clippedBytes(quint64 bytes,double overlap,double duration){
+    if(overlap>=duration)return bytes;
+    const long double value=static_cast<long double>(bytes)*overlap/duration;
+    return value>=static_cast<long double>(std::numeric_limits<quint64>::max())?std::numeric_limits<quint64>::max():quint64(value);
+}
+quint64 saturatingAdd(quint64 a,quint64 b){return b>std::numeric_limits<quint64>::max()-a?std::numeric_limits<quint64>::max():a+b;}
+}
+bool monitoringSessionEvent(const proto::system_info::MonitoringEvent& event) {
+    using E=proto::system_info::MonitoringEvent;
+    return event.kind()==E::LOGON||event.kind()==E::LOGOFF||event.kind()==E::LOCK||event.kind()==E::UNLOCK||
+        event.kind()==E::REMOTE_START||event.kind()==E::REMOTE_END;
+}
+QVector<MonitoringRemoteInterval> monitoringRemoteIntervals(const QVector<MonitoringMarker>& markers,
+    const proto::system_info::MonitoringSnapshot& current,quint32 target) {
+    using E=proto::system_info::MonitoringEvent;
+    std::map<std::string,MonitoringRemoteInterval> pending;
+    QVector<MonitoringRemoteInterval> result;
+    auto unknown=[&](){for(const auto& item:pending)result.push_back(item.second);pending.clear();};
+    for(const auto& marker:markers) {
+        const auto& e=marker.event;
+        if(monitoringSessionEvent(e)&&e.session_id()!=target)continue;
+        if(e.kind()==E::REMOTE_START&&!e.connection_id().empty()) {
+            // A missing END never implies that the session continued across missing history.
+            pending[e.connection_id()]={marker.utc,marker.utc,e.router_role(),false,false};
+        }else if(e.kind()==E::REMOTE_END&&!e.connection_id().empty()) {
+            qint64 from=marker.utc-qint64(e.duration_s());
+            const auto it=pending.find(e.connection_id());
+            if(it!=pending.end()){from=it->second.from;pending.erase(it);}
+            if(from>0&&from<=marker.utc)result.push_back({from,marker.utc,e.router_role(),e.exact_end(),false});
+        }else if(e.kind()==E::HOST_START||e.kind()==E::HOST_STOP||e.kind()==E::BOOT)unknown();
+    }
+    for(const auto& remote:current.active_remote()) {
+        if(remote.session_id()!=target||remote.connection_id().empty()||remote.started_at()<=0||remote.started_at()>current.time_utc())continue;
+        pending.erase(remote.connection_id());
+        result.push_back({remote.started_at(),current.time_utc(),remote.router_role(),true,true});
+    }
+    unknown();return result;
+}
+
+MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord& record, quint32 target) {
+    MonitoringPoint p; p.seq=record.seq();p.utc=record.time_utc();
+    const auto& sample=record.sample(); p.duration_ms=sample.duration_ms();p.network_known=sample.network_known();
+    for (const auto& network:sample.network()) {p.rx_bytes=saturatingAdd(p.rx_bytes,network.rx_bytes());p.tx_bytes=saturatingAdd(p.tx_bytes,network.tx_bytes());}
+    for (const auto& session:sample.sessions()) if (session.session_id()==target) {
+        p.desktop_state=static_cast<quint8>(session.desktop_state());p.input_known=session.input_known();
+        p.idle_ms=static_cast<quint32>(std::min<quint64>(session.idle_ms(),std::numeric_limits<quint32>::max()));
+        p.observed=static_cast<quint16>(session.observed_5s()&4095);p.input=static_cast<quint16>(session.input_5s()&p.observed);break;
+    }
+    return p;
+}
+MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const QVector<MonitoringMarker>& events,qint64 from,qint64 to) {
+    MonitoringTotals total;
+    if(to<=from)return total;
+    for(const auto& p:points) {
+        const double duration=p.duration_ms/1000.0;if(duration<=0)continue;
+        const double start=p.utc-duration;const double overlap=std::max(0.0,std::min(double(to),double(p.utc))-std::max(double(from),start));
+        if(!overlap)continue;
+        if(p.network_known) {total.rx_bytes=saturatingAdd(total.rx_bytes,clippedBytes(p.rx_bytes,overlap,duration));total.tx_bytes=saturatingAdd(total.tx_bytes,clippedBytes(p.tx_bytes,overlap,duration));}
+        for(int i=0;i<12;++i) {
+            const double bit_start=start+i*5.0,bit_end=std::min(double(p.utc),bit_start+5);
+            const auto seconds=quint64(std::max(0.0,std::min(double(to),bit_end)-std::max(double(from),bit_start)));
+            if(p.observed&(1u<<i))total.observed_seconds+=seconds;
+            if(p.input&(1u<<i))total.input_seconds+=seconds;
+        }
+    }
+    for(const auto& marker:events)if(marker.utc>=from&&marker.utc<to) {
+        if(marker.event.kind()==proto::system_info::MonitoringEvent::BOOT)++total.boots;
+        if(marker.event.kind()==proto::system_info::MonitoringEvent::LOGON)++total.logons;
+        if(marker.event.kind()==proto::system_info::MonitoringEvent::LOCK)++total.locks;
+    }
+    return total;
+}
+QString monitoringBytes(quint64 value) {
+    const char* units[]={"B","KiB","MiB","GiB","TiB"};double n=double(value);int unit=0;
+    while(n>=1024&&unit<4){n/=1024;++unit;}
+    return QStringLiteral("%1 %2").arg(n,0,'f',unit?1:0).arg(QString::fromLatin1(units[unit]));
+}
+QString monitoringDuration(quint64 s) {
+    return QStringLiteral("%1:%2:%3").arg(s/3600).arg((s/60)%60,2,10,QLatin1Char('0')).arg(s%60,2,10,QLatin1Char('0'));
+}
+}

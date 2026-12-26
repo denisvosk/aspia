@@ -135,6 +135,12 @@
         <translation>Состояние</translation>
     </message>
     <message><source>Health</source><translation>Диагностика</translation></message>
+    <message><source>Activity</source><translation>Активность</translation></message>
+    <message><source>CPU</source><translation>Процессор</translation></message>
+    <message><source>Memory</source><translation>Память</translation></message>
+    <message><source>Receive</source><translation>Приём</translation></message>
+    <message><source>Send</source><translation>Отдача</translation></message>
+    <message><source>Windows user</source><translation>Пользователь Windows</translation></message>
 </context>
 <context>
     <name>ComputerDialog</name>
@@ -1193,6 +1199,13 @@
     <message><source>Diagnostics have not been collected</source><translation>Диагностика ещё не получена</translation></message>
     <message><source>Diagnostics: click for details. Old observations retain their collection time.</source><translation>Диагностика: нажмите для подробностей. У старых данных сохраняется исходная дата сбора.</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
+    <message><source>Statistics</source><translation>Статистика</translation></message>
+    <message><source>Monitoring</source><translation>Мониторинг</translation></message>
+    <message><source>Refresh:</source><translation>Обновлять:</translation></message>
+    <message><source> sec</source><translation> с</translation></message>
+    <message><source>Refresh now</source><translation>Обновить сейчас</translation></message>
+    <message><source>Input activity and network traffic are separate indicators.</source><translation>Ввод и сетевой трафик — отдельные показатели.</translation></message>
+    <message><source>Poll current activity and network load for this computer list. Event logs are not read by this timer.</source><translation>Опрос текущей активности и сетевой нагрузки выбранного списка компьютеров. Этот таймер не читает журналы событий.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1656,6 +1669,7 @@
         <translation>Адресная книга &quot;%1&quot; уже открыта.</translation>
     </message>
     <message><source>Diagnostics</source><translation>Диагностика</translation></message>
+    <message><source>Current tool</source><translation>Текущий инструмент</translation></message>
 </context>
 <context>
     <name>console::MruAction</name>
@@ -2193,6 +2207,43 @@
     <message><source>Stopped. %1 computers were not completed; previous observations remain dated as before.</source><translation>Остановлено. Не завершён опрос %1 компьютеров; даты прежних данных сохранены.</translation></message>
     <message><source>The 32 MiB collection budget was reached. %1 computers remain unqueried; narrow the list or period.</source><translation>Достигнут лимит сбора 32 МиБ. Не опрошено %1 компьютеров; сократите список или период.</translation></message>
     <message><source>Time</source><translation>Время</translation></message>
+    <message><source>%1 GiB</source><translation>%1 ГиБ</translation></message>
+    <message><source>%1 groups / %2 events</source><translation>%1 групп / %2 событий</translation></message>
+    <message><source>All levels</source><translation>Все уровни</translation></message>
+    <message><source>All sources</source><translation>Все журналы</translation></message>
+    <message><source>Antivirus</source><translation>Антивирус</translation></message>
+    <message><source>Attention</source><translation>Внимание</translation></message>
+    <message><source>Collected</source><translation>Данные получены</translation></message>
+    <message><source>Collection details</source><translation>Подробности сбора</translation></message>
+    <message><source>Collection status</source><translation>Состояние опроса</translation></message>
+    <message><source>Count</source><translation>Повторов</translation></message>
+    <message><source>Coverage is incomplete or observations are old; see collection details.</source><translation>История неполная или данные устарели; см. подробности сбора.</translation></message>
+    <message><source>Details</source><translation>Подробности</translation></message>
+    <message><source>Disk / check</source><translation>Диск / проверка</translation></message>
+    <message><source>Disks and protection</source><translation>Диски и защита</translation></message>
+    <message><source>Event groups / received</source><translation>Групп / событий</translation></message>
+    <message><source>Events</source><translation>События</translation></message>
+    <message><source>Expand to see the individual occurrences.</source><translation>Раскройте группу для просмотра отдельных событий.</translation></message>
+    <message><source>Explanation source</source><translation>Источник объяснения</translation></message>
+    <message><source>First seen</source><translation>Первое событие</translation></message>
+    <message><source>Group recurring events</source><translation>Группировать повторения</translation></message>
+    <message><source>Last seen</source><translation>Последнее событие</translation></message>
+    <message><source>License</source><translation>Лицензия</translation></message>
+    <message><source>No data</source><translation>Нет данных</translation></message>
+    <message><source>Only events retained by Windows for the requested period are available.</source><translation>Доступны события выбранного периода, которые сохранились в Windows.</translation></message>
+    <message><source>Partial data; see collection details</source><translation>Неполные данные; см. подробности</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Прежние данные; последний запрос не удался</translation></message>
+    <message><source>Problem / occurrence</source><translation>Проблема / событие</translation></message>
+    <message><source>Read-only diagnostics require a Router administrator. Current monitoring has its own refresh interval; event logs are collected separately.</source><translation>Диагностика доступна администратору Router. Текущие показатели обновляются отдельно; опрос журналов не выполняется при каждом обновлении мониторинга.</translation></message>
+    <message><source>Received %1 events in %2 groups. %3</source><translation>Получено событий: %1, групп: %2. %3</translation></message>
+    <message><source>Review current warnings and recorded events. Historical events do not prove a current fault.</source><translation>Проверьте предупреждения и события. Ошибка в истории не означает, что неисправность сохраняется сейчас.</translation></message>
+    <message><source>Router administrator access required</source><translation>Нужны права администратора Router</translation></message>
+    <message><source>Select computers and start a diagnostic check.</source><translation>Выберите компьютеры и запустите опрос диагностики.</translation></message>
+    <message><source>State / value</source><translation>Состояние / значение</translation></message>
+    <message><source>System disk free</source><translation>Свободно на диске Windows</translation></message>
+    <message><source>Technical details (XML)</source><translation>Технические данные (XML)</translation></message>
+    <message><source>Total / limit</source><translation>Всего / лимит</translation></message>
+    <message><source>Windows did not provide a formatted message. Technical details remain available below.</source><translation>Windows не предоставила текст сообщения. Технические данные доступны ниже.</translation></message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -2255,5 +2306,296 @@
     <message><source>Unknown source</source><translation>Неизвестный источник</translation></message>
     <message><source>Warning</source><translation>Предупреждение</translation></message>
     <message><source>Windows disk</source><translation>Диск Windows</translation></message>
+    <message><source>%1 GiB</source><translation>%1 ГиБ</translation></message>
+    <message><source>%1 copies</source><translation>Копий: %1</translation></message>
+    <message><source>%1 free (%2%)</source><translation>Свободно %1 (%2%)</translation></message>
+    <message><source>%1 occurrences</source><translation>Повторений: %1</translation></message>
+    <message><source>%1 used / %2 limit</source><translation>Занято %1 / лимит %2</translation></message>
+    <message><source>, signature status unknown</source><translation>, состояние баз неизвестно</translation></message>
+    <message><source>, signatures current</source><translation>, базы актуальны</translation></message>
+    <message><source>, signatures outdated</source><translation>, базы устарели</translation></message>
+    <message><source>: enabled</source><translation>: включён</translation></message>
+    <message><source>: inactive</source><translation>: неактивен</translation></message>
+    <message><source>: unknown</source><translation>: неизвестно</translation></message>
+    <message><source>A dedicated supported antivirus event channel is unavailable. Antivirus events may also be in Application.</source><translation>Поддерживаемый отдельный журнал антивируса недоступен. События антивируса могут также находиться в журнале Application.</translation></message>
+    <message><source>Administrative diagnostics require a confirmed Router administrator. Check the Router account in the address book and update Host and Router. A Host administrator password alone does not grant access.</source><translation>Для диагностики требуется подтверждённая роль администратора Router. Проверьте учётную запись Router в адресной книге и обновите Host и Router. Одного пароля администратора Host недостаточно.</translation></message>
+    <message><source>Aggregate Windows Security Center state. Detailed product information is unavailable on this computer.</source><translation>Общее состояние Центра безопасности Windows. Подробные сведения о продуктах на этом компьютере недоступны.</translation></message>
+    <message><source>An explanation for this event is not available yet. The original Windows message is shown below.</source><translation>Для этого события объяснение пока не подготовлено. Ниже приведено исходное сообщение Windows.</translation></message>
+    <message><source>Antivirus events</source><translation>События антивируса</translation></message>
+    <message><source>Application restart was not completed</source><translation>Приложение не удалось перезапустить</translation></message>
+    <message><source>Automatic cleanup</source><translation>Автоматическая очистка</translation></message>
+    <message><source>Automatic cleanup is disabled in Host settings.</source><translation>Автоматическая очистка выключена в настройках Host.</translation></message>
+    <message><source>Automatic cleanup is enabled; no completed attempt has been recorded yet.</source><translation>Автоматическая очистка включена; завершённых попыток пока не зарегистрировано.</translation></message>
+    <message><source>Check</source><translation>Проверка</translation></message>
+    <message><source>Cleanup is running. Its final result is not available yet.</source><translation>Очистка выполняется. Итоговый результат пока неизвестен.</translation></message>
+    <message><source>Collection details and source coverage</source><translation>Подробности сбора и доступность источников</translation></message>
+    <message><source>Details</source><translation>Подробности</translation></message>
+    <message><source>Disk %1</source><translation>Диск %1</translation></message>
+    <message><source>Error</source><translation>Ошибка</translation></message>
+    <message><source>Event channel unavailable or access denied; Windows error %1.</source><translation>Журнал событий недоступен или отказано в доступе; ошибка Windows %1.</translation></message>
+    <message><source>Event collection is incomplete; Windows error %1.</source><translation>События получены не полностью; ошибка Windows %1.</translation></message>
+    <message><source>Event groups: %1; received events: %2</source><translation>Групп событий: %1; получено событий: %2</translation></message>
+    <message><source>Existing copies: %1. Latest copy (UTC): %2. This does not verify a backup schedule.</source><translation>Существующих копий: %1. Последняя копия (UTC): %2. Это не подтверждает работоспособность расписания резервного копирования.</translation></message>
+    <message><source>Explanation source</source><translation>Источник объяснения</translation></message>
+    <message><source>Finished (UTC): %1. Deleted files: %2; logical file size: %3. Skipped by policy or unavailable: %4. %5</source><translation>Завершено (UTC): %1. Удалено файлов: %2; их логический размер: %3. Пропущено по правилам или недоступно: %4. %5</translation></message>
+    <message><source>Free: %1; total: %2. Physical free space on the volume.</source><translation>Свободно: %1; всего: %2. Фактическое свободное место на томе.</translation></message>
+    <message><source>Information</source><translation>Сведения</translation></message>
+    <message><source>Only retained matching Windows events are available. No recorded events does not prove that no faults occurred.</source><translation>Доступны только сохранившиеся подходящие события Windows. Отсутствие записей не доказывает, что сбоев не было.</translation></message>
+    <message><source>Other</source><translation>Другое</translation></message>
+    <message><source>State / value</source><translation>Состояние / значение</translation></message>
+    <message><source>TLS connection alert %1</source><translation>Ошибка соединения TLS: %1</translation></message>
+    <message><source>TLS protocol version rejected (70)</source><translation>Отклонена версия протокола TLS (70)</translation></message>
+    <message><source>The diagnostic helper failed or reached its time limit.</source><translation>Сборщик диагностики завершился с ошибкой или превысил время ожидания.</translation></message>
+    <message><source>The event query reached its time limit. Received events are shown; older records can be requested separately.</source><translation>Достигнут лимит времени чтения журнала. Полученные события показаны; более ранние записи можно запросить отдельно.</translation></message>
+    <message><source>The last cleanup did not complete. Windows error: %1. The number of deleted files is not known.</source><translation>Последняя очистка не завершилась. Ошибка Windows: %1. Число удалённых файлов неизвестно.</translation></message>
+    <message><source>The remote side rejected the TLS protocol version (protocol_version, 70). Compare this time with a failed connection and check that application's supported TLS versions. This event alone does not identify the application or server and is not a certificate-name error.</source><translation>Другая сторона отклонила версию протокола TLS (protocol_version, 70). Сопоставьте время с неудачным подключением и проверьте поддерживаемые версии TLS в этом приложении. По одному событию нельзя определить приложение или сервер; это не ошибка имени сертификата.</translation></message>
+    <message><source>The scan reached a limit; remaining files were left unchanged.</source><translation>Сканирование достигло ограничения; оставшиеся файлы не изменены.</translation></message>
+    <message><source>Used: %1; allocated: %2; limit: %3. Shared shadow-copy storage, not the size of one copy.</source><translation>Занято: %1; выделено: %2; лимит: %3. Это общее хранилище теневых копий, а не размер одной копии.</translation></message>
+    <message><source>Windows Restart Manager did not restart an application. If the message mentions different security identifiers, the application and installer were in different security contexts. This can occur during an update; verify the installed version and that the application or service is running. This event alone does not prove that installation failed.</source><translation>Windows Restart Manager не смог перезапустить приложение. Если в сообщении указано несовпадение идентификаторов безопасности, приложение и установщик работали в разных контекстах безопасности. Такое возможно при обновлении: проверьте установленную версию и работу приложения или службы. Само событие ещё не означает, что установка завершилась неудачно.</translation></message>
+    <message><source>Windows Security Center does not provide license expiry. Unknown does not mean expired.</source><translation>Центр безопасности Windows не сообщает срок лицензии. Неизвестный срок не означает, что лицензия истекла.</translation></message>
+    <message><source>Windows Security Center has no registered antivirus product.</source><translation>В Центре безопасности Windows нет зарегистрированного антивируса.</translation></message>
+    <message><source>Windows event %1</source><translation>Событие Windows %1</translation></message>
+
+    <message><source>Volume capacity and free space could not be read.</source><translation>Не удалось прочитать ёмкость и свободное место тома.</translation></message>
+    <message><source>The Router did not confirm current administrator access for this request.</source><translation>Маршрутизатор не подтвердил действующие права администратора для этого запроса.</translation></message>
+    <message><source>Windows could not read the event metadata. Already received events are retained.</source><translation>Windows не удалось прочитать описание события. Уже полученные события сохранены.</translation></message>
+    <message><source>Windows returned an unexpected event structure. Already received events are retained.</source><translation>Windows вернула неожиданную структуру события. Уже полученные события сохранены.</translation></message>
 </context>
+<context>
+    <name>ComputerItem</name>
+    <message><source>No data</source><translation>Нет данных</translation></message>
+    <message><source>Desktop unlocked</source><translation>Рабочий стол разблокирован</translation></message>
+    <message><source>Desktop locked</source><translation>Рабочий стол заблокирован</translation></message>
+    <message><source>Signed out</source><translation>Вход не выполнен</translation></message>
+    <message><source>Session disconnected</source><translation>Сеанс отключён</translation></message>
+    <message><source>Active</source><translation>Активность</translation></message>
+    <message><source>%1 min</source><translation>%1 мин</translation></message>
+    <message><source>Observed: %1</source><translation>Измерено: %1</translation></message>
+    <message><source> (stale)</source><translation> (устарело)</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message>
+      <source>1 hour</source>
+      <translation>1 час</translation>
+    </message>
+    <message>
+      <source>6 hours</source>
+      <translation>6 часов</translation>
+    </message>
+    <message>
+      <source>Computer / ID</source>
+      <translation>Компьютер / ID</translation>
+    </message>
+    <message>
+      <source>Day</source>
+      <translation>День</translation>
+    </message>
+    <message>
+      <source>Desktop locked</source>
+      <translation>Рабочий стол заблокирован</translation>
+    </message>
+    <message>
+      <source>Desktop unlocked</source>
+      <translation>Рабочий стол разблокирован</translation>
+    </message>
+    <message>
+      <source>Event</source>
+      <translation>Событие</translation>
+    </message>
+    <message>
+      <source>History has not been downloaded</source>
+      <translation>История ещё не загружена</translation>
+    </message>
+    <message>
+      <source>Host service started</source>
+      <translation>Служба Host запущена</translation>
+    </message>
+    <message>
+      <source>Host service stopped</source>
+      <translation>Служба Host остановлена</translation>
+    </message>
+    <message>
+      <source>Input intervals do not measure productivity. Network includes LAN traffic. Missing data is not inactivity. Dashed remote sessions have an unconfirmed end.</source>
+      <translation>Ввод мышью и клавиатурой не измеряет продуктивность. Трафик включает локальную сеть. Пробелы в данных не означают простой. Пунктир обозначает неподтверждённое завершение удалённого сеанса.</translation>
+    </message>
+    <message>
+      <source>Load history</source>
+      <translation>Загрузить историю</translation>
+    </message>
+    <message>
+      <source>Month</source>
+      <translation>Месяц</translation>
+    </message>
+    <message>
+      <source>Network: logarithmic scale, max %1/s</source>
+      <translation>Сеть: логарифмическая шкала, максимум %1/с</translation>
+    </message>
+    <message>
+      <source>Now</source>
+      <translation>Сейчас</translation>
+    </message>
+    <message>
+      <source>OS boot observed</source>
+      <translation>Зафиксирован запуск Windows</translation>
+    </message>
+    <message>
+      <source>OS boots observed: %1; logons: %2; locks: %3</source>
+      <translation>Запусков Windows: %1; входов: %2; блокировок: %3</translation>
+    </message>
+    <message>
+      <source>Observed: %1; input samples: %2; received: %3; sent: %4</source>
+      <translation>Наблюдалось: %1; интервалы с вводом: %2; получено: %3; отправлено: %4</translation>
+    </message>
+    <message>
+      <source>Period:</source>
+      <translation>Период:</translation>
+    </message>
+    <message>
+      <source>Queued: %1; receiving: %2</source>
+      <translation>В очереди: %1; загружается: %2</translation>
+    </message>
+    <message>
+      <source>Remote session ended</source>
+      <translation>Удалённый сеанс завершён</translation>
+    </message>
+    <message>
+      <source>Remote session started</source>
+      <translation>Удалённый сеанс начат</translation>
+    </message>
+    <message>
+      <source>Scale:</source>
+      <translation>Масштаб:</translation>
+    </message>
+    <message>
+      <source>Select a computer. Green: observed input intervals; orange: network; blue/purple: remote sessions. Drag the timeline; Ctrl+wheel changes scale.</source>
+      <translation>Выберите компьютер. Зелёный — интервалы ввода; оранжевый — трафик; синий — пользовательские, фиолетовый — административные удалённые сеансы. Перетаскивайте шкалу времени; Ctrl + колесо меняет масштаб.</translation>
+    </message>
+    <message>
+      <source>Sleep</source>
+      <translation>Переход в сон</translation>
+    </message>
+    <message>
+      <source>Some history is unavailable or has rotated out. Totals cover received observations only.</source>
+      <translation>Часть истории недоступна или удалена по сроку хранения. Итоги рассчитаны только по полученным данным.</translation>
+    </message>
+    <message>
+      <source>Stop</source>
+      <translation>Остановить</translation>
+    </message>
+    <message>
+      <source>Visible interval: %1 - %2</source>
+      <translation>Показанный период: %1 — %2</translation>
+    </message>
+    <message>
+      <source>Wake</source>
+      <translation>Выход из сна</translation>
+    </message>
+    <message>
+      <source>Week</source>
+      <translation>Неделя</translation>
+    </message>
+    <message>
+      <source>Windows logoff</source>
+      <translation>Выход из Windows</translation>
+    </message>
+    <message>
+      <source>Windows logon</source>
+      <translation>Вход в Windows</translation>
+    </message>
+      <message><source>Latest observation in this Console: %1 (history is available offline)</source><translation>Последнее наблюдение в этой консоли: %1 (история доступна без подключения)</translation></message>
+</context>
+
+<context>
+    <name>console::MonitoringController</name>
+    <message>
+      <source>Host is busy; try the next refresh</source>
+      <translation>Host занят; повторите обновление позднее</translation>
+    </message>
+    <message>
+      <source>Host returned an invalid history cursor</source>
+      <translation>Host вернул некорректный указатель истории</translation>
+    </message>
+    <message>
+      <source>Loading protected local history</source>
+      <translation>Загрузка защищённой локальной истории</translation>
+    </message>
+    <message>
+      <source>Local archive is unavailable; Host history can still be downloaded</source>
+      <translation>Локальный архив недоступен; историю по-прежнему можно получить с Host</translation>
+    </message>
+    <message>
+      <source>Local history is protected for this Windows account; retention: 35 days / 128 MiB</source>
+      <translation>Локальная история защищена для текущей учётной записи Windows; хранение: 35 дней / 128 МиБ</translation>
+    </message>
+    <message>
+      <source>Monitoring is unavailable on this Host</source>
+      <translation>Мониторинг на этом Host недоступен</translation>
+    </message>
+    <message>
+      <source>More history remains; the next refresh continues downloading</source>
+      <translation>Получена часть истории; следующее обновление продолжит загрузку</translation>
+    </message>
+    <message>
+      <source>No monitoring data</source>
+      <translation>Нет данных мониторинга</translation>
+    </message>
+    <message>
+      <source>Router administrator permission required</source>
+      <translation>Нужны права администратора маршрутизатора</translation>
+    </message>
+  </context>
+
+<context>
+    <name>console::MonitoringRequest</name>
+    <message>
+      <source>Authentication or session permission denied (code %1)</source>
+      <translation>Ошибка входа или нет разрешения на сеанс (код %1)</translation>
+    </message>
+    <message>
+      <source>Host disconnected (code %1)</source>
+      <translation>Host отключился (код %1)</translation>
+    </message>
+    <message>
+      <source>Host is unavailable</source>
+      <translation>Host недоступен</translation>
+    </message>
+    <message>
+      <source>Incompatible Host version</source>
+      <translation>Несовместимая версия Host</translation>
+    </message>
+    <message>
+      <source>Invalid monitoring cursor</source>
+      <translation>Некорректный указатель мониторинга</translation>
+    </message>
+    <message>
+      <source>Invalid monitoring history</source>
+      <translation>Некорректная история мониторинга</translation>
+    </message>
+    <message>
+      <source>Invalid monitoring response</source>
+      <translation>Некорректный ответ мониторинга</translation>
+    </message>
+    <message>
+      <source>Monitoring request timed out</source>
+      <translation>Истекло время ожидания ответа мониторинга</translation>
+    </message>
+    <message>
+      <source>Monitoring session ended</source>
+      <translation>Сеанс мониторинга завершён</translation>
+    </message>
+    <message>
+      <source>Router connection failed</source>
+      <translation>Не удалось подключиться к маршрутизатору</translation>
+    </message>
+    <message>
+      <source>Router connection timed out</source>
+      <translation>Истекло время подключения к маршрутизатору</translation>
+    </message>
+    <message>
+      <source>This Host does not support monitoring, or returned an invalid response</source>
+      <translation>Host не поддерживает мониторинг или вернул некорректный ответ</translation>
+    </message>
+  </context>
+
 </TS>

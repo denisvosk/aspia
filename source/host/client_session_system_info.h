@@ -39,7 +39,14 @@ protected:
     void onWritten(uint8_t channel_id, size_t pending) final;
 
 private:
+    void sendDiagnosticReport(proto::system_info::DiagnosticsReport report, uint32_t channel, bool completed = true);
+    void onMonitoringRequest(const proto::system_info::MonitoringRequest& request);
+    bool diagnostic_inflight_ = false;
+    bool monitoring_inflight_ = false;
     DiagnosticCollector diagnostics_;
+    std::shared_ptr<base::TaskRunner> monitor_runner_;
+    std::shared_ptr<int> monitor_lifetime_ = std::make_shared<int>(0);
+    std::chrono::steady_clock::time_point last_monitor_request_;
     std::chrono::steady_clock::time_point last_diagnostic_request_;
     DISALLOW_COPY_AND_ASSIGN(ClientSessionSystemInfo);
 };

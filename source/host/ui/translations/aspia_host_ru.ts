@@ -885,6 +885,20 @@
     <message><source>Warn when the latest shadow copy is older than:</source><translation>Предупреждать, если последняя теневая копия старше:</translation></message>
     <message><source>Windows Application errors and warnings</source><translation>Ошибки и предупреждения журнала Application</translation></message>
     <message><source>Windows System errors and warnings</source><translation>Ошибки и предупреждения журнала System</translation></message>
+    <message><source>Diagnostic sources are available to verified Router administrators only. Ordinary Router users and direct connections cannot read these data. No separate Host-account diagnostic permission is required.</source><translation>Диагностика доступна только подтверждённым администраторам маршрутизатора. Обычные пользователи и прямые подключения не имеют доступа. Отдельное разрешение в учётной записи Host не требуется.</translation></message>
+    <message><source>Free space on local disks</source><translation>Свободное место на локальных дисках</translation></message>
+    <message><source>Automatically clean ETLLogs and Windows Temp once a week</source><translation>Автоматически очищать ETLLogs и Windows Temp раз в неделю</translation></message>
+    <message><source>Deletes only unused regular files unchanged for at least 7 days. Folders, links, Windows Installer, user Temp folders and shadow copies are untouched. The first check is within a minute after enabling; each run is limited. Disabled by default.</source><translation>Удаляются только неиспользуемые файлы, не менявшиеся минимум 7 дней. Папки, ссылки, Windows Installer, личные Temp и теневые копии сохраняются. Первая проверка — в течение минуты после включения; объём каждой очистки ограничен. По умолчанию выключено.</translation></message>
+    <message><source>Automatic cleanup has not run yet.</source><translation>Автоматическая очистка ещё не запускалась.</translation></message>
+    <message><source>Completed</source><translation>Завершено</translation></message>
+    <message><source>Partially completed; some files or folders were skipped</source><translation>Выполнено частично; часть файлов или папок пропущена</translation></message>
+    <message><source>Started; no completion recorded yet</source><translation>Запущено; завершение пока не зарегистрировано</translation></message>
+    <message><source>Did not complete</source><translation>Не завершено</translation></message>
+    <message><source>Last cleanup: %1. %2. Deleted: %3 files (%4 MiB); skipped: %5. Windows error: %6.</source><translation>Последняя очистка: %1. %2. Удалено файлов: %3 (%4 МиБ); пропущено: %5. Код Windows: %6.</translation></message>
+    <message><source>Last cleanup: %1. %2.</source><translation>Последняя очистка: %1. %2.</translation></message>
+    <message><source> Deleted: %1 files (%2 MiB); skipped: %3.</source><translation> Удалено файлов: %1 (%2 МиБ); пропущено: %3.</translation></message>
+    <message><source> Final deletion totals are unavailable.</source><translation> Итоговое количество удалённых файлов неизвестно.</translation></message>
+    <message><source> Windows error %1: %2</source><translation> Ошибка Windows %1: %2</translation></message>
 </context>
 <context>
     <name>host::ConnectConfirmDialog</name>

@@ -95,6 +95,13 @@ public:
 
     base::HostId hostId() const { return channel_->hostId(); }
     void setAuditHostId(base::HostId host_id) { audit_host_id_ = host_id; }
+    using AuthorizationCallback = std::function<void(bool)>;
+    using AdministrativeAuthorizer = std::function<void(AuthorizationCallback)>;
+    void setAdministrativeAuthorizer(AdministrativeAuthorizer authorizer)
+    { administrative_authorizer_ = std::move(authorizer); }
+    // Requests current Router permission; callback is suppressed after session destruction.
+    void authorizeAdministrativeAccess(AuthorizationCallback callback);
+
     void setAuditCallback(std::function<void(proto::SessionAuditRecord)> callback)
     { audit_callback_ = std::move(callback); }
 
@@ -123,6 +130,8 @@ protected:
 
 private:
     void finishAudit(proto::SessionAuditRecord::State state);
+    AdministrativeAuthorizer administrative_authorizer_;
+    std::shared_ptr<int> authorization_lifetime_ = std::make_shared<int>(0);
     base::HostId audit_host_id_ = base::kInvalidHostId;
     std::function<void(proto::SessionAuditRecord)> audit_callback_;
     proto::SessionAuditRecord audit_record_;

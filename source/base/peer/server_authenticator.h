@@ -24,6 +24,7 @@
 #include "base/memory/local_memory.h"
 #include "base/net/tcp_channel.h"
 #include "base/peer/authenticator.h"
+#include "base/peer/user.h"
 
 namespace base {
 
@@ -42,6 +43,7 @@ public:
     };
 
     uint32_t allowedSessionTypes() const { return session_types_; }
+    const User& authenticatedUser() const { return authenticated_user_; }
 
     // Opt in only for the Host listener; Router/Relay handshakes remain unchanged.
     void setHostVersionCompatibility(bool enabled) { host_version_compatibility_ = enabled; }
@@ -91,6 +93,8 @@ private:
 
     // Bitmask of allowed session types.
     uint32_t session_types_ = 0;
+    // Local snapshot of the account whose credentials were verified. Not wire data.
+    User authenticated_user_;
     bool host_version_compatibility_ = false;
 
     KeyPair key_pair_;

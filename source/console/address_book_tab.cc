@@ -36,7 +36,10 @@
 #include "console/settings.h"
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_report.h"
+#include "console/monitoring_controller.h"
+#include "console/monitoring_widget.h"
 #include "qt_base/application.h"
+#include "qt_base/frozen_tree_column.h"
 
 #include <QFileDialog>
 #include <QMenu>
@@ -44,6 +47,11 @@
 #include <QTimer>
 #include <QTabWidget>
 #include <QPainter>
+#include <QSignalBlocker>
+#include <QHBoxLayout>
+#include <QSpinBox>
+#include <QPushButton>
+#include <QLabel>
 
 namespace console {
 
@@ -125,6 +133,10 @@ AddressBookTab::AddressBookTab(const QString& file_path,
 
     Settings settings;
     restoreState(settings.addressBookState());
+    auto* frozen_name = new qt_base::FrozenTreeColumn(ui.tree_computer);
+    frozen_name->setDragHandler([this](QTreeWidgetItem* item, Qt::DropActions actions) {
+        ui.tree_computer->startDragForItem(item, actions);
+    });
     ui.tree_computer->setColumnWidth(ComputerItem::COLUMN_INDEX_HEALTH, 30);
     ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH, tr("Diagnostics: click for details. Old observations retain their collection time."));
     auto* header = ui.tree_computer->header();
@@ -177,6 +189,7 @@ AddressBookTab::AddressBookTab(const QString& file_path,
 
     connect(ui.tree_computer, &ComputerTree::itemDoubleClicked,
             this, &AddressBookTab::onComputerItemDoubleClicked);
+    ensureDiagnostics();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -834,10 +847,10 @@ void AddressBookTab::stopOnlineChecker()
         computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
         // Keep the last observed name when a poll ends or the peer goes offline.
         computer_item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, QString());
-        computer_item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
-        computer_item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
+        computer_item->setDesktopState(0);
     }
 
+    updateMonitoring();
     emit sig_updateStateForComputers(false);
 }
 
@@ -941,6 +954,12 @@ void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int column)
     }
 
     emit sig_computerActivated(true);
+    client::Config selected_config; selected_config.router_config = routerConfig();
+    selected_config.address_or_id = QString::fromStdString(current_item->computer()->address()).toStdU16String();
+    selected_config.port = static_cast<uint16_t>(current_item->computer()->port());
+    const QString selected_key = inventoryEndpointKey(selected_config);
+    if (diagnostics_) diagnostics_->selectEndpoint(selected_key);
+    emit sig_endpointSelected(selected_key);
     if (column == ComputerItem::COLUMN_INDEX_HEALTH) {
         showDiagnostics();
         client::Config config; config.router_config = routerConfig();
@@ -1120,6 +1139,12 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
 
     item->setIcon(ComputerItem::COLUMN_INDEX_NAME, icon);
     item->setText(ComputerItem::COLUMN_INDEX_STATUS, status);
+    client::Config endpoint_config; endpoint_config.router_config = routerConfig();
+    endpoint_config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
+    endpoint_config.port = static_cast<uint16_t>(item->computer()->port());
+    const auto endpoint = inventoryEndpointKey(endpoint_config);
+    if (online) monitoring_offline_.remove(endpoint);
+    else monitoring_offline_.insert(endpoint);
     item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, tr("No data"));
     const auto* computer = item->computer();
     const bool has_cached_name = !computer->last_known_computer_name().empty() &&
@@ -1129,8 +1154,8 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
     item->setToolTip(ComputerItem::COLUMN_INDEX_LOCAL_NAME, has_cached_name ?
         tr("Last received computer name") : QString());
     item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, tr("No data"));
-    item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, tr("No data"));
-    item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP, QString());
+    item->setDesktopState(0);
+    updateMonitoring();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1171,20 +1196,13 @@ void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostSt
         addresses.removeDuplicates();
         item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP,
                       addresses.isEmpty() ? tr("No data") : addresses.join(", "));
-        QString state = tr("No data");
-        switch (details.desktop_state())
-        {
-            case proto::HostStatus::DESKTOP_SIGNED_OUT: state = tr("Signed out"); break;
-            case proto::HostStatus::DESKTOP_UNLOCKED: state = tr("Desktop unlocked"); break;
-            case proto::HostStatus::DESKTOP_LOCKED: state = tr("Desktop locked"); break;
-            case proto::HostStatus::DESKTOP_DISCONNECTED: state = tr("User session disconnected"); break;
-            default: break;
-        }
-        item->setText(ComputerItem::COLUMN_INDEX_DESKTOP, state);
+        item->setDesktopState(details.desktop_state());
         item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,
+            item->toolTip(ComputerItem::COLUMN_INDEX_DESKTOP) + QLatin1Char('\n') +
             tr("Checked at %1; sample age: %2 seconds")
                 .arg(QDateTime::currentDateTime().toString(Qt::ISODate))
                 .arg(details.details_age_seconds()));
+        updateMonitoring();
         return;
     }
 }
@@ -1210,19 +1228,118 @@ void AddressBookTab::onOnlineCheckerFinished()
 void AddressBookTab::ensureDiagnostics()
 {
     if (diagnostics_) return;
-    diagnostic_tabs_ = new QTabWidget(this);
-    ui.verticalLayout->removeWidget(ui.splitter);
-    diagnostic_tabs_->addTab(ui.splitter, tr("Computers"));
+    const auto sizes = ui.splitter->sizes();
+    diagnostic_tabs_ = new QTabWidget(ui.splitter);
+    ui.tree_computer->setParent(diagnostic_tabs_);
+    diagnostic_tabs_->addTab(ui.tree_computer, tr("Computers"));
     diagnostics_ = new DiagnosticWidget(diagnostic_tabs_);
     diagnostic_tabs_->addTab(diagnostics_, tr("Diagnostics"));
-    ui.verticalLayout->insertWidget(0, diagnostic_tabs_);
+    ui.splitter->addWidget(diagnostic_tabs_);
+    ui.splitter->setStretchFactor(0, 0); ui.splitter->setStretchFactor(1, 1);
+    if (sizes.size() == 2) ui.splitter->setSizes(sizes);
     connect(diagnostics_, &DiagnosticWidget::resultChanged, this, [this]() { updateDiagnosticIcons(); });
+    connect(diagnostics_, &DiagnosticWidget::endpointSelected, this, [this](const QString& key) {
+        const QSignalBlocker blocker(ui.tree_computer);
+        for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+            auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+            client::Config config; config.router_config = routerConfig();
+            config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
+            config.port = static_cast<uint16_t>(item->computer()->port());
+            if (inventoryEndpointKey(config) == key) { ui.tree_computer->setCurrentItem(item); break; }
+        }
+        emit sig_endpointSelected(key);
+    });
+    monitoring_ = new MonitoringController(this);
+    statistics_ = new MonitoringWidget(monitoring_, diagnostic_tabs_);
+    diagnostic_tabs_->addTab(statistics_, tr("Statistics"));
+    connect(this, &AddressBookTab::sig_targetsChanged, monitoring_, &MonitoringController::setTargets);
+    connect(this, &AddressBookTab::sig_targetsChanged, statistics_, &MonitoringWidget::setTargets);
+    connect(this, &AddressBookTab::sig_endpointSelected, statistics_, &MonitoringWidget::selectEndpoint);
+    connect(statistics_, &MonitoringWidget::endpointSelected, diagnostics_, &DiagnosticWidget::selectEndpoint);
+    connect(monitoring_, &MonitoringController::resultChanged, this, &AddressBookTab::updateMonitoring);
+    monitoring_controls_ = new QWidget(this);
+    auto* controls_layout = new QHBoxLayout(monitoring_controls_);
+    controls_layout->setContentsMargins(4, 2, 4, 2);
+    auto* toggle = new QPushButton(tr("Monitoring"), monitoring_controls_);
+    toggle->setCheckable(true); toggle->setMinimumHeight(32);
+    toggle->setToolTip(tr("Poll current activity and network load for this computer list. Event logs are not read by this timer."));
+    controls_layout->addWidget(toggle);
+    controls_layout->addWidget(new QLabel(tr("Refresh:"), monitoring_controls_));
+    auto* interval = new QSpinBox(monitoring_controls_); interval->setRange(10, 300);
+    interval->setValue(30); interval->setSuffix(tr(" sec")); interval->setMinimumHeight(32);
+    controls_layout->addWidget(interval);
+    auto* refresh_now = new QPushButton(tr("Refresh now"), monitoring_controls_); refresh_now->setMinimumHeight(32);
+    controls_layout->addWidget(refresh_now);
+    auto* explanation = new QLabel(tr("Input activity and network traffic are separate indicators."), monitoring_controls_);
+    controls_layout->addWidget(explanation); controls_layout->addStretch();
+    connect(toggle, &QPushButton::toggled, monitoring_, &MonitoringController::setEnabled);
+    connect(interval, QOverload<int>::of(&QSpinBox::valueChanged), monitoring_, &MonitoringController::setIntervalSeconds);
+    connect(refresh_now, &QPushButton::clicked, this, [this]() { monitoring_->refresh(false); });
+    monitoring_controls_->hide();
+    auto* age_timer = new QTimer(this);
+    age_timer->setInterval(15000);
+    connect(age_timer, &QTimer::timeout, this, [this]() { updateMonitoring(); });
+    age_timer->start();
+    refreshToolTargets();
 }
 
-void AddressBookTab::showDiagnostics()
+QTabWidget* AddressBookTab::toolTabs()
 {
     ensureDiagnostics();
-    // Resolve inherited credentials from the root before selecting the current subtree.
+    return diagnostic_tabs_;
+}
+
+QVector<QWidget*> AddressBookTab::toolControls()
+{
+    ensureDiagnostics();
+    return {monitoring_controls_, diagnostics_->controlsWidget(), statistics_->controlsWidget()};
+}
+
+void AddressBookTab::updateMonitoring(const QString& key)
+{
+    if (!monitoring_) return;
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+        auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+        client::Config config; config.router_config = routerConfig();
+        config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
+        config.port = static_cast<uint16_t>(item->computer()->port());
+        const auto endpoint = inventoryEndpointKey(config);
+        if (!key.isEmpty() && endpoint != key) continue;
+        const auto report = monitoring_->latest(endpoint);
+        if (!report.has_current()) {
+            item->clearMonitoring();
+            const auto error = monitoring_->status(endpoint);
+            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_WINDOWS_USER; ++column)
+                item->setToolTip(column, error);
+            continue;
+        }
+        // A timer repaint or cached sample cannot cancel a later offline result.
+        // A resultChanged signal with a successful current response can: restored
+        // history has no current snapshot and cannot take this path.
+        if (!key.isEmpty() && report.status() == proto::system_info::MonitoringReport::SUCCESS &&
+            report.current().time_utc() > 0) monitoring_offline_.remove(endpoint);
+        const auto age = now - report.current().time_utc();
+        const bool stale = monitoring_offline_.contains(endpoint) ||
+            report.status() != proto::system_info::MonitoringReport::SUCCESS ||
+            age > qMax(60, monitoring_->intervalSeconds() * 2) || age < -300;
+        item->setMonitoring(report, stale);
+        if (monitoring_offline_.contains(endpoint)) {
+            item->setDesktopState(0);
+            item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,
+                tr("Offline") + QLatin1Char('\n') + item->toolTip(ComputerItem::COLUMN_INDEX_IDLE));
+        }
+        const auto error = monitoring_->status(endpoint);
+        if (stale && !error.isEmpty()) {
+            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_WINDOWS_USER; ++column)
+                item->setToolTip(column, item->toolTip(column) + QLatin1Char('\n') + error);
+        }
+    }
+}
+
+QVector<InventoryTarget> AddressBookTab::currentInventoryTargets()
+{
+    // Resolve inherited credentials at the root before filtering the selected subtree.
     auto targets = inventoryTargets(*rootComputerGroup(), routerConfig(), displayName());
     const auto* selected = currentComputerGroup();
     QString prefix;
@@ -1241,7 +1358,23 @@ void AddressBookTab::showDiagnostics()
             if (targets[i].group != prefix && !targets[i].group.startsWith(prefix + QStringLiteral(" / ")))
                 targets.removeAt(i);
     }
-    diagnostics_->setTargets(std::move(targets));
+    return targets;
+}
+
+void AddressBookTab::refreshToolTargets()
+{
+    if (!diagnostics_) return;
+    const auto targets = currentInventoryTargets();
+    diagnostics_->setTargets(targets);
+    updateDiagnosticIcons();
+    emit sig_targetsChanged(targets);
+    updateMonitoring();
+}
+
+void AddressBookTab::showDiagnostics()
+{
+    ensureDiagnostics();
+    refreshToolTargets();
     diagnostic_tabs_->setCurrentWidget(diagnostics_);
 }
 
@@ -1281,6 +1414,11 @@ void AddressBookTab::setChanged(bool value)
 void AddressBookTab::retranslateUi()
 {
     ui.retranslateUi(this);
+    if (diagnostic_tabs_) {
+        diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(ui.tree_computer), tr("Computers"));
+        diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(diagnostics_), tr("Diagnostics"));
+        if (statistics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(statistics_), tr("Statistics"));
+    }
 
     ComputerGroupItem* root_item = rootComputerGroupItem();
     if (root_item)
@@ -1350,6 +1488,7 @@ void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
         std::unique_ptr<QTreeWidgetItem> item_deleter(ui.tree_computer->takeTopLevelItem(i));
 
     ui.tree_computer->addTopLevelItems(computer_group->ComputerList());
+    refreshToolTargets();
     updateDiagnosticIcons();
 }
 

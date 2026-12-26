@@ -17,6 +17,8 @@
 //
 
 #include "host/server.h"
+#include "host/monitor_service.h"
+#include "host/cleanup_service.h"
 
 #include "base/logging.h"
 #include "base/task_runner.h"
@@ -62,6 +64,8 @@ Server::~Server()
     authenticator_manager_.reset();
     user_session_manager_.reset();
     audit_lifetime_.reset();
+    cleanup_service_.reset();
+    MonitorService::instance().stop();
     server_.reset();
 
     deleteFirewallRules();
@@ -104,6 +108,9 @@ void Server::start()
     user_session_manager_->start(this);
 
     reloadUserList();
+    MonitorService::instance().start();
+    cleanup_service_ = std::make_unique<CleanupService>();
+    cleanup_service_->start();
     addFirewallRules();
 
     server_ = std::make_unique<base::TcpServer>();
@@ -124,6 +131,16 @@ void Server::setSessionEvent(base::win::SessionStatus status, base::SessionId se
     LOG(LS_INFO) << "Session event (status: " << static_cast<int>(status)
                  << " session_id: " << session_id << ")";
 
+    using Event = proto::system_info::MonitoringEvent;
+    Event::Kind kind = Event::UNKNOWN;
+    switch (status) {
+        case base::win::SessionStatus::SESSION_LOGON: kind = Event::LOGON; break;
+        case base::win::SessionStatus::SESSION_LOGOFF: kind = Event::LOGOFF; break;
+        case base::win::SessionStatus::SESSION_LOCK: kind = Event::LOCK; break;
+        case base::win::SessionStatus::SESSION_UNLOCK: kind = Event::UNLOCK; break;
+        default: break;
+    }
+    if (kind != Event::UNKNOWN) MonitorService::instance().sessionEvent(kind, session_id);
     if (user_session_manager_)
     {
         user_session_manager_->onUserSessionEvent(status, session_id);
@@ -144,12 +161,14 @@ void Server::setPowerEvent(uint32_t power_event)
     {
         case PBT_APMSUSPEND:
         {
+            MonitorService::instance().sessionEvent(proto::system_info::MonitoringEvent::SUSPEND, 0);
             disconnectFromRouter();
         }
         break;
 
         case PBT_APMRESUMEAUTOMATIC:
         {
+            MonitorService::instance().sessionEvent(proto::system_info::MonitoringEvent::RESUME, 0);
             if (settings_.isRouterEnabled())
             {
                 LOG(LS_INFO) << "Router enabled";
@@ -214,6 +233,8 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
     // The channel's origin was captured before authentication began. Router settings may
     // already have changed while the authenticator was waiting for the peer.
     const std::string audit_router_identity = session_info.channel->auditRouterIdentity();
+    const auto administrative_token = session_info.channel->administrativeToken();
+    const auto administrative_host_id = session_info.channel->hostId();
     std::unique_ptr<ClientSession> session = ClientSession::create(
         static_cast<proto::SessionType>(session_info.session_type),
         std::move(session_info.channel),
@@ -229,6 +250,15 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
         if (!audit_router_identity.empty())
         {
             std::weak_ptr<int> lifetime = audit_lifetime_;
+            session->setAdministrativeAuthorizer([this, lifetime, audit_router_identity,
+                administrative_token, administrative_host_id](ClientSession::AuthorizationCallback callback)
+            {
+                if (!lifetime.lock() || !router_controller_ ||
+                    router_controller_->auditIdentity() != audit_router_identity)
+                { callback(false); return; }
+                router_controller_->authorizeAdministrativeAccess(
+                    administrative_host_id, administrative_token, std::move(callback));
+            });
             session->setAuditCallback([this, lifetime, audit_router_identity](proto::SessionAuditRecord record)
             {
                 if (!lifetime.lock() || !router_controller_)

@@ -19,6 +19,8 @@
 include(translations)
 
 list(APPEND SOURCE_COMMON
+    monitor_journal.cc
+    monitor_journal.h
     clipboard.cc
     clipboard.h
     clipboard_file_transfer.cc
@@ -191,3 +193,10 @@ add_executable(aspia_inventory_tests inventory_store.cc inventory_store_unittest
 target_link_libraries(aspia_inventory_tests PRIVATE aspia_proto
     ${Protobuf_LITE_LIBRARIES} unofficial::sqlite3::sqlite3 GTest::gtest_main)
 add_test(NAME aspia_inventory_tests COMMAND aspia_inventory_tests)
+
+add_executable(aspia_monitor_journal_tests monitor_journal.cc monitor_journal_unittest.cc)
+target_link_libraries(aspia_monitor_journal_tests PRIVATE Qt5::Core GTest::gtest_main)
+add_test(NAME aspia_monitor_journal_tests COMMAND aspia_monitor_journal_tests)
+add_executable(aspia_router_authorization_tests router_authorization_unittest.cc)
+target_link_libraries(aspia_router_authorization_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
+add_test(NAME aspia_router_authorization_tests COMMAND aspia_router_authorization_tests)

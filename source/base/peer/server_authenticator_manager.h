@@ -45,6 +45,7 @@ public:
         std::string user_name;
         uint32_t session_type = 0;
         uint32_t allowed_session_types = 0;
+        User authenticated_user;
     };
 
     class Delegate

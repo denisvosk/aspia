@@ -11,7 +11,7 @@
 namespace common::diagnostics {
 constexpr uint32_t kAntivirus = 1, kThreats = 2, kDisk = 4, kShadows = 8;
 constexpr uint32_t kSystem = 16, kApplication = 32;
-constexpr uint32_t kReadPermission = 2;
+// Legacy Host-account flag 2 is ignored. Router administrator confirmation is required.
 constexpr size_t kMaxResponseBytes = 1024 * 1024;
 constexpr size_t kMaxEventText = 8192;
 inline uint32_t days(uint32_t value) { return std::clamp(value ? value : 7u, 1u, 35u); }
@@ -24,8 +24,8 @@ inline uint32_t channelModule(uint32_t channel) {
         default: return 0;
     }
 }
-inline bool canRead(uint32_t flags, uint32_t sessions) {
-    return (flags & 1u) && (flags & kReadPermission) && (sessions & 8u);
+inline bool canRead(uint32_t flags, uint32_t sessions, bool router_administrator) {
+    return router_administrator && (flags & 1u) && (sessions & 8u);
 }
 enum class Advice { None, UnexpectedShutdown, Storage, FileSystem, ApplicationCrash,
     ApplicationHang, ServiceFailure, Hardware, ThreatDetected, ThreatAction, ThreatActionFailed };

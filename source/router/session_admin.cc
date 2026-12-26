@@ -315,6 +315,7 @@ proto::UserResult::ErrorCode SessionAdmin::modifyUser(const proto::User& user)
         LOG(LS_ERROR) << "modifyUser failed";
         return proto::UserResult::INTERNAL_ERROR;
     }
+    server().revokeAdministrativeGrants(new_user.entry_id);
 
     return proto::UserResult::SUCCESS;
 }
@@ -338,6 +339,7 @@ proto::UserResult::ErrorCode SessionAdmin::deleteUser(const proto::User& user)
         LOG(LS_ERROR) << "removeUser failed";
         return proto::UserResult::INTERNAL_ERROR;
     }
+    server().revokeAdministrativeGrants(entry_id);
 
     return proto::UserResult::SUCCESS;
 }

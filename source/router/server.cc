@@ -389,6 +389,14 @@ Session* Server::sessionById(Session::SessionId session_id)
 }
 
 //--------------------------------------------------------------------------------------------------
+void Server::revokeAdministrativeGrants(int64_t account_id)
+{
+    for (const auto& session : sessions_)
+        if (session->sessionType() == proto::ROUTER_SESSION_HOST)
+            static_cast<SessionHost*>(session.get())->revokeAdministrativeGrants(account_id);
+}
+
+//--------------------------------------------------------------------------------------------------
 void Server::onNewConnection(std::unique_ptr<base::TcpChannel> channel)
 {
     LOG(LS_INFO) << "New connection: " << channel->peerAddress();
@@ -492,6 +500,7 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
     session->setArchitecture(session_info.architecture);
     session->setUserName(session_info.user_name);
     session->setAllowedSessionTypes(session_info.allowed_session_types);
+    session->setAuthenticatedUser(std::move(session_info.authenticated_user));
 
     sessions_.emplace_back(std::move(session));
     sessions_.back()->start(this);

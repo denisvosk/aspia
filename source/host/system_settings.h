@@ -117,13 +117,17 @@ public:
     int64_t lastUpdateCheck() const;
     void setLastUpdateCheck(int64_t timepoint);
 
-    // Opt-in modules: AV=1, threats=2, disk=4, VSS=8, System=16, Application=32.
+    // Sources: AV=1, threats=2, disk=4, VSS=8, System=16, Application=32.
+    // Enabled after the Router-admin policy migration; subsequent explicit choices persist.
     uint32_t diagnosticModules() const;
     void setDiagnosticModules(uint32_t modules);
     int diagnosticDiskPercent() const;
     void setDiagnosticDiskPercent(int percent);
     int diagnosticShadowDays() const;
     void setDiagnosticShadowDays(int days);
+
+    bool automaticCleanupEnabled() const;
+    void setAutomaticCleanupEnabled(bool enabled);
 
     bool isBootToSafeMode() const;
     void setBootToSafeMode(bool enable);

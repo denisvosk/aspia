@@ -46,20 +46,30 @@ TEST(DiagnosticReport, RepeatedDeniedAttemptsAreNotPreviousObservations) {
     EXPECT_FALSE(second.value(QStringLiteral("showing_previous_observations")).toBool());
 }
 TEST(DiagnosticReport, FailedAttemptKeepsSuccessfulObservationWithOriginalDate) {
-    proto::system_info::DiagnosticsReport good, denied;
+    proto::system_info::DiagnosticsReport good, unavailable;
     good.set_status(proto::system_info::DiagnosticsReport::SUCCESS);
     good.set_collected_at(123);
-    denied.set_status(proto::system_info::DiagnosticsReport::ACCESS_DENIED);
+    unavailable.set_status(proto::system_info::DiagnosticsReport::UNAVAILABLE);
     QJsonObject previous, attempt;
     previous.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(good)});
-    attempt.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(denied)});
+    attempt.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(unavailable)});
     attempt.insert(QStringLiteral("attempted_at_utc"), QStringLiteral("456"));
-    attempt.insert(QStringLiteral("permission_denied"), true);
     const auto result = diagnosticMergeAttempt(previous, attempt);
     EXPECT_TRUE(result.value(QStringLiteral("showing_previous_observations")).toBool());
     EXPECT_EQ(result.value(QStringLiteral("pages")), previous.value(QStringLiteral("pages")));
     EXPECT_EQ(result.value(QStringLiteral("attempted_at_utc")).toString(), QStringLiteral("456"));
-    EXPECT_TRUE(diagnosticDetails(result).contains(QStringLiteral("Enabling diagnostic sources alone")));
+}
+TEST(DiagnosticReport, ExplicitDenialDiscardsPreviousAndPartiallyCollectedObservations) {
+    proto::system_info::DiagnosticsReport good, denied;
+    good.set_status(proto::system_info::DiagnosticsReport::SUCCESS);
+    good.add_checks()->set_key("system_disk"); good.add_events()->set_record_id(10);
+    denied.set_status(proto::system_info::DiagnosticsReport::ACCESS_DENIED);
+    QJsonObject previous{{QStringLiteral("pages"), QJsonArray{diagnosticPage(good)}}};
+    QJsonObject attempt{{QStringLiteral("pages"), QJsonArray{diagnosticPage(good), diagnosticPage(denied)}}};
+    const auto result = diagnosticMergeAttempt(previous, attempt);
+    EXPECT_FALSE(result.value(QStringLiteral("showing_previous_observations")).toBool());
+    EXPECT_TRUE(diagnosticEvents(result).isEmpty()); EXPECT_TRUE(diagnosticChecks(result).isEmpty());
+    EXPECT_TRUE(diagnosticDetails(result).contains(QStringLiteral("confirmed Router administrator")));
 }
 TEST(DiagnosticReport, FreshSuccessReplacesCachedObservation) {
     proto::system_info::DiagnosticsReport old, fresh;
@@ -73,6 +83,73 @@ TEST(DiagnosticReport, FreshSuccessReplacesCachedObservation) {
     const auto result = diagnosticMergeAttempt(previous, attempt);
     EXPECT_FALSE(result.value(QStringLiteral("showing_previous_observations")).toBool());
     EXPECT_EQ(result.value(QStringLiteral("pages")), attempt.value(QStringLiteral("pages")));
+}
+
+TEST(DiagnosticReport, SchannelAlertPayloadControlsGroupingAndExplanation) {
+    QJsonObject first{{QStringLiteral("provider"), QStringLiteral("Schannel")},
+        {QStringLiteral("event_id"), 36887}, {QStringLiteral("channel"), 1},
+        {QStringLiteral("xml"), QStringLiteral("<Event><EventData><Data Name='AlertDesc'>70</Data></EventData></Event>")}};
+    auto repeated = first;
+    repeated.insert(QStringLiteral("record_id"), QStringLiteral("500"));
+    auto different = first;
+    different.insert(QStringLiteral("xml"), QStringLiteral("<Event><EventData><Data Name='AlertDesc'>40</Data></EventData></Event>"));
+    EXPECT_EQ(diagnosticEventGroupKey(first), diagnosticEventGroupKey(repeated));
+    EXPECT_NE(diagnosticEventGroupKey(first), diagnosticEventGroupKey(different));
+    EXPECT_TRUE(diagnosticAdvice(first).contains(QStringLiteral("protocol_version")));
+    EXPECT_FALSE(diagnosticAdvice(different).contains(QStringLiteral("protocol_version")));
+    different.insert(QStringLiteral("provider"), QStringLiteral("Unrelated provider"));
+    EXPECT_NE(diagnosticEventGroupKey(first), diagnosticEventGroupKey(different));
+    EXPECT_TRUE(diagnosticAdviceSource(different).isEmpty());
+}
+TEST(DiagnosticReport, PaginatedEventsDeduplicateAndCoverageUsesLastPage) {
+    proto::system_info::DiagnosticsReport page;
+    page.set_status(proto::system_info::DiagnosticsReport::SUCCESS); page.set_channel(1); page.set_more(true);
+    auto* event = page.add_events(); event->set_record_id(42); event->set_time_utc(123); event->set_provider("Schannel"); event->set_event_id(36887);
+    QJsonObject host{{QStringLiteral("pages"), QJsonArray{diagnosticPage(page)}}};
+    EXPECT_TRUE(diagnosticIncomplete(host));
+    auto last = page; last.set_more(false);
+    host.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(page), diagnosticPage(last)});
+    EXPECT_EQ(diagnosticEvents(host).size(), 1);
+    EXPECT_EQ(diagnosticGroupCount(host), 1);
+    EXPECT_FALSE(diagnosticIncomplete(host));
+}
+TEST(DiagnosticReport, PartialObservationsAreRetainedWithoutPretendingCompleteness) {
+    proto::system_info::DiagnosticsReport partial, unavailable;
+    partial.set_status(proto::system_info::DiagnosticsReport::UNAVAILABLE);
+    partial.add_events()->set_record_id(10);
+    unavailable.set_status(proto::system_info::DiagnosticsReport::UNAVAILABLE);
+    QJsonObject previous{{QStringLiteral("pages"), QJsonArray{diagnosticPage(partial)}}};
+    QJsonObject attempt{{QStringLiteral("pages"), QJsonArray{diagnosticPage(unavailable)}}};
+    const auto result = diagnosticMergeAttempt(previous, attempt);
+    EXPECT_TRUE(result.value(QStringLiteral("showing_previous_observations")).toBool());
+    EXPECT_TRUE(diagnosticIncomplete(result));
+    EXPECT_EQ(diagnosticEvents(result).size(), 1);
+}
+TEST(DiagnosticReport, PrettyXmlAndExportRemainSafeAndUnicodeCorrect) {
+    const QString xml = QStringLiteral("<Event><EventData><Data Name='name'>&lt;script&gt;</Data></EventData></Event>");
+    EXPECT_TRUE(diagnosticPrettyXml(xml).contains(QLatin1Char('\n')));
+    QJsonObject event{{QStringLiteral("provider"), QStringLiteral("RestartManager")}, {QStringLiteral("event_id"), 10010},
+        {QStringLiteral("message"), QStringLiteral("<img src=x onerror=bad>")}, {QStringLiteral("xml"), xml}};
+    QJsonObject page{{QStringLiteral("events"), QJsonArray{event}}};
+    QJsonObject host{{QStringLiteral("name"), QStringLiteral("PC")}, {QStringLiteral("address"), QStringLiteral("1")}, {QStringLiteral("pages"), QJsonArray{page}}};
+    const auto html = diagnosticHtml(QJsonObject{{QStringLiteral("computers"), QJsonArray{host}}});
+    EXPECT_TRUE(html.contains(QStringLiteral("PC \u2014 1")));
+    EXPECT_TRUE(html.contains(QStringLiteral("&lt;img")));
+    EXPECT_FALSE(html.contains(QStringLiteral("<img")));
+    EXPECT_TRUE(html.contains(QStringLiteral("<summary>XML</summary>")));
+}
+TEST(DiagnosticReport, UnknownVolumesAndInterruptedCleanupDoNotLookLikeZeroResults) {
+    QJsonObject disk{{QStringLiteral("key"), QStringLiteral("system_disk")},
+        {QStringLiteral("state"), proto::system_info::DiagnosticCheck::UNKNOWN},
+        {QStringLiteral("value"), QStringLiteral("0")}, {QStringLiteral("total"), QStringLiteral("0")}};
+    EXPECT_EQ(diagnosticCheckValue(disk), QStringLiteral("Unknown"));
+    EXPECT_FALSE(diagnosticCheckDetail(disk).contains(QStringLiteral("0.0 GiB")));
+    disk.insert(QStringLiteral("key"), QStringLiteral("shadow_copies"));
+    EXPECT_EQ(diagnosticCheckValue(disk), QStringLiteral("Unknown"));
+    QJsonObject cleanup{{QStringLiteral("key"), QStringLiteral("cleanup")},
+        {QStringLiteral("detail"), QStringLiteral("enabled=1;outcome=4;deleted=0;skipped=0;error=1460")}};
+    EXPECT_TRUE(diagnosticCheckDetail(cleanup).contains(QStringLiteral("not known")));
+    EXPECT_FALSE(diagnosticCheckDetail(cleanup).contains(QStringLiteral("Deleted files: 0")));
 }
 
 }

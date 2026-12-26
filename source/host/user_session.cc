@@ -17,6 +17,7 @@
 //
 
 #include "host/user_session.h"
+#include "host/monitor_service.h"
 #include "common/clipboard_file_transfer.h"
 
 #include "base/location.h"
@@ -619,6 +620,7 @@ void UserSession::onSettingsChanged()
 //--------------------------------------------------------------------------------------------------
 void UserSession::onIpcDisconnected()
 {
+    MonitorService::instance().observeInput(session_id_, false, 0);
     LOG(LS_INFO) << "Ipc channel disconnected (sid=" << session_id_ << ")";
 
     desktop_dettach_timer_.start(std::chrono::seconds(5), [this]()
@@ -638,6 +640,14 @@ void UserSession::onIpcMessageReceived(const base::ByteArray& buffer)
     if (!base::parse(buffer, &incoming_message_))
     {
         LOG(LS_ERROR) << "Invalid message from UI (sid=" << session_id_ << ")";
+        return;
+    }
+
+    if (incoming_message_.has_input_observation())
+    {
+        const auto& observation = incoming_message_.input_observation();
+        // Identity comes from the authenticated local IPC session, never from the message.
+        MonitorService::instance().observeInput(session_id_, observation.known(), observation.idle_ms());
         return;
     }
 

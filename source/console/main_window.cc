@@ -43,6 +43,8 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QSystemTrayIcon>
+#include <QToolBar>
+#include <QToolButton>
 
 namespace console {
 
@@ -56,6 +58,15 @@ MainWindow::MainWindow(const QString& file_path)
         Qt::AA_DontShowIconsInMenus, !settings.showIconsInMenus());
 
     ui.setupUi(this);
+    ui.tool_bar->setIconSize(QSize(24, 24));
+    for (auto* button : ui.tool_bar->findChildren<QToolButton*>()) button->setMinimumHeight(32);
+    context_tool_bar_ = new QToolBar(tr("Current tool"), this);
+    context_tool_bar_->setObjectName(QStringLiteral("context_tool_bar"));
+    context_tool_bar_->setMovable(false); context_tool_bar_->setFloatable(false);
+    context_tool_bar_->setIconSize(QSize(24, 24));
+    context_tool_bar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addToolBarBreak(Qt::TopToolBarArea); addToolBar(Qt::TopToolBarArea, context_tool_bar_);
+    context_tool_bar_->hide();
     createLanguageMenu(settings.locale());
 
     bool enable_recent_open = settings.isRecentOpenEnabled();
@@ -125,7 +136,7 @@ MainWindow::MainWindow(const QString& file_path)
     connect(ui.action_exit, &QAction::triggered, this, &MainWindow::close);
     connect(ui.action_fast_connect, &QAction::triggered, this, &MainWindow::onFastConnect);
     connect(ui.action_router_manage, &QAction::triggered, this, &MainWindow::connectToRouter);
-    auto* diagnostics_action = ui.tool_bar->addAction(QIcon(":/img/computer_info.png"), tr("Diagnostics"));
+    auto* diagnostics_action = new QAction(QIcon(":/img/computer_info.png"), tr("Diagnostics"), this);
     ui.menuTools->addAction(diagnostics_action);
     connect(diagnostics_action, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showDiagnostics();
@@ -164,6 +175,7 @@ MainWindow::MainWindow(const QString& file_path)
 
     connect(ui.tool_bar, &QToolBar::visibilityChanged, ui.action_toolbar, &QAction::setChecked);
     connect(ui.action_toolbar, &QAction::toggled, ui.tool_bar, &QToolBar::setVisible);
+    connect(ui.action_toolbar, &QAction::toggled, this, [this]() { updateContextToolbar(); });
     connect(ui.action_statusbar, &QAction::toggled, ui.status_bar, &QStatusBar::setVisible);
     connect(ui.tab_widget, &QTabWidget::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(ui.tab_widget, &QTabWidget::tabCloseRequested, this, &MainWindow::onCloseTab);
@@ -251,12 +263,17 @@ MainWindow::MainWindow(const QString& file_path)
     ui.action_check_updates->setVisible(false);
     ui.action_update_settings->setVisible(false);
 #endif
+    updateContextToolbar();
 }
 
 //--------------------------------------------------------------------------------------------------
 MainWindow::~MainWindow()
 {
     LOG(LS_INFO) << "Dtor";
+    // Address-book widgets are deleted by QObject after this class's members.
+    // Do not let their destroyed callbacks access the already-destroyed action map.
+    for (auto* book : tool_control_actions_.keys()) disconnect(book, nullptr, this, nullptr);
+    tool_control_actions_.clear();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -893,6 +910,7 @@ void MainWindow::onTextChatConnect()
 void MainWindow::onCurrentTabChanged(int index)
 {
     LOG(LS_INFO) << "[ACTION] Current tab changed to: " << index;
+    updateContextToolbar();
 
     if (index == -1)
     {
@@ -1593,6 +1611,23 @@ void MainWindow::addAddressBookTab(AddressBookTab* new_tab)
     QIcon icon = mru_.isPinnedFile(file_path) ?
         QIcon(":/img/address-book-pinned.png") : QIcon(":/img/address-book.png");
 
+    QVector<QAction*> controls;
+    for (auto* widget : new_tab->toolControls()) {
+        auto* action = context_tool_bar_->addWidget(widget);
+        action->setVisible(false); controls.append(action);
+    }
+    tool_control_actions_.insert(new_tab, controls);
+    connect(new_tab->toolTabs(), &QTabWidget::currentChanged, this, [this]() { updateContextToolbar(); });
+    connect(new_tab, &QObject::destroyed, this, [this, new_tab]() {
+        const auto actions = tool_control_actions_.take(new_tab);
+        for (auto* action : actions) {
+            action->setVisible(false); context_tool_bar_->removeAction(action);
+            // The book's child widgets still finish destructing after destroyed().
+            // Their controls must remain valid until those destructors have run.
+            action->deleteLater();
+        }
+        updateContextToolbar();
+    });
     int index = ui.tab_widget->addTab(new_tab, icon, new_tab->addressBookName());
 
     QWidget* close_button = ui.tab_widget->tabBar()->tabButton(index, QTabBar::RightSide);
@@ -1619,6 +1654,23 @@ void MainWindow::addAddressBookTab(AddressBookTab* new_tab)
     ui.action_save_as->setEnabled(true);
 
     ui.tab_widget->setCurrentIndex(index);
+    updateContextToolbar();
+}
+
+void MainWindow::updateContextToolbar()
+{
+    if (!context_tool_bar_) return;
+    auto* tab = currentAddressBookTab();
+    for (const auto& actions : tool_control_actions_) for (auto* action : actions) action->setVisible(false);
+    bool visible = false;
+    if (tab) {
+        const auto actions = tool_control_actions_.value(tab);
+        const int index = tab->toolTabs()->currentIndex();
+        if (index >= 0 && index < actions.size()) {
+            actions[index]->setVisible(true); visible = true;
+        }
+    }
+    context_tool_bar_->setVisible(visible && ui.action_toolbar->isChecked());
 }
 
 //--------------------------------------------------------------------------------------------------

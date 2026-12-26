@@ -61,6 +61,36 @@ void SessionHost::sendConnectionOffer(const proto::ConnectionOffer& offer)
 }
 
 //--------------------------------------------------------------------------------------------------
+std::string SessionHost::issueAdministrativeGrant(base::HostId host_id, const base::User& authenticated)
+{
+    if (!hasHostId(host_id)) return {};
+    auto database = openDatabase();
+    if (!database) return {};
+    const auto current = database->findUser(authenticated.name);
+    const auto token = base::Random::string(32);
+    return administrative_grants_.issue(host_id, token, authenticated, current) ? token : std::string();
+}
+
+void SessionHost::readAdministrativeAuthorization(const proto::AdministrativeAuthorizationRequest& request)
+{
+    proto::RouterToPeer response;
+    auto* result = response.mutable_administrative_authorization();
+    result->set_request_id(request.request_id());
+    if (request.request_id() && hasHostId(request.host_id()) && request.token().size() == 32)
+    {
+        const auto name = administrative_grants_.accountName(request.host_id(), request.token());
+        if (!name.empty())
+        {
+            auto database = openDatabase();
+            if (database)
+                result->set_allowed(administrative_grants_.authorize(
+                    request.host_id(), request.token(), database->findUser(name)));
+        }
+    }
+    sendMessage(proto::ROUTER_CHANNEL_ID_SESSION, response);
+}
+
+//--------------------------------------------------------------------------------------------------
 void SessionHost::onSessionReady()
 {
     // Nothing
@@ -76,7 +106,11 @@ void SessionHost::onSessionMessageReceived(uint8_t /* channel_id */, const base:
         return;
     }
 
-    if (message->has_host_id_request())
+    if (message->has_administrative_authorization())
+    {
+        readAdministrativeAuthorization(message->administrative_authorization());
+    }
+    else if (message->has_host_id_request())
     {
         readHostIdRequest(message->host_id_request());
     }
@@ -130,6 +164,7 @@ void SessionHost::readHostIdRequest(const proto::HostIdRequest& host_id_request)
     host_id_response->set_session_audit_supported(server().auditStore() != nullptr);
     host_id_response->set_inventory_supported(server().inventoryStore() != nullptr);
     host_id_response->set_live_status_supported(true);
+    host_id_response->set_administrative_authorization_supported(true);
     base::ByteArray key_hash;
 
     if (host_id_request.type() == proto::HostIdRequest::NEW_ID)

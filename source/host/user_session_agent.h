@@ -25,6 +25,7 @@
 #include "proto/host_internal.pb.h"
 
 #include <set>
+#include "base/waitable_timer.h"
 
 namespace host {
 
@@ -77,6 +78,7 @@ protected:
 private:
     friend class UserSessionAgentProxy;
 
+    void sendInputObservation();
     void updateCredentials(proto::internal::CredentialsRequest::Type request_type);
     void setOneTimeSessions(uint32_t sessions);
     void killClient(uint32_t id);
@@ -89,6 +91,7 @@ private:
 
     std::shared_ptr<UserSessionWindowProxy> window_proxy_;
     std::unique_ptr<base::IpcChannel> ipc_channel_;
+    std::unique_ptr<base::WaitableTimer> input_timer_;
 
     base::Serializer serializer_;
     proto::internal::ServiceToUi incoming_message_;

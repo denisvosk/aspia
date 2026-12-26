@@ -108,7 +108,12 @@ void ComputerTree::dropEvent(QDropEvent* /* event */)
 //--------------------------------------------------------------------------------------------------
 void ComputerTree::startDrag(Qt::DropActions supported_actions)
 {
-    ComputerItem* computer_item = reinterpret_cast<ComputerItem*>(itemAt(start_pos_));
+    startDragForItem(itemAt(start_pos_), supported_actions);
+}
+
+void ComputerTree::startDragForItem(QTreeWidgetItem* item, Qt::DropActions supported_actions)
+{
+    ComputerItem* computer_item = dynamic_cast<ComputerItem*>(item);
     if (computer_item)
     {
         ComputerDrag* drag = new ComputerDrag(this);

@@ -23,9 +23,11 @@
 #include "client/router_config.h"
 #include "client/online_checker/online_checker.h"
 #include "proto/address_book.pb.h"
+#include "console/inventory_report.h"
 #include "ui_address_book_tab.h"
 
 #include <optional>
+#include <QSet>
 #include <memory>
 
 class QTabWidget;
@@ -34,6 +36,8 @@ namespace console {
 
 class ComputerItem;
 class DiagnosticWidget;
+class MonitoringController;
+class MonitoringWidget;
 
 class AddressBookTab final
     : public QWidget,
@@ -68,6 +72,15 @@ public:
 
     void retranslateUi();
 
+    // All tools share the group tree; only the right-hand page changes.
+    QTabWidget* toolTabs();
+    DiagnosticWidget* diagnosticsWidget() const { return diagnostics_; }
+    QVector<QWidget*> toolControls();
+    MonitoringController* monitoringController() const { return monitoring_; }
+    QVector<InventoryTarget> currentInventoryTargets();
+    ComputerTree* computerTree() const { return ui.tree_computer; }
+    void refreshToolTargets();
+
 public slots:
     void addComputerGroup();
     void addComputer();
@@ -83,6 +96,8 @@ public slots:
 
 signals:
     void sig_addressBookChanged(bool changed);
+    void sig_targetsChanged(const QVector<console::InventoryTarget>& targets);
+    void sig_endpointSelected(const QString& key);
     void sig_computerGroupActivated(bool activated, bool is_root);
     void sig_computerActivated(bool activated);
     void sig_computerGroupContextMenu(const QPoint& point, bool is_root);
@@ -129,9 +144,16 @@ private:
 
     void updateDiagnosticIcons();
     void ensureDiagnostics();
+    void updateMonitoring(const QString& key = QString());
     Ui::AddressBookTab ui;
     QTabWidget* diagnostic_tabs_ = nullptr;
     DiagnosticWidget* diagnostics_ = nullptr;
+    MonitoringController* monitoring_ = nullptr;
+    MonitoringWidget* statistics_ = nullptr;
+    QWidget* monitoring_controls_ = nullptr;
+    // Endpoint-scoped evidence survives group switches until a newer online result
+    // or an authenticated monitoring response proves that the endpoint is back.
+    QSet<QString> monitoring_offline_;
 
     QString file_path_;
     std::string key_;

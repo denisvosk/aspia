@@ -48,7 +48,6 @@ private:
     void setAccountChanged(bool changed);
 
     Ui::UserDialog ui;
-    QCheckBox* diagnostic_permission_ = nullptr;
 
     QStringList exist_names_;
     base::User user_;

@@ -119,6 +119,7 @@ void ServerAuthenticatorManager::onComplete()
                     session_info.user_name     = current->userName();
                     session_info.session_type  = current->sessionType();
                     session_info.allowed_session_types = current->allowedSessionTypes();
+                    session_info.authenticated_user = current->authenticatedUser();
 
                     delegate_->onNewSession(std::move(session_info));
                 }

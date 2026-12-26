@@ -197,6 +197,8 @@ void RelayPeer::onConnected()
                 if (connection_offer_.peer_role() == proto::ConnectionOffer::HOST)
                 {
                     const auto& data = connection_offer_.host_data();
+                    if (data.administrative_token().size() == 32)
+                        channel->administrative_token_ = data.administrative_token();
                     if ((data.router_operator_role() == proto::ROUTER_OPERATOR_USER ||
                          data.router_operator_role() == proto::ROUTER_OPERATOR_ADMIN) &&
                         !data.router_user_name().empty() && data.router_user_name().size() <= 256 &&

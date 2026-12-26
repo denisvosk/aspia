@@ -490,6 +490,7 @@ void ServerAuthenticator::onIdentify(const ByteArray& buffer)
                 g_ = BigNum::fromStdString(Ng_pair->second);
                 s_ = BigNum::fromByteArray(user.salt);
                 v_ = BigNum::fromByteArray(user.verifier);
+                authenticated_user_ = user;
                 break;
             }
             else

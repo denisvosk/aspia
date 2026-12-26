@@ -16,6 +16,8 @@ class QPushButton;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
+class QComboBox;
+class QTabWidget;
 namespace console {
 class DiagnosticRequest;
 class DiagnosticWidget final : public QWidget {
@@ -23,11 +25,13 @@ class DiagnosticWidget final : public QWidget {
 public:
     explicit DiagnosticWidget(QWidget* parent = nullptr);
     ~DiagnosticWidget() final;
+    QWidget* controlsWidget() const { return controls_widget_; }
     void setTargets(QVector<InventoryTarget> targets);
     void selectEndpoint(const QString& key);
     QJsonObject result(const QString& key) const { return results_.value(key); }
 signals:
     void resultChanged(const QString& key);
+    void endpointSelected(const QString& key);
 private:
     struct Work {
         InventoryTarget target;
@@ -45,8 +49,11 @@ private:
     void finish(const std::shared_ptr<Work>& work);
     void rebuild();
     void showDetails();
+    void showEventDetails();
     void exportReport(bool html);
     QVector<InventoryTarget> targets_;
+    std::optional<client::RouterConfig> router_auth_;
+    bool router_auth_initialized_ = false;
     QHash<QString, QJsonObject> results_;
     QHash<QString, int> result_sizes_;
     qint64 cache_bytes_ = 0;
@@ -57,9 +64,19 @@ private:
     int days_value_ = 7;
     qint64 received_bytes_ = 0;
     QTimer refresh_;
+    QWidget* controls_widget_ = nullptr;
     QTreeWidget* computers_ = nullptr;
     QTreeWidget* events_ = nullptr;
     QPlainTextEdit* details_ = nullptr;
+    QPlainTextEdit* xml_ = nullptr;
+    QPlainTextEdit* collection_details_ = nullptr;
+    QTreeWidget* checks_ = nullptr;
+    QLabel* explanation_ = nullptr;
+    QLabel* coverage_ = nullptr;
+    QCheckBox* grouped_ = nullptr;
+    QCheckBox* show_xml_ = nullptr;
+    QComboBox* source_filter_ = nullptr;
+    QComboBox* level_filter_ = nullptr;
     QLineEdit* search_ = nullptr;
     QSpinBox* days_ = nullptr;
     QSpinBox* interval_ = nullptr;

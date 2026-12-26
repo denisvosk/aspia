@@ -258,6 +258,11 @@ public:
         : user(base::User::parseFrom(user))
     {
         setText(0, QString::fromStdString(user.name()));
+        const bool admin = (user.sessions() & proto::ROUTER_SESSION_ADMIN) != 0;
+        setText(1, admin ? RouterManagerWindow::tr("Administrator") : RouterManagerWindow::tr("User"));
+        setText(2, (user.flags() & base::User::ENABLED) ?
+            RouterManagerWindow::tr("Enabled") : RouterManagerWindow::tr("Disabled"));
+        if (admin) { QFont role_font = font(1); role_font.setBold(true); setFont(1, role_font); }
 
         if (user.flags() & base::User::ENABLED)
             setIcon(0, QIcon(":/img/user.png"));
@@ -358,6 +363,15 @@ RouterManagerWindow::RouterManagerWindow(QWidget* parent)
 
     connect(ui->button_delete_user, &QPushButton::clicked,
             this, &RouterManagerWindow::deleteUser);
+
+    connect(ui->check_admin_users, &QCheckBox::toggled, this, [this](bool only_admins)
+    {
+        for (int i = 0; i < ui->tree_users->topLevelItemCount(); ++i)
+        {
+            auto* item = static_cast<UserTreeItem*>(ui->tree_users->topLevelItem(i));
+            item->setHidden(only_admins && !(item->user.sessions & proto::ROUTER_SESSION_ADMIN));
+        }
+    });
 
     connect(ui->tree_users, &QTreeWidget::currentItemChanged,
             this, &RouterManagerWindow::onCurrentUserChanged);
@@ -799,7 +813,14 @@ void RouterManagerWindow::onUserList(std::shared_ptr<proto::UserList> user_list)
     tree_users->clear();
 
     for (int i = 0; i < user_list->user_size(); ++i)
-        tree_users->addTopLevelItem(new UserTreeItem(user_list->user(i)));
+    {
+        auto* item = new UserTreeItem(user_list->user(i));
+        tree_users->addTopLevelItem(item);
+        item->setHidden(ui->check_admin_users->isChecked() &&
+            !(item->user.sessions & proto::ROUTER_SESSION_ADMIN));
+    }
+    tree_users->resizeColumnToContents(0);
+    tree_users->resizeColumnToContents(1);
 
     afterRequest();
 }

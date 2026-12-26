@@ -52,6 +52,7 @@ private:
     base::User user_;
     std::vector<std::u16string> users_;
     bool account_changed_ = true;
+    bool was_administrator_ = false;
 
     DISALLOW_COPY_AND_ASSIGN(RouterUserDialog);
 };

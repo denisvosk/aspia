@@ -133,6 +133,12 @@ message UiToService
     ServiceControl control = 4;
     TextChat text_chat = 5;
     ClipboardEvent file_clipboard_event = 6;
+    InputObservation input_observation = 7;
+}
+
+message InputObservation {
+    bool known = 1;
+    uint64 idle_ms = 2;
 }
 
 message ServiceToUi

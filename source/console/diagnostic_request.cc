@@ -34,7 +34,7 @@ void DiagnosticRequest::start(std::shared_ptr<client::SystemInfoControlProxy> co
     if (done_) return;
     proto::system_info::SystemInfoRequest request;
     request.set_category("diagnostics.v1"); *request.mutable_diagnostics() = request_;
-    timer_.start(35000); control->onSystemInfoRequest(request);
+    timer_.start(45000); control->onSystemInfoRequest(request);
 }
 void DiagnosticRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
     if (info.ByteSizeLong() > common::diagnostics::kMaxResponseBytes ||
@@ -64,7 +64,17 @@ void DiagnosticRequest::onWaitForRouterTimeout() { finish({}, tr("Router connect
 void DiagnosticRequest::onWaitForHostTimeout() { finish({}, tr("Host is unavailable")); }
 void DiagnosticRequest::onVersionMismatch() { finish({}, tr("Incompatible Host version")); }
 void DiagnosticRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode code) {
-    finish({}, tr("Authentication or session permission denied (code %1)").arg(static_cast<int>(code)));
+    proto::system_info::DiagnosticsReport report;
+    report.set_status(proto::system_info::DiagnosticsReport::ACCESS_DENIED);
+    report.set_channel(request_.channel());
+    finish(report, tr("Authentication or session permission denied (code %1)").arg(static_cast<int>(code)));
 }
-void DiagnosticRequest::onRouterError(const client::RouterController::Error&) { finish({}, tr("Router connection failed")); }
+void DiagnosticRequest::onRouterError(const client::RouterController::Error& error) {
+    proto::system_info::DiagnosticsReport report;
+    if (error.type == client::RouterController::ErrorType::AUTHENTICATION ||
+        (error.type == client::RouterController::ErrorType::ROUTER &&
+         error.code.router == client::RouterController::ErrorCode::ACCESS_DENIED))
+        report.set_status(proto::system_info::DiagnosticsReport::ACCESS_DENIED);
+    finish(report, tr("Router connection failed"));
+}
 }

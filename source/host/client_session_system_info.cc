@@ -17,6 +17,8 @@
 //
 
 #include "host/client_session_system_info.h"
+#include "host/monitor_service.h"
+#include "base/task_runner.h"
 
 #include "base/logging.h"
 #include "base/peer/user_list.h"
@@ -32,7 +34,7 @@ namespace host {
 
 //--------------------------------------------------------------------------------------------------
 ClientSessionSystemInfo::ClientSessionSystemInfo(std::unique_ptr<base::TcpChannel> channel, std::shared_ptr<base::TaskRunner> runner)
-    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(std::move(runner))
+    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(runner), monitor_runner_(std::move(runner))
 {
     LOG(LS_INFO) << "Ctor";
 }
@@ -40,6 +42,7 @@ ClientSessionSystemInfo::ClientSessionSystemInfo(std::unique_ptr<base::TcpChanne
 //--------------------------------------------------------------------------------------------------
 ClientSessionSystemInfo::~ClientSessionSystemInfo()
 {
+    monitor_lifetime_.reset();
     LOG(LS_INFO) << "Dtor";
 }
 
@@ -65,51 +68,123 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
     if (request.category() == "diagnostics.v1")
     {
         using Report = proto::system_info::DiagnosticsReport;
-        system_info.mutable_footer()->set_category(request.category());
-        auto* reply = system_info.mutable_diagnostics();
-        reply->set_channel(request.diagnostics().channel());
-        // Recheck the current Host account on every request, including revocation. Router roles
-        // and an account named Admin do not grant access. One-time users are never accepted here.
-        const auto users = SystemSettings().userList();
-        const auto user = users->find(base::utf16FromUtf8(userName()));
-        if (!common::diagnostics::canRead(user.flags, user.sessions))
-            reply->set_status(Report::ACCESS_DENIED);
-        else if (!SystemSettings().diagnosticModules())
-            reply->set_status(Report::DISABLED);
-        else if (request.diagnostics().channel() > 4 || request.ByteSizeLong() > 4096)
-            reply->set_status(Report::UNAVAILABLE);
-        else if (request.diagnostics().channel() && !(SystemSettings().diagnosticModules() &
-                 common::diagnostics::channelModule(request.diagnostics().channel())))
-            reply->set_status(Report::DISABLED);
-        else if (std::chrono::steady_clock::now() - last_diagnostic_request_ < std::chrono::seconds(1))
-            reply->set_status(Report::BUSY);
+        const auto query = request.diagnostics();
+        if (query.channel() > 4 || request.ByteSizeLong() > 4096)
+        {
+            Report report; report.set_status(Report::UNAVAILABLE);
+            sendDiagnosticReport(std::move(report), query.channel(), false);
+        }
+        else if (diagnostic_inflight_ || std::chrono::steady_clock::now() -
+                 last_diagnostic_request_ < std::chrono::seconds(1))
+        {
+            Report report; report.set_status(Report::BUSY);
+            // Do not clear the in-flight flag of the existing request.
+            proto::system_info::SystemInfo response;
+            response.mutable_footer()->set_category("diagnostics.v1");
+            report.set_channel(query.channel());
+            response.mutable_diagnostics()->Swap(&report);
+            sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+        }
         else
         {
+            diagnostic_inflight_ = true;
             last_diagnostic_request_ = std::chrono::steady_clock::now();
-            if (diagnostics_.collect(request.diagnostics(), [this, channel = request.diagnostics().channel()](Report report)
+            authorizeAdministrativeAccess([this, query](bool authorized)
             {
-                const auto current = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
+                Report report;
+                if (!authorized)
+                {
+                    report.set_status(Report::ACCESS_DENIED);
+                    report.set_note("Current Router administrator authorization required");
+                    sendDiagnosticReport(std::move(report), query.channel());
+                    return;
+                }
                 const auto modules = SystemSettings().diagnosticModules();
-                if (!common::diagnostics::canRead(current.flags, current.sessions))
-                { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
-                else if (!modules || (channel && !(modules & common::diagnostics::channelModule(channel))) ||
-                         (!channel && report.status() == Report::SUCCESS && report.enabled_modules() != modules))
-                { report.Clear(); report.set_status(Report::DISABLED); }
-                else if (report.status() == Report::UNKNOWN)
-                { report.set_status(Report::UNAVAILABLE); report.set_note("Diagnostic helper failed or timed out"); }
-                report.set_channel(channel);
-                proto::system_info::SystemInfo response;
-                response.mutable_footer()->set_category("diagnostics.v1");
-                response.mutable_diagnostics()->Swap(&report);
-                sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
-            })) return;
-            reply->set_status(Report::BUSY);
+                if (!modules || (query.channel() &&
+                    !(modules & common::diagnostics::channelModule(query.channel()))))
+                {
+                    report.set_status(Report::DISABLED);
+                    sendDiagnosticReport(std::move(report), query.channel());
+                    return;
+                }
+                if (diagnostics_.collect(query, [this, channel = query.channel()](Report report)
+                {
+                    // Revalidate at delivery, including role revocation while the helper ran.
+                    authorizeAdministrativeAccess([this, channel, report = std::move(report)]
+                        (bool authorized) mutable
+                    {
+                        const auto modules = SystemSettings().diagnosticModules();
+                        if (!authorized)
+                        { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                        else if (!modules || (channel && !(modules & common::diagnostics::channelModule(channel))) ||
+                                 (!channel && report.status() == Report::SUCCESS && report.enabled_modules() != modules))
+                        { report.Clear(); report.set_status(Report::DISABLED); }
+                        else if (report.status() == Report::UNKNOWN)
+                        { report.set_status(Report::UNAVAILABLE); report.set_note("Diagnostic helper failed or timed out"); }
+                        sendDiagnosticReport(std::move(report), channel);
+                    });
+                })) return;
+                report.set_status(Report::BUSY);
+                sendDiagnosticReport(std::move(report), query.channel());
+            });
         }
+        return;
+    }
+    else if (request.category() == "monitoring.v1")
+    {
+        if (request.ByteSizeLong() <= 4096) onMonitoringRequest(request.monitoring());
+        return;
     }
     else createSystemInfo(request, &system_info);
 
     sendMessage(proto::HOST_CHANNEL_ID_SESSION, system_info);
 #endif // defined(OS_WIN)
+}
+
+void ClientSessionSystemInfo::onMonitoringRequest(const proto::system_info::MonitoringRequest& query)
+{
+    using Report = proto::system_info::MonitoringReport;
+    auto send = [this](Report report) {
+        monitoring_inflight_ = false;
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("monitoring.v1");
+        response.mutable_monitoring()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (monitoring_inflight_ || std::chrono::steady_clock::now() - last_monitor_request_ < std::chrono::seconds(1))
+    {
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("monitoring.v1");
+        response.mutable_monitoring()->set_status(Report::BUSY);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response); return;
+    }
+    monitoring_inflight_ = true; last_monitor_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        std::weak_ptr<int> lifetime = monitor_lifetime_;
+        const auto runner = monitor_runner_;
+        if (!MonitorService::instance().request(query, sessionId(), [this, lifetime, runner, send](Report report) mutable {
+            runner->postTask([this, lifetime, send, report = std::move(report)]() mutable {
+                if (!lifetime.lock()) return;
+                authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                    if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                    send(std::move(report));
+                });
+            });
+        })) { Report report; report.set_status(Report::BUSY); send(std::move(report)); }
+    });
+}
+
+//--------------------------------------------------------------------------------------------------
+void ClientSessionSystemInfo::sendDiagnosticReport(proto::system_info::DiagnosticsReport report,
+                                                  uint32_t channel, bool completed)
+{
+    if (completed) diagnostic_inflight_ = false;
+    report.set_channel(channel);
+    proto::system_info::SystemInfo response;
+    response.mutable_footer()->set_category("diagnostics.v1");
+    response.mutable_diagnostics()->Swap(&report);
+    sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
 }
 
 //--------------------------------------------------------------------------------------------------

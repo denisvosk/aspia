@@ -45,6 +45,7 @@ UserSessionAgent::UserSessionAgent(std::shared_ptr<UserSessionWindowProxy> windo
 //--------------------------------------------------------------------------------------------------
 UserSessionAgent::~UserSessionAgent()
 {
+    input_timer_.reset();
     LOG(LS_INFO) << "Dtor";
 }
 
@@ -63,6 +64,12 @@ void UserSessionAgent::start()
 
         window_proxy_->onStatusChanged(Status::CONNECTED_TO_SERVICE);
         ipc_channel_->resume();
+#if defined(OS_WIN)
+        input_timer_ = std::make_unique<base::WaitableTimer>(base::WaitableTimer::Type::REPEATED,
+            base::MessageLoop::current()->taskRunner());
+        input_timer_->start(std::chrono::seconds(5), [this]() { sendInputObservation(); });
+        sendInputObservation();
+#endif
     }
     else
     {
@@ -75,6 +82,7 @@ void UserSessionAgent::start()
 //--------------------------------------------------------------------------------------------------
 void UserSessionAgent::onIpcDisconnected()
 {
+    input_timer_.reset();
     file_clipboard_.reset();
     file_clipboard_peers_.clear();
     LOG(LS_INFO) << "IPC channel disconncted";
@@ -197,6 +205,19 @@ void UserSessionAgent::onClipboardEvent(const proto::ClipboardEvent& event)
     outgoing_message_.Clear();
     *outgoing_message_.mutable_file_clipboard_event() = event;
     ipc_channel_->send(serializer_.serialize(outgoing_message_));
+}
+
+void UserSessionAgent::sendInputObservation()
+{
+#if defined(OS_WIN)
+    if (!ipc_channel_) return;
+    LASTINPUTINFO input{}; input.cbSize = sizeof(input);
+    const bool known = GetLastInputInfo(&input) != FALSE;
+    proto::internal::UiToService message;
+    message.mutable_input_observation()->set_known(known);
+    if (known) message.mutable_input_observation()->set_idle_ms(DWORD(GetTickCount() - input.dwTime));
+    ipc_channel_->send(serializer_.serialize(message));
+#endif
 }
 
 void UserSessionAgent::onIpcMessageWritten(base::ByteArray&& buffer)

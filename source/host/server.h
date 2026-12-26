@@ -36,6 +36,8 @@ class WaitableTimer;
 
 namespace host {
 
+class CleanupService;
+
 class Server final
     : public base::TcpServer::Delegate,
       public RouterController::Delegate,
@@ -93,6 +95,7 @@ private:
 
     std::unique_ptr<base::FilePathWatcher> settings_watcher_;
     SystemSettings settings_;
+    std::unique_ptr<CleanupService> cleanup_service_;
 
     // Accepts incoming network connections.
     std::unique_ptr<base::TcpServer> server_;

@@ -19,6 +19,7 @@
 #include "host/ui/config_dialog.h"
 
 #include "base/logging.h"
+#include "base/system_error.h"
 #include "base/crypto/password_generator.h"
 #include "base/desktop/screen_capturer.h"
 #include "base/files/base_paths.h"
@@ -33,6 +34,7 @@
 #include "host/ui/settings_util.h"
 #include "host/service_constants.h"
 #include "host/system_settings.h"
+#include "host/cleanup_service.h"
 #include "common/ui/update_dialog.h"
 
 #if defined(OS_WIN)
@@ -46,6 +48,8 @@
 #include <QTimer>
 #include <QTranslator>
 #include <QFormLayout>
+#include <QDateTime>
+#include <QScrollArea>
 
 namespace host {
 
@@ -57,11 +61,11 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     ui.setupUi(this);
     auto* diagnostics_page = new QWidget(this);
     auto* diagnostic_layout = new QVBoxLayout(diagnostics_page);
-    auto* explanation = new QLabel(tr("Read-only diagnostics. Enable only the required sources. Access also requires an explicit permission in the Host user properties. No new network ports are opened."), diagnostics_page);
+    auto* explanation = new QLabel(tr("Diagnostic sources are available to verified Router administrators only. Ordinary Router users and direct connections cannot read these data. No separate Host-account diagnostic permission is required."), diagnostics_page);
     explanation->setWordWrap(true);
     diagnostic_layout->addWidget(explanation);
     const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
-        tr("Free space on the Windows volume"), tr("Shadow copies and storage limits"),
+        tr("Free space on local disks"), tr("Shadow copies and storage limits"),
         tr("Windows System errors and warnings"), tr("Windows Application errors and warnings")};
     for (int i = 0; i < 6; ++i) {
         diagnostic_modules_[i] = new QCheckBox(labels[i], diagnostics_page);
@@ -78,8 +82,29 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addLayout(thresholds);
     auto* retention = new QLabel(tr("Event history is retained by Windows, not duplicated by Aspia. Queries are limited to 35 days and may contain gaps if Windows has already overwritten events. Shadow copy checks do not create, delete or resize snapshots."), diagnostics_page);
     retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
+    automatic_cleanup_ = new QCheckBox(tr("Automatically clean ETLLogs and Windows Temp once a week"), diagnostics_page);
+    diagnostic_layout->addWidget(automatic_cleanup_);
+    auto* cleanup_help = new QLabel(tr("Deletes only unused regular files unchanged for at least 7 days. Folders, links, Windows Installer, user Temp folders and shadow copies are untouched. The first check is within a minute after enabling; each run is limited. Disabled by default."), diagnostics_page);
+    cleanup_help->setWordWrap(true);
+    diagnostic_layout->addWidget(cleanup_help);
+    cleanup_status_ = new QLabel(diagnostics_page);
+    cleanup_status_->setTextFormat(Qt::PlainText);
+    cleanup_status_->setWordWrap(true);
+    diagnostic_layout->addWidget(cleanup_status_);
+    connect(automatic_cleanup_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
+    auto* cleanup_refresh = new QTimer(this);
+    cleanup_refresh->setInterval(30000);
+    connect(cleanup_refresh, &QTimer::timeout, this, &ConfigDialog::reloadCleanupStatus);
+    cleanup_refresh->start();
+#if !defined(OS_WIN)
+    automatic_cleanup_->setEnabled(false);
+#endif
     diagnostic_layout->addStretch();
-    ui.tab_bar->addTab(diagnostics_page, tr("Diagnostics"));
+    auto* diagnostics_scroll = new QScrollArea(this);
+    diagnostics_scroll->setFrameShape(QFrame::NoFrame);
+    diagnostics_scroll->setWidgetResizable(true);
+    diagnostics_scroll->setWidget(diagnostics_page);
+    ui.tab_bar->addTab(diagnostics_scroll, tr("Diagnostics"));
     connect(diagnostic_disk_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
     connect(diagnostic_shadows_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
 
@@ -755,6 +780,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setDiagnosticModules(diagnostic_mask);
         settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
+        settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
         settings.flush();
 
         setConfigChanged(FROM_HERE, false);
@@ -809,12 +835,45 @@ bool ConfigDialog::isConfigChanged() const
 }
 
 //--------------------------------------------------------------------------------------------------
+void ConfigDialog::reloadCleanupStatus()
+{
+    const auto cleanup = readCleanupStatus();
+    if (!cleanup.attempted_at)
+    {
+        cleanup_status_->setText(tr("Automatic cleanup has not run yet."));
+        return;
+    }
+    QString state;
+    switch (cleanup.outcome)
+    {
+        case CleanupStatus::Outcome::COMPLETED: state = tr("Completed"); break;
+        case CleanupStatus::Outcome::PARTIAL: state = tr("Partially completed; some files or folders were skipped"); break;
+        case CleanupStatus::Outcome::RUNNING: state = tr("Started; no completion recorded yet"); break;
+        default: state = tr("Did not complete"); break;
+    }
+    QString text = tr("Last cleanup: %1. %2.")
+        .arg(QDateTime::fromSecsSinceEpoch(cleanup.attempted_at).toLocalTime().toString("yyyy-MM-dd HH:mm"))
+        .arg(state);
+    if (cleanup.outcome == CleanupStatus::Outcome::COMPLETED || cleanup.outcome == CleanupStatus::Outcome::PARTIAL)
+        text += tr(" Deleted: %1 files (%2 MiB); skipped: %3.")
+            .arg(cleanup.deleted).arg(double(cleanup.removed_bytes) / (1024 * 1024), 0, 'f', 1).arg(cleanup.skipped);
+    else
+        text += tr(" Final deletion totals are unavailable.");
+    if (cleanup.windows_error)
+        text += tr(" Windows error %1: %2").arg(cleanup.windows_error)
+            .arg(QString::fromUtf8(base::SystemError::toString(cleanup.windows_error).c_str()));
+    cleanup_status_->setText(text);
+}
+
+//--------------------------------------------------------------------------------------------------
 void ConfigDialog::reloadAll()
 {
     SystemSettings settings;
     for (int i = 0; i < 6; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
+    automatic_cleanup_->setChecked(settings.automaticCleanupEnabled());
+    reloadCleanupStatus();
 
     ui.checkbox_auto_update->setChecked(settings.isAutoUpdateEnabled());
 

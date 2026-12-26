@@ -28,6 +28,8 @@
 #include "host/integrity_check.h"
 #include "host/inventory_collector.h"
 #include "host/diagnostic_collector.h"
+#include "host/cleanup_service.h"
+#include "host/monitor_service.h"
 #include "host/host_key_storage.h"
 #include "host/service.h"
 #include "host/service_constants.h"
@@ -298,6 +300,10 @@ int hostServiceMain(int argc, wchar_t* argv[])
     // never starts or reconfigures the service. Its parent enforces a 60-second deadline.
     if (command_line->hasSwitch(u"diagnostics-stdout"))
         return integrityCheck() ? runDiagnosticCollectorProcess() : 1;
+    if (command_line->hasSwitch(u"monitoring-self-test"))
+        return integrityCheck() ? runMonitoringSelfTest() : 1;
+    if (command_line->hasSwitch(u"cleanup-worker"))
+        return integrityCheck() ? runCleanupWorkerProcess() : 1;
     if (command_line->hasSwitch(u"inventory-stdout"))
         return integrityCheck() ? runInventoryCollectorProcess() : 1;
 

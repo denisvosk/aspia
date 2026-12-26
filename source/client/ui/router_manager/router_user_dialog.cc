@@ -38,6 +38,7 @@ RouterUserDialog::RouterUserDialog(const base::User& user,
 {
     LOG(LS_INFO) << "Ctor";
     ui.setupUi(this);
+    was_administrator_ = (user.sessions & proto::ROUTER_SESSION_ADMIN) != 0;
 
     QPushButton* cancel_button = ui.buttonbox->button(QDialogButtonBox::StandardButton::Cancel);
     if (cancel_button)
@@ -251,6 +252,15 @@ void RouterUserDialog::onButtonBoxClicked(QAbstractButton* button)
         QTreeWidgetItem* item = ui.tree_sessions->topLevelItem(i);
         if (item->checkState(0) == Qt::Checked)
             sessions |= item->data(0, Qt::UserRole).toUInt();
+    }
+
+    if (!was_administrator_ && (sessions & proto::ROUTER_SESSION_ADMIN))
+    {
+        const auto answer = QMessageBox::question(this, tr("Grant administrator access"),
+            tr("Grant Router administrator rights to %1? This permits Router management and administrative diagnostics on connected Hosts.")
+                .arg(QString::fromStdU16String(user_.name)),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) return;
     }
 
     uint32_t flags = 0;

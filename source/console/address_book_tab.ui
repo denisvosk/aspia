@@ -91,7 +91,7 @@
        <bool>true</bool>
       </property>
       <property name="columnCount">
-       <number>12</number>
+       <number>18</number>
       </property>
       <column>
        <property name="text">
@@ -129,6 +129,13 @@
       <column><property name="text"><string>Windows session</string></property></column>
       <column><property name="text"><string>Host version</string></property></column>
       <column><property name="text"><string>Health</string></property></column>
+      <column><property name="text"><string>Activity</string></property></column>
+      <column><property name="text"><string>CPU</string></property></column>
+      <column><property name="text"><string>Memory</string></property></column>
+      <column><property name="text"><string>Receive</string></property></column>
+      <column><property name="text"><string>Send</string></property></column>
+      <column><property name="text"><string>Windows user</string></property></column>
+
      </widget>
     </widget>
    </item>

@@ -21,6 +21,7 @@
 
 #include "base/macros_magic.h"
 #include "proto/address_book.pb.h"
+#include "proto/system_info.pb.h"
 
 #include <QTreeWidget>
 
@@ -35,6 +36,9 @@ public:
     ~ComputerItem() final = default;
 
     void updateItem();
+    void setMonitoring(const proto::system_info::MonitoringReport& report, bool stale = false);
+    void clearMonitoring();
+    void setDesktopState(uint32_t state, bool active = false);
 
     enum ColumnIndex
     {
@@ -49,7 +53,13 @@ public:
         COLUMN_INDEX_MARKED = 8,
         COLUMN_INDEX_DESKTOP = 9,
         COLUMN_INDEX_HOST_VERSION = 10,
-        COLUMN_INDEX_HEALTH = 11
+        COLUMN_INDEX_HEALTH = 11,
+        COLUMN_INDEX_IDLE = 12,
+        COLUMN_INDEX_CPU = 13,
+        COLUMN_INDEX_RAM = 14,
+        COLUMN_INDEX_RX = 15,
+        COLUMN_INDEX_TX = 16,
+        COLUMN_INDEX_WINDOWS_USER = 17
     };
 
     proto::address_book::Computer* computer() { return computer_; }

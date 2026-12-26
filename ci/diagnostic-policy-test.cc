@@ -8,11 +8,12 @@ int main() {
     auto check = [&](bool value, const char* name) {
         if (!value) { std::cerr << name << '\n'; ++failures; }
     };
-    check(!canRead(1, 31), "Existing desktop users must not acquire diagnostic permission");
-    check(!canRead(2, 31), "Disabled diagnostic user must be denied");
-    check(!canRead(3, 1), "Desktop management is not system information permission");
-    check(canRead(3, 8), "Enabled diagnostic reader with system-information permission");
-    check(!canRead(0, 0), "Unknown and one-time account defaults");
+    check(!canRead(1, 31, false), "Host administrator alone cannot read diagnostics");
+    check(!canRead(3, 31, false), "Legacy Host checkbox does not bypass Router authorization");
+    check(!canRead(2, 31, true), "Disabled Host account must be denied");
+    check(!canRead(1, 1, true), "Desktop management is not system information permission");
+    check(canRead(1, 8, true), "Verified Router admin needs no additional Host flag");
+    check(!canRead(0, 0, true), "Unknown and one-time account defaults");
     check(days(0) == 7 && days(9999) == 35, "Bound the history window");
     check(limit(std::numeric_limits<uint32_t>::max()) == 100, "Bound adversarial page size");
     check(channelModule(5) == 0 && channelModule(0xffffffff) == 0, "No arbitrary event channels");

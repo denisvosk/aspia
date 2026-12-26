@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Read-only Windows diagnostics, run only inside the bounded disposable helper.
 #include "host/system_settings.h"
+#include "host/cleanup_service.h"
 #include "build/version.h"
 #include "common/diagnostic_policy.h"
 #include "base/strings/unicode.h"
@@ -16,6 +17,7 @@
 #include <wrl/client.h>
 #include <chrono>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <vector>
 #include <cwctype>
@@ -148,16 +150,30 @@ void antivirus(DiagnosticsReport* result) {
 }
 void disk(DiagnosticsReport* result, int threshold) {
     wchar_t windows[MAX_PATH] = {};
-    wchar_t volume[MAX_PATH] = {};
-    ULARGE_INTEGER available{}, total{}, free{};
-    if (!GetWindowsDirectoryW(windows, MAX_PATH) || !GetVolumePathNameW(windows, volume, MAX_PATH) ||
-        !GetDiskFreeSpaceExW(volume, &available, &total, &free) || !total.QuadPart) {
-        check(result, "system_disk", DiagnosticCheck::UNKNOWN, "Cannot query system volume"); return;
+    wchar_t system_volume[MAX_PATH] = {};
+    const bool has_system = GetWindowsDirectoryW(windows, MAX_PATH) &&
+        GetVolumePathNameW(windows, system_volume, MAX_PATH);
+    const auto collect_volume = [&](const wchar_t* volume, const std::string& key) {
+        ULARGE_INTEGER available{}, total{}, free{};
+        if (!GetDiskFreeSpaceExW(volume, &available, &total, &free) || !total.QuadPart) {
+            check(result, key.c_str(), DiagnosticCheck::UNKNOWN, utf8(volume) + " volume data unavailable");
+            return;
+        }
+        const double percent = 100.0 * static_cast<double>(free.QuadPart) / static_cast<double>(total.QuadPart);
+        auto* c = check(result, key.c_str(), percent < threshold ? DiagnosticCheck::WARNING : DiagnosticCheck::OK,
+                        utf8(volume) + " free space; configured threshold " + std::to_string(threshold) + "%");
+        c->set_value(free.QuadPart); c->set_total(total.QuadPart);
+    };
+    if (has_system) collect_volume(system_volume, "system_disk");
+    else check(result, "system_disk", DiagnosticCheck::UNKNOWN, "Cannot query system volume");
+    // Only fixed local drive roots: no network mappings, removable media or recursive traversal.
+    wchar_t roots[512] = {};
+    const DWORD length = GetLogicalDriveStringsW(static_cast<DWORD>(std::size(roots)), roots);
+    if (!length || length >= std::size(roots)) return;
+    for (const wchar_t* root = roots; *root; root += wcslen(root) + 1) {
+        if (GetDriveTypeW(root) != DRIVE_FIXED || (has_system && _wcsicmp(root, system_volume) == 0)) continue;
+        collect_volume(root, "disk:" + utf8(root));
     }
-    const double percent = 100.0 * static_cast<double>(free.QuadPart) / static_cast<double>(total.QuadPart);
-    auto* c = check(result, "system_disk", percent < threshold ? DiagnosticCheck::WARNING : DiagnosticCheck::OK,
-                    utf8(volume) + " free space; configured threshold " + std::to_string(threshold) + "%");
-    c->set_value(free.QuadPart); c->set_total(total.QuadPart);
 }
 int64_t wmiTime(const std::wstring& text) {
     if (text.size() != 25 || text[14] != L'.' || (text[21] != L'+' && text[21] != L'-')) return 0;
@@ -255,12 +271,27 @@ void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
     EventHandle context(EvtCreateRenderContext(0, nullptr, EvtRenderContextSystem));
     if (!context.value) { result->set_status(DiagnosticsReport::UNAVAILABLE); return; }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
-    for (uint32_t i = 0; i <= policy::limit(request.limit()); ++i) {
+    uint32_t i = 0;
+    while (i <= policy::limit(request.limit())) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            result->set_more(true);
+            if (!result->events_size()) result->set_status(DiagnosticsReport::UNAVAILABLE);
+            result->set_note("Event query time budget reached; retained events are partial");
+            break;
+        }
         EVT_HANDLE raw = nullptr; DWORD count = 0;
         if (!EvtNext(query_handle.value, 1, &raw, 200, 0, &count)) {
-            if (GetLastError() != ERROR_NO_MORE_ITEMS) {
+            const DWORD error = GetLastError();
+            if (error == ERROR_TIMEOUT) {
+                // A slow native provider may need more than one 200 ms wait. Retry only
+                // inside the eight-second source budget, without a hot spin or losing rows.
+                Sleep(10);
+                continue;
+            }
+            if (error != ERROR_NO_MORE_ITEMS) {
                 result->set_status(DiagnosticsReport::UNAVAILABLE);
-                result->set_note("Partial event query, Windows error " + std::to_string(GetLastError()));
+                result->set_more(true);
+                result->set_note("Partial event query, Windows error " + std::to_string(error));
             }
             break;
         }
@@ -295,6 +326,7 @@ void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
         e->set_truncated(truncated);
         if (!result->newest_record()) result->set_newest_record(e->record_id());
         result->set_next_before_record(e->record_id());
+        ++i;
     }
     if (result->note().empty()) result->set_note("Only retained matching Windows events are available; absence of events does not prove absence of faults.");
 }
@@ -332,7 +364,21 @@ proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::sys
         if (!found) check(&result, "antivirus_events", DiagnosticCheck::UNKNOWN,
             "No supported dedicated antivirus event channel is available. Other products may publish to Application; enable that source separately.");
     }
-    if (modules & policy::kDisk) disk(&result, settings.diagnosticDiskPercent());
+    if (modules & policy::kDisk) {
+        disk(&result, settings.diagnosticDiskPercent());
+        const auto status = readCleanupStatus();
+        const auto outcome = static_cast<uint32_t>(status.outcome);
+        const bool enabled = settings.automaticCleanupEnabled();
+        const auto state = !enabled ? DiagnosticCheck::DISABLED :
+            status.outcome == CleanupStatus::Outcome::FAILED ? DiagnosticCheck::WARNING :
+            status.outcome == CleanupStatus::Outcome::COMPLETED || status.outcome == CleanupStatus::Outcome::PARTIAL ? DiagnosticCheck::OK : DiagnosticCheck::UNKNOWN;
+        auto* c = check(&result, "cleanup", state, "enabled=" + std::to_string(enabled ? 1 : 0) +
+            ";outcome=" + std::to_string(outcome) + ";deleted=" + std::to_string(status.deleted) +
+            ";skipped=" + std::to_string(status.skipped) + ";error=" + std::to_string(status.windows_error));
+        c->set_value(status.removed_bytes);
+        c->set_total(status.completed_at > 0 ? static_cast<uint64_t>(status.completed_at) : 0);
+        c->set_maximum(status.attempted_at > 0 ? static_cast<uint64_t>(status.attempted_at) : 0);
+    }
     if (modules & policy::kShadows) shadows(&result, settings.diagnosticShadowDays());
     return result;
 }

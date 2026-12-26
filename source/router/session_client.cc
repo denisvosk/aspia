@@ -133,6 +133,8 @@ void SessionClient::readConnectionRequest(const proto::ConnectionRequest& reques
                     offer_data->set_router_user_name(userName());
                     offer_data->set_router_client_address(address());
                     offer_data->set_router_operator_role(operator_role);
+                    offer_data->set_administrative_token(
+                        host->issueAdministrativeGrant(request.host_id(), authenticatedUser()));
 
                     // Only the Router knows the authenticated operator identity. Persist an
                     // opaque grant before sending it to the Host, and never trust a username

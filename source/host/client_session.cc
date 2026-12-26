@@ -17,6 +17,7 @@
 //
 
 #include "host/client_session.h"
+#include "host/monitor_service.h"
 
 #include "base/logging.h"
 #include "base/net/tcp_channel_proxy.h"
@@ -26,6 +27,9 @@
 #include "host/client_session_file_transfer.h"
 #include "host/client_session_system_info.h"
 #include "host/client_session_text_chat.h"
+#include "host/system_settings.h"
+#include "common/diagnostic_policy.h"
+#include "base/peer/user_list.h"
 
 namespace host {
 
@@ -48,6 +52,7 @@ ClientSession::ClientSession(
 //--------------------------------------------------------------------------------------------------
 ClientSession::~ClientSession()
 {
+    authorization_lifetime_.reset();
     finishAudit(proto::SessionAuditRecord::INTERRUPTED);
     LOG(LS_INFO) << "Dtor (id=" << id_ << ")";
 }
@@ -98,8 +103,7 @@ void ClientSession::start(Delegate* delegate)
     delegate_ = delegate;
     DCHECK(delegate_);
 
-    if (audit_callback_ && audit_host_id_ != base::kInvalidHostId)
-    {
+    { // Local monitoring includes accepted direct sessions with an unknown Router role.
         audit_started_ = std::chrono::steady_clock::now();
         audit_record_.set_event_id(base::Random::string(16));
         audit_record_.set_host_id(audit_host_id_);
@@ -119,7 +123,8 @@ void ClientSession::start(Delegate* delegate)
             std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())));
         audit_record_.set_state(proto::SessionAuditRecord::ACTIVE);
         audit_active_ = true;
-        audit_callback_(audit_record_);
+        MonitorService::instance().recordRemote(audit_record_, sessionId());
+        if (audit_callback_ && audit_host_id_ != base::kInvalidHostId) audit_callback_(audit_record_);
     }
 
     channel_->setListener(this);
@@ -152,7 +157,26 @@ void ClientSession::finishAudit(proto::SessionAuditRecord::State state)
     if (state == proto::SessionAuditRecord::FINISHED)
         audit_record_.set_ended_at(static_cast<int64_t>(
             std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())));
-    audit_callback_(audit_record_);
+    MonitorService::instance().recordRemote(audit_record_, sessionId());
+    if (audit_callback_ && audit_host_id_ != base::kInvalidHostId) audit_callback_(audit_record_);
+}
+
+//--------------------------------------------------------------------------------------------------
+void ClientSession::authorizeAdministrativeAccess(AuthorizationCallback callback)
+{
+    if (!callback) return;
+    const auto user = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
+    if (state_ != State::STARTED || !administrative_authorizer_ ||
+        !common::diagnostics::canRead(user.flags, user.sessions, true))
+    { callback(false); return; }
+    const std::weak_ptr<int> lifetime = authorization_lifetime_;
+    administrative_authorizer_([this, lifetime, callback = std::move(callback)](bool allowed)
+    {
+        if (!lifetime.lock()) return;
+        const auto current = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
+        callback(state_ == State::STARTED &&
+            common::diagnostics::canRead(current.flags, current.sessions, allowed));
+    });
 }
 
 //--------------------------------------------------------------------------------------------------

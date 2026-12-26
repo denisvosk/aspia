@@ -19,6 +19,12 @@
 include(translations)
 
 list(APPEND SOURCE_HOST_CORE
+    monitor_service.cc
+    monitor_service.h
+    cleanup_service.cc
+    cleanup_service.h
+    cleanup_windows.cc
+    cleanup_windows.h
     ../common/session_audit_store.cc
     ../common/session_audit_store.h
     client_session.cc
@@ -171,6 +177,7 @@ if (WIN32)
     source_group(win FILES ${SOURCE_HOST_CORE_WIN})
 
     set(HOST_PLATFORM_LIBS
+        advapi32
         wevtapi
         wbemuuid
         oleaut32
@@ -277,3 +284,10 @@ if (WIN32)
     set_target_properties(aspia_file_transfer_agent PROPERTIES LINK_FLAGS "/MANIFEST:NO")
 endif()
 target_link_libraries(aspia_file_transfer_agent aspia_host_core ${HOST_PLATFORM_LIBS})
+
+if(WIN32)
+    add_executable(aspia_cleanup_windows_tests ../../ci/cleanup-windows-test.cc cleanup_windows.cc)
+    target_link_libraries(aspia_cleanup_windows_tests PRIVATE aspia_base)
+    add_test(NAME aspia_cleanup_windows_tests COMMAND aspia_cleanup_windows_tests)
+    add_test(NAME aspia_monitor_native_tests COMMAND aspia_host_service --monitoring-self-test)
+endif()

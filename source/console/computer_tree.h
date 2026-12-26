@@ -35,6 +35,8 @@ public:
 
     QString mimeType() const { return mime_type_; }
 
+    void startDragForItem(QTreeWidgetItem* item, Qt::DropActions actions);
+
 protected:
     // QTreeWidget implementation.
     void mousePressEvent(QMouseEvent* event) final;

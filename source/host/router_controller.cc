@@ -44,6 +44,7 @@ RouterController::RouterController(std::shared_ptr<base::TaskRunner> task_runner
       audit_timer_(base::WaitableTimer::Type::REPEATED, task_runner),
       inventory_collector_(std::make_unique<InventoryCollector>(task_runner)),
       inventory_timer_(base::WaitableTimer::Type::REPEATED, task_runner),
+      authorization_timer_(base::WaitableTimer::Type::REPEATED, task_runner),
       live_status_timer_(base::WaitableTimer::Type::REPEATED, task_runner)
 {
     LOG(LS_INFO) << "Ctor";
@@ -52,6 +53,9 @@ RouterController::RouterController(std::shared_ptr<base::TaskRunner> task_runner
 //--------------------------------------------------------------------------------------------------
 RouterController::~RouterController()
 {
+    authorization_supported_ = false;
+    authorization_timer_.stop();
+    failPendingAuthorizations();
     live_status_timer_.stop();
     inventory_timer_.stop();
     inventory_collector_.reset();
@@ -96,8 +100,48 @@ void RouterController::start(const RouterInfo& router_info, Delegate* delegate)
     audit_timer_.start(std::chrono::seconds(30), [this]() { checkpointAudit(); });
     inventory_timer_.start(std::chrono::hours(1), [this]() { refreshInventory(); });
     live_status_timer_.start(std::chrono::seconds(15), [this]() { sendLiveStatus(); });
+    authorization_timer_.start(std::chrono::seconds(1), [this]() { expireAuthorizations(); });
 
     connectToRouter();
+}
+
+//--------------------------------------------------------------------------------------------------
+void RouterController::authorizeAdministrativeAccess(
+    base::HostId host_id, const std::string& token, AuthorizationCallback callback)
+{
+    // An absent pin cannot establish the identity of the administrative authority.
+    if (!callback) return;
+    if (!authorization_supported_ || !channel_ || !channel_->isConnected() ||
+        router_info_.public_key.empty() || token.size() != 32 ||
+        audit_host_ids_.find(host_id) == audit_host_ids_.end() || pending_authorizations_.size() >= 64)
+    { callback(false); return; }
+    const uint64_t id = ++authorization_request_id_;
+    if (!id) { callback(false); return; }
+    pending_authorizations_.emplace(id, PendingAuthorization{std::move(callback),
+        std::chrono::steady_clock::now() + std::chrono::seconds(5)});
+    proto::PeerToRouter message;
+    auto* request = message.mutable_administrative_authorization();
+    request->set_request_id(id);
+    request->set_host_id(host_id);
+    request->set_token(token);
+    channel_->send(proto::ROUTER_CHANNEL_ID_SESSION, base::serialize(message));
+}
+
+void RouterController::failPendingAuthorizations()
+{
+    auto pending = std::move(pending_authorizations_);
+    pending_authorizations_.clear();
+    for (auto& entry : pending) entry.second.callback(false);
+}
+
+void RouterController::expireAuthorizations()
+{
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<AuthorizationCallback> callbacks;
+    for (auto it = pending_authorizations_.begin(); it != pending_authorizations_.end();)
+        if (it->second.deadline <= now) { callbacks.push_back(std::move(it->second.callback)); it = pending_authorizations_.erase(it); }
+        else ++it;
+    for (auto& callback : callbacks) callback(false);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -140,6 +184,7 @@ void RouterController::hostIdRequest(const std::string& session_name)
 void RouterController::resetHostId(base::HostId host_id)
 {
     audit_host_ids_.erase(host_id);
+    failPendingAuthorizations();
     LOG(LS_INFO) << "ResetHostId request: " << host_id;
 
     if (!channel_ || !channel_->isConnected())
@@ -206,6 +251,8 @@ void RouterController::onTcpConnected()
 //--------------------------------------------------------------------------------------------------
 void RouterController::onTcpDisconnected(base::NetworkChannel::ErrorCode error_code)
 {
+    authorization_supported_ = false;
+    failPendingAuthorizations();
     audit_supported_ = false;
     inventory_supported_ = false;
     live_status_supported_ = false;
@@ -228,7 +275,20 @@ void RouterController::onTcpMessageReceived(uint8_t /* channel_id */, const base
         return;
     }
 
-    if (in_message.has_host_id_response())
+    if (in_message.has_administrative_authorization())
+    {
+        const auto& result = in_message.administrative_authorization();
+        auto it = pending_authorizations_.find(result.request_id());
+        if (it != pending_authorizations_.end())
+        {
+            const bool allowed = authorization_supported_ && result.allowed() &&
+                std::chrono::steady_clock::now() < it->second.deadline;
+            auto callback = std::move(it->second.callback);
+            pending_authorizations_.erase(it);
+            callback(allowed);
+        }
+    }
+    else if (in_message.has_host_id_response())
     {
         if (pending_id_requests_.empty())
         {
@@ -289,6 +349,7 @@ void RouterController::onTcpMessageReceived(uint8_t /* channel_id */, const base
         audit_supported_ = host_id_response.session_audit_supported();
         inventory_supported_ = host_id_response.inventory_supported();
         live_status_supported_ = host_id_response.live_status_supported();
+        authorization_supported_ = host_id_response.administrative_authorization_supported();
         audit_host_ids_.insert(host_id);
         sendLiveStatus();
         flushAudit();
@@ -362,6 +423,8 @@ void RouterController::onNewPeerConnected(std::unique_ptr<base::TcpChannel> chan
 //--------------------------------------------------------------------------------------------------
 void RouterController::connectToRouter()
 {
+    authorization_supported_ = false;
+    failPendingAuthorizations();
     audit_supported_ = false;
     inventory_supported_ = false;
     live_status_supported_ = false;

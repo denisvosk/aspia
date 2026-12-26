@@ -1,0 +1,3 @@
+2026-12-27: Build Host, Console and Router 2.7.3 monitoring checkpoint for Windows x86/x64.
+Require native storage/cleanup tests and both automatic Host upgrade gates.
+Keep Client 2.7.3.4925, Relay, Android, clipboard behavior and website design unchanged.

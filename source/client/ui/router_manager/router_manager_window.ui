@@ -397,6 +397,11 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="check_admin_users">
+            <property name="text"><string>Administrators only</string></property>
+           </widget>
+          </item>
+          <item>
            <spacer name="horizontalSpacer_3">
             <property name="orientation">
              <enum>Qt::Horizontal</enum>
@@ -421,6 +426,8 @@
             <string>User Name</string>
            </property>
           </column>
+          <column><property name="text"><string>Role</string></property></column>
+          <column><property name="text"><string>Account</string></property></column>
          </widget>
         </item>
        </layout>

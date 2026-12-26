@@ -59,6 +59,7 @@ message HostIdResponse
     bool session_audit_supported = 4;
     bool inventory_supported = 5;
     bool live_status_supported = 6;
+    bool administrative_authorization_supported = 7;
 }
 
 message ConnectionRequest
@@ -76,6 +77,8 @@ message HostOfferData
     string router_user_name = 3;
     string router_client_address = 4;
     RouterOperatorRole router_operator_role = 5;
+    // Per-offer authorization reference, never delivered to the Client.
+    bytes administrative_token = 6;
 }
 
 message ConnectionOffer
@@ -139,12 +142,27 @@ message HostStatusReport
     HostStatus details = 2;
 }
 
+// Revalidated over the existing authenticated Host-Router connection.
+message AdministrativeAuthorizationRequest
+{
+    uint64 request_id = 1;
+    fixed64 host_id = 2;
+    bytes token = 3;
+}
+
+message AdministrativeAuthorizationResponse
+{
+    uint64 request_id = 1;
+    bool allowed = 2;
+}
+
 message RouterToPeer
 {
     HostIdResponse host_id_response  = 1;
     ConnectionOffer connection_offer = 2;
     HostStatus host_status           = 3;
     SessionAuditAck session_audit_ack = 4;
+    AdministrativeAuthorizationResponse administrative_authorization = 5;
 }
 
 message PeerToRouter
@@ -156,4 +174,5 @@ message PeerToRouter
     SessionAuditRecord session_audit_event = 5;
     InventorySnapshot inventory_snapshot = 6;
     HostStatusReport live_status = 7;
+    AdministrativeAuthorizationRequest administrative_authorization = 8;
 }

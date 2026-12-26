@@ -19,6 +19,16 @@
 include(translations)
 
 list(APPEND SOURCE_CONSOLE
+    monitoring_archive.cc
+    monitoring_archive.h
+    monitoring_controller.cc
+    monitoring_controller.h
+    monitoring_request.cc
+    monitoring_request.h
+    monitoring_model.cc
+    monitoring_model.h
+    monitoring_widget.cc
+    monitoring_widget.h
     address_book_dialog.cc
     address_book_dialog.h
     address_book_dialog.ui
@@ -197,3 +207,7 @@ add_test(NAME aspia_inventory_report_tests COMMAND aspia_inventory_report_tests)
 add_executable(aspia_diagnostic_report_tests diagnostic_report.cc diagnostic_report_unittest.cc)
 target_link_libraries(aspia_diagnostic_report_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
 add_test(NAME aspia_diagnostic_report_tests COMMAND aspia_diagnostic_report_tests)
+
+add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc)
+target_link_libraries(aspia_monitoring_model_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
+add_test(NAME aspia_monitoring_model_tests COMMAND aspia_monitoring_model_tests)

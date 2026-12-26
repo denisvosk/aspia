@@ -32,6 +32,7 @@
 #include <map>
 #include <set>
 #include <optional>
+#include <functional>
 
 namespace base {
 class ClientAuthenticator;
@@ -70,6 +71,8 @@ public:
     void hostIdRequest(const std::string& session_name);
     void resetHostId(base::HostId host_id);
     void recordAudit(proto::SessionAuditRecord record);
+    using AuthorizationCallback = std::function<void(bool)>;
+    void authorizeAdministrativeAccess(base::HostId host_id, const std::string& token, AuthorizationCallback callback);
 
     const std::u16string& address() const { return router_info_.address; }
     uint16_t port() const { return router_info_.port; }
@@ -96,6 +99,8 @@ private:
     void refreshInventory();
     void sendInventory();
     void sendLiveStatus();
+    void failPendingAuthorizations();
+    void expireAuthorizations();
 
     Delegate* delegate_ = nullptr;
 
@@ -123,6 +128,14 @@ private:
     base::WaitableTimer inventory_timer_;
     bool inventory_supported_ = false;
     bool live_status_supported_ = false;
+    bool authorization_supported_ = false;
+    uint64_t authorization_request_id_ = 0;
+    struct PendingAuthorization {
+        AuthorizationCallback callback;
+        std::chrono::steady_clock::time_point deadline;
+    };
+    std::map<uint64_t, PendingAuthorization> pending_authorizations_;
+    base::WaitableTimer authorization_timer_;
     base::WaitableTimer live_status_timer_;
     std::optional<proto::InventorySnapshot> cached_inventory_;
     std::chrono::steady_clock::time_point inventory_collected_at_;
