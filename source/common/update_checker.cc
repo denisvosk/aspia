@@ -175,13 +175,15 @@ void UpdateChecker::run()
 #error Unknown architecture
 #endif
 
-    const base::Version& version = base::Version::kCurrentShortVersion;
+    const bool full_host_version = package_name_ == u"host";
+    const base::Version& version = full_host_version ?
+        base::Version::kCurrentFullVersion : base::Version::kCurrentShortVersion;
 
     std::u16string unicode_url(update_server_);
     unicode_url += u"/update.php?";
     unicode_url += u"package=" + package_name_;
     unicode_url += u'&';
-    unicode_url += u"version=" + version.toString(3);
+    unicode_url += u"version=" + version.toString(full_host_version ? 4 : 3);
 
     if (!os.empty())
     {

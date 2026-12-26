@@ -75,7 +75,7 @@ UpdateDialog::UpdateDialog(const UpdateInfo& update_info, QWidget* parent)
     LOG(LS_INFO) << "Ctor";
     initialize();
 
-    ui->label_available->setText(QString::fromStdU16String(update_info_.version().toString(3)));
+    ui->label_available->setText(QString::fromStdU16String(update_info_.version().toString(4)));
     ui->label_url->setText(makeUrl(QString::fromStdU16String(update_info_.url())));
     ui->edit_description->setText(QString::fromStdU16String(update_info_.description()));
     ui->button_update->setEnabled(true);
@@ -128,14 +128,14 @@ void UpdateDialog::onUpdateCheckedFinished(const base::ByteArray& result)
     }
     else
     {
-        const base::Version& current_version = base::Version::kCurrentShortVersion;
+        const base::Version& current_version = base::Version::kCurrentFullVersion;
 
         update_info_ = UpdateInfo::fromXml(result);
         if (!update_info_.isValid())
         {
             LOG(LS_INFO) << "No updates available";
 
-            ui->label_available->setText(QString::fromStdU16String(current_version.toString(3)));
+            ui->label_available->setText(QString::fromStdU16String(current_version.toString(4)));
             ui->edit_description->setText(tr("No updates available."));
         }
         else
@@ -146,7 +146,7 @@ void UpdateDialog::onUpdateCheckedFinished(const base::ByteArray& result)
             {
                 LOG(LS_INFO) << "New version available: " << update_version.toString();
 
-                ui->label_available->setText(QString::fromStdU16String(update_version.toString(3)));
+                ui->label_available->setText(QString::fromStdU16String(update_version.toString(4)));
                 ui->edit_description->setText(QString::fromStdU16String(update_info_.description()));
                 ui->label_url->setText(makeUrl(QString::fromStdU16String(update_info_.url())));
 
@@ -158,7 +158,7 @@ void UpdateDialog::onUpdateCheckedFinished(const base::ByteArray& result)
             {
                 LOG(LS_INFO) << "New version less then current: " << update_version.toString();
 
-                ui->label_available->setText(QString::fromStdU16String(current_version.toString(3)));
+                ui->label_available->setText(QString::fromStdU16String(current_version.toString(4)));
                 ui->edit_description->setText(tr("No updates available."));
             }
         }
@@ -266,9 +266,9 @@ void UpdateDialog::initialize()
     connect(ui->button_update, &QPushButton::clicked, this, &UpdateDialog::onUpdateNow);
     connect(ui->button_close, &QPushButton::clicked, this, &UpdateDialog::close);
 
-    const base::Version& current_version = base::Version::kCurrentShortVersion;
+    const base::Version& current_version = base::Version::kCurrentFullVersion;
 
-    ui->label_current->setText(QString::fromStdU16String(current_version.toString(3)));
+    ui->label_current->setText(QString::fromStdU16String(current_version.toString(4)));
 }
 
 } // namespace common

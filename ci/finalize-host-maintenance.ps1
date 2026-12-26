@@ -22,6 +22,8 @@ foreach ($arch in 'x86','x86_64') {
     $fullVersion = $info.host_full_version
     $auto = Get-Content (Join-Path $files "auto-upgrade-$arch.json") -Raw | ConvertFrom-Json
     if (!$auto.automatic_service_upgrade -or !$auto.configuration_preserved -or !$auto.installed_payload_hashes_match -or !$auto.service_running -or $auto.to -ne $version) { throw "Automatic upgrade gate failed: $arch" }
+    $revisionCheck = Get-Content (Join-Path $files "revision-upgrade-$arch.json") -Raw | ConvertFrom-Json
+    if (!$revisionCheck.automatic_service_upgrade -or !$revisionCheck.configuration_preserved -or !$revisionCheck.installed_payload_hashes_match -or !$revisionCheck.equal_revision_not_downloaded -or $revisionCheck.target_full_version -ne $info.host_full_version) { throw "Revision upgrade gate failed: $arch" }
     foreach ($line in Get-Content (Join-Path $files "SHA256SUMS-$arch.txt")) {
         if ($line -notmatch '^([a-f0-9]{64})  ([A-Za-z0-9_.-]+)$') { throw 'Invalid checksum format.' }
         $hash,$name = $Matches[1],$Matches[2]

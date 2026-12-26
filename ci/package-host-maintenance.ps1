@@ -77,7 +77,11 @@ foreach ($product in @('host')) {
     $candidateHashes[$name] = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLower()
 }
 [ordered]@{ version=$version; architecture=$packageArch; source_commit=$candidateSha; workflow_run_id=$env:GITHUB_RUN_ID; status='candidate awaiting automatic upgrade gate'; msi_sha256=$candidateHashes } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out "candidate-info-$packageArch.json") -Encoding utf8
-& (Join-Path $PSScriptRoot 'test-host-auto-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version
+$revision = (git -C $root rev-list --count HEAD).Trim()
+if ($LASTEXITCODE -or $revision -notmatch '^[1-9][0-9]*$') { throw 'Cannot resolve Host revision.' }
+$fullVersion = "$version.$revision"
+& (Join-Path $PSScriptRoot 'test-host-auto-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version -ExpectedFullVersion $fullVersion
+& (Join-Path $PSScriptRoot 'test-host-auto-upgrade.ps1') -NewMsi $hostMsi -Arch $Arch -ExpectedVersion $version -ExpectedFullVersion $fullVersion -PreviousVersion '2.7.3' 
 $sha = (git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve source commit.' }
 Run-Native 'git' @('-C', $root, 'archive', '--format=zip', "--output=$out/aspia-$version-source.zip", $sha)
@@ -89,10 +93,10 @@ Copy-Item "$root/docs/host-2.7.3.md" "$out/README-2.7.3.md"
     version=$version; architecture=$packageArch; source_commit=$sha;
     workflow_run_id=$env:GITHUB_RUN_ID;
     host_full_version="$version.$revision";
-    validation=@('ctest','localized-msi-extraction-and-hashes','host-2.7.0-upgrade','host-preview20-upgrade','installed-host-inventory-worker-protobuf','host-2.7.2-automatic-service-upgrade');
+    validation=@('ctest','localized-msi-extraction-and-hashes','host-2.7.0-upgrade','host-preview20-upgrade','installed-host-inventory-worker-protobuf','host-2.7.2-automatic-service-upgrade','host-2.7.3-revision-auto-upgrade-and-no-repeat');
     interactive_acceptance='not_performed'
 } | ConvertTo-Json -Depth 5 | Set-Content "$out/build-info-$packageArch.json" -Encoding utf8
-$assets = @("$out/aspia-host-$version-$packageArch.msi", "$out/aspia-$version-source.zip", "$out/LICENSE.md", "$out/README-2.7.3.md", "$out/build-info-$packageArch.json", "$out/auto-upgrade-$packageArch.json")
+$assets = @("$out/aspia-host-$version-$packageArch.msi", "$out/aspia-$version-source.zip", "$out/LICENSE.md", "$out/README-2.7.3.md", "$out/build-info-$packageArch.json", "$out/auto-upgrade-$packageArch.json", "$out/revision-upgrade-$packageArch.json")
 $hashes = foreach ($asset in $assets) { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $asset).Hash.ToLower(), (Split-Path $asset -Leaf) }
 $hashes | Set-Content "$out/SHA256SUMS-$packageArch.txt" -Encoding utf8
 $assets += "$out/SHA256SUMS-$packageArch.txt"

@@ -1,7 +1,9 @@
 # Real service timer/download/MSI path, only on a disposable GitHub Windows runner.
 param([Parameter(Mandatory=$true)][string]$NewMsi,
       [ValidateSet('x86','x64')][string]$Arch,
-      [Parameter(Mandatory=$true)][string]$ExpectedVersion)
+      [Parameter(Mandatory=$true)][string]$ExpectedVersion,
+      [Parameter(Mandatory=$true)][string]$ExpectedFullVersion,
+      [ValidateSet('2.7.2','2.7.3')][string]$PreviousVersion = '2.7.2')
 $ErrorActionPreference = 'Stop'
 $testStarted = [DateTime]::UtcNow
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'Disposable GitHub runner required.' }
@@ -9,19 +11,26 @@ $root = Split-Path $PSScriptRoot -Parent
 $work = Join-Path $env:RUNNER_TEMP 'aspia-real-auto-upgrade'
 New-Item -ItemType Directory -Force $work | Out-Null
 $packageArch = if ($Arch -eq 'x64') { 'x86_64' } else { 'x86' }
-$oldName = "aspia-host-2.7.2-$packageArch.msi"
-$oldHash = if ($Arch -eq 'x64') { 'caf143a0401f0da6c9aa8febf018bc9b4396f2761d380ddd691abf8d0c14bced' } else { 'd52ca3a34d7d243be319d79eb625ea4d527239033a2804249c029f1fbba1a0cd' }
-gh release download 'v2.7.2-audit-inventory-preview.25' --repo $env:GITHUB_REPOSITORY --pattern $oldName --dir $work --clobber
-if ($LASTEXITCODE) { throw 'Could not obtain the retained production 2.7.2 Host.' }
+$oldName = "aspia-host-$PreviousVersion-$packageArch.msi"
+if ($PreviousVersion -eq '2.7.2') {
+    $oldTag = 'v2.7.2-audit-inventory-preview.25'
+    $oldHash = if ($Arch -eq 'x64') { 'caf143a0401f0da6c9aa8febf018bc9b4396f2761d380ddd691abf8d0c14bced' } else { 'd52ca3a34d7d243be319d79eb625ea4d527239033a2804249c029f1fbba1a0cd' }
+} else {
+    $oldTag = 'v2.7.3-host-console-preview.3'
+    $oldHash = if ($Arch -eq 'x64') { '228a28fa83a63c698f8a3574fb1aa9c53247fbbc41a36d52a8a58fef9549c775' } else { '112d8620919968ba4227cdff8d19047b21cc591aabf962f727214734e1ba4e8b' }
+}
+gh release download $oldTag --repo $env:GITHUB_REPOSITORY --pattern $oldName --dir $work --clobber
+if ($LASTEXITCODE) { throw "Could not obtain retained Host $PreviousVersion." }
 $old = Join-Path $work $oldName
-if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $oldHash) { throw 'Retained 2.7.2 Host checksum mismatch.' }
+if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $oldHash) { throw 'Retained Host checksum mismatch.' }
+$reportName = if ($PreviousVersion -eq '2.7.2') { "auto-upgrade-$packageArch.json" } else { "revision-upgrade-$packageArch.json" }
 $NewMsi = (Get-Item -LiteralPath $NewMsi).FullName.Replace('/', '\')
 $ready = Join-Path $work 'server-ready.json'
 $requests = Join-Path $work 'requests.jsonl'
 Remove-Item $ready,$requests -ErrorAction SilentlyContinue
 $python = (Get-Command python.exe).Source
 $fixture = Join-Path $PSScriptRoot 'host-update-fixture.py'
-$server = Start-Process $python -ArgumentList @("`"$fixture`"", '--msi', "`"$NewMsi`"", '--arch', $packageArch, '--version', $ExpectedVersion, '--ready', "`"$ready`"", '--requests', "`"$requests`"") -PassThru -RedirectStandardError (Join-Path $work 'server.err.log') -RedirectStandardOutput (Join-Path $work 'server.out.log')
+$server = Start-Process $python -ArgumentList @("`"$fixture`"", '--msi', "`"$NewMsi`"", '--arch', $packageArch, '--version', $ExpectedFullVersion, '--ready', "`"$ready`"", '--requests', "`"$requests`"") -PassThru -RedirectStandardError (Join-Path $work 'server.err.log') -RedirectStandardOutput (Join-Path $work 'server.out.log')
 $installed = $old
 $configPath = Join-Path $env:ProgramData 'aspia/host.json'
 try {
@@ -52,16 +61,16 @@ try {
     $serviceExe = Join-Path $installedDir 'aspia_host_service.exe'
     $deadline = [DateTime]::UtcNow.AddMinutes(8)
     $success = $false
-    Write-Host 'Waiting for the unmodified 2.7.2 service five-minute timer. No manual MSI upgrade is invoked.'
+    Write-Host "Waiting for retained $PreviousVersion service timer. No manual MSI upgrade is invoked."
     while ([DateTime]::UtcNow -lt $deadline) {
         if (Test-Path $serviceExe) {
             $v = (Get-Item $serviceExe).VersionInfo.ProductVersion
             $s = Get-Service aspia-host-service -ErrorAction SilentlyContinue
-            if ($v -like "$ExpectedVersion.*" -and $s -and $s.Status -eq 'Running') { $success = $true; break }
+            if ($v -eq $ExpectedFullVersion -and $s -and $s.Status -eq 'Running') { $success = $true; break }
         }
         Start-Sleep -Seconds 2
     }
-    if (!$success) { throw 'Automatic 2.7.2 upgrade did not complete within eight minutes.' }
+    if (!$success) { throw "Automatic $PreviousVersion -> $ExpectedFullVersion upgrade did not complete within eight minutes." }
     $installed = $NewMsi
     $after = Get-Content $configPath -Raw | ConvertFrom-Json -AsHashtable
     foreach ($key in $before.Keys) {
@@ -73,9 +82,31 @@ try {
         if ((Get-FileHash (Join-Path $installedDir $name)).Hash -ne (Get-FileHash (Join-Path $bin $name)).Hash) { throw "Automatic upgrade payload mismatch: $name" }
     }
     $observed = @(Get-Content $requests | ForEach-Object { ConvertFrom-Json $_ })
-    if (!($observed | Where-Object { $_.path -eq '/update.php' -and $_.query.version -contains '2.7.2' }) -or !($observed | Where-Object { $_.path -eq '/host.msi' })) { throw 'Missing real service check/download requests.' }
-    [ordered]@{ from='2.7.2-preview25'; to=$ExpectedVersion; architecture=$packageArch; automatic_service_upgrade=$true; configuration_preserved=$true; installed_payload_hashes_match=$true; service_running=$true; transport='CI loopback HTTP only; production HTTPS is a separate deployment check' } | ConvertTo-Json | Set-Content (Join-Path $root "preview/auto-upgrade-$packageArch.json") -Encoding utf8
-    Write-Host "PASS: automatic Host 2.7.2 -> $ExpectedVersion ($packageArch), exact binaries and preserved configuration."
+    if (!($observed | Where-Object { $_.path -eq '/update.php' -and $_.query.version -contains $PreviousVersion }) -or !($observed | Where-Object { $_.path -eq '/host.msi' })) { throw 'Missing real service check/download requests.' }
+    $noRepeatVerified = $false
+    if ($PreviousVersion -eq '2.7.3') {
+        # Force one due check through the newly installed service's normal timer.
+        Stop-Service aspia-host-service
+        $repeatConfig = Get-Content $configPath -Raw | ConvertFrom-Json -AsHashtable
+        $repeatConfig['LastUpdateCheck'] = '0'
+        $repeatConfig | ConvertTo-Json -Depth 30 | Set-Content $configPath -Encoding utf8
+        Start-Service aspia-host-service
+        $deadline = [DateTime]::UtcNow.AddMinutes(7)
+        $fullQuery = $false
+        while ([DateTime]::UtcNow -lt $deadline) {
+            $checks = @(Get-Content $requests | ForEach-Object { ConvertFrom-Json $_ })
+            if ($checks | Where-Object { $_.path -eq '/update.php' -and $_.query.version -contains $ExpectedFullVersion }) { $fullQuery = $true; break }
+            Start-Sleep -Seconds 2
+        }
+        if (!$fullQuery) { throw 'New Host did not send its full installed version.' }
+        Start-Sleep -Seconds 5
+        $checks = @(Get-Content $requests | ForEach-Object { ConvertFrom-Json $_ })
+        if (@($checks | Where-Object { $_.path -eq '/host.msi' }).Count -ne 1) { throw 'Equal revision was downloaded again.' }
+        if ((Get-Service aspia-host-service).Status -ne 'Running') { throw 'New Host service stopped after repeat check.' }
+        $noRepeatVerified = $true
+    }
+    [ordered]@{ from=$oldTag; target_full_version=$ExpectedFullVersion; equal_revision_not_downloaded=$noRepeatVerified; to=$ExpectedVersion; architecture=$packageArch; automatic_service_upgrade=$true; configuration_preserved=$true; installed_payload_hashes_match=$true; service_running=$true; transport='CI loopback HTTP only; production HTTPS is a separate deployment check' } | ConvertTo-Json | Set-Content (Join-Path $root "preview/$reportName") -Encoding utf8
+    Write-Host "PASS: automatic Host $PreviousVersion -> $ExpectedFullVersion ($packageArch), exact binaries and preserved configuration."
 } catch {
     if (Test-Path $requests) { Get-Content $requests -Tail 15 }
     # Flush the service log before the disposable runner is torn down.

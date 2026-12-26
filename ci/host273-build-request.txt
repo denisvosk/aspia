@@ -1,1 +1,1 @@
-Build Host only: report complete four-component installed version in status.
+Build Host with full-version updates; validate retained 2.7.2 and 2.7.3 automatic upgrade and no equal-revision redownload.

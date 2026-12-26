@@ -42,5 +42,19 @@ TEST(UpdateInfoTest, AcceptsLegacyTerminatedMetadata)
     EXPECT_EQ(original, response);
 }
 
+TEST(UpdateInfoTest, FullRevisionComparisonRejectsEqualAndOlderBuilds)
+{
+    const std::string xml = "<update><version>2.7.3.4916</version>"
+        "<url>https://updates.example.test/host.msi?build=4916</url></update>";
+    const auto info = UpdateInfo::fromXml(base::ByteArray(xml.begin(), xml.end()));
+    ASSERT_TRUE(info.isValid());
+    EXPECT_EQ(u"2.7.3.4916", info.version().toString(4));
+    EXPECT_TRUE(info.version() > base::Version(u"2.7.3.4915"));
+    EXPECT_FALSE(info.version() > base::Version(u"2.7.3.4916"));
+    EXPECT_FALSE(info.version() > base::Version(u"2.7.3.4917"));
+    EXPECT_FALSE(base::Version(u"2.7.3") > info.version());
+    EXPECT_TRUE(base::Version(u"2.7.4") > info.version());
+}
+
 } // namespace
 } // namespace common

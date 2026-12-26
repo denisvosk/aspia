@@ -25,7 +25,7 @@ def main():
             with args.requests.open('a', encoding='utf-8') as log:
                 log.write(json.dumps({'path': u.path, 'query': q}) + '\n')
             if u.path == '/update.php':
-                if (q.get('package') == ['host'] and q.get('version') == ['2.7.2']
+                if (q.get('package') == ['host'] and len(q.get('version', [])) == 1
                         and q.get('os') == ['windows'] and q.get('arch') == [args.arch]):
                     body = encode_update_metadata(
                         args.version, 'CI automatic upgrade',

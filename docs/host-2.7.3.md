@@ -64,3 +64,17 @@ Previously built Hosts cannot expose the missing revision in this status field.
 This maintenance delivery builds and packages Host only, for x86 and x64.
 Base MSI and update version remains 2.7.3. Already installed 2.7.3 requires a
 manual same-version upgrade; 2.7.2 automatic upgrades retain their existing gate.
+
+
+## Revision-aware Host updates
+
+The Host service compares the server version to its full installed version and
+sends all four components in update requests. The manual update dialog also
+compares and shows full versions. Publish full numeric versions in Host XML,
+retain the legacy trailing NUL, keep the MSI basename stable, and append
+?build=REVISION to the download URL to distinguish cached downloads.
+The XML revision must match the packaged service binary; publish MSI before XML.
+A retained short-version Host can migrate automatically via the full-version
+feed. The replacement no longer downloads the same or older revision.
+CI validates retained 2.7.2 and 2.7.3 preview.3 upgrades and one subsequent check
+against the same full version. This supersedes the earlier manual-update note.

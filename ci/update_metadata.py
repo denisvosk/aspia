@@ -7,8 +7,8 @@ from xml.etree import ElementTree as ET
 
 
 def encode_update_metadata(version, description, url):
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
-        raise ValueError('Expected a three-component release version')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', version):
+        raise ValueError('Expected a three- or four-component numeric release version')
     parsed = urlsplit(url)
     if parsed.scheme != 'https' and not (parsed.scheme == 'http' and parsed.hostname == '127.0.0.1'):
         raise ValueError('HTTPS required outside the isolated loopback test')

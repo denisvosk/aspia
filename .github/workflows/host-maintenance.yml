@@ -9,7 +9,7 @@ permissions:
   actions: write
 concurrency:
   group: host273-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   audit:
     name: Audit storage, inventory and report logic
