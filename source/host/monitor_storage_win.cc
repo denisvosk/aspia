@@ -1,0 +1,261 @@
+// Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+#include "host/monitor_storage_win.h"
+#if defined(OS_WIN)
+#include <sddl.h>
+#include <aclapi.h>
+#include <iostream>
+#include <string>
+
+namespace host::monitoring_storage {
+namespace {
+thread_local bool trace_storage_errors = false;
+bool storageFailure(int line, DWORD error = GetLastError())
+{
+    if (trace_storage_errors)
+        std::cerr << "Monitoring storage probe: line " << line << ", Windows " << error << std::endl;
+    SetLastError(error);
+    return false;
+}
+struct MonitoringHandle {
+    HANDLE value = INVALID_HANDLE_VALUE;
+    ~MonitoringHandle() { if (value != INVALID_HANDLE_VALUE) CloseHandle(value); }
+};
+struct MonitoringSecurity {
+    PSECURITY_DESCRIPTOR value = nullptr;
+    ~MonitoringSecurity() { if (value) LocalFree(value); }
+};
+
+bool monitoringPathMatches(HANDLE handle, const std::filesystem::path& path)
+{
+    wchar_t actual[32768]{};
+    const DWORD length = GetFinalPathNameByHandleW(handle, actual, 32768,
+        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!length || length >= 32768) return storageFailure(__LINE__);
+    const std::wstring expected = L"\\\\?\\" + path.lexically_normal().native();
+    if (CompareStringOrdinal(actual, -1, expected.c_str(), -1, TRUE) == CSTR_EQUAL) return true;
+    if (trace_storage_errors) std::wcerr << L"Storage path mismatch: expected [" << expected
+                                       << L"], actual [" << actual << L"]\n";
+    return storageFailure(__LINE__, ERROR_ACCESS_DENIED);
+}
+
+// Never take ownership of a user-precreated object. A protected DACL is checked as
+// well as the owner: restricting just the parent cannot repair protected child ACLs.
+bool trustedMonitoringOwner(HANDLE handle, bool* private_acl, bool allow_installer_owner = false)
+{
+    *private_acl = false;
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    MonitoringSecurity security;
+    if (GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        &owner, nullptr, &dacl, nullptr, &security.value) != ERROR_SUCCESS || !owner) return storageFailure(__LINE__);
+    bool trusted = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+    if (!trusted && allow_installer_owner)
+    {
+        // System roots can legitimately be owned by Windows Modules Installer. Resolve
+        // its local service SID instead of accepting arbitrary user/service owners.
+        BYTE sid[SECURITY_MAX_SID_SIZE]{};
+        wchar_t domain[256]{};
+        DWORD sid_bytes = sizeof(sid), domain_chars = 256;
+        SID_NAME_USE use{};
+        trusted = LookupAccountNameW(nullptr, L"NT SERVICE\\TrustedInstaller", sid, &sid_bytes,
+            domain, &domain_chars, &use) && EqualSid(owner, sid);
+    }
+    if (!trusted) return storageFailure(__LINE__, ERROR_INVALID_OWNER);
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!dacl || !GetSecurityDescriptorControl(security.value, &control, &revision) ||
+        !(control & SE_DACL_PROTECTED)) return true;
+    bool system = false, administrators = false;
+    for (DWORD i = 0; i < dacl->AceCount; ++i)
+    {
+        void* raw = nullptr;
+        if (!GetAce(dacl, i, &raw)) return true;
+        const auto* header = static_cast<const ACE_HEADER*>(raw);
+        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) return true;
+        const auto* ace = static_cast<const ACCESS_ALLOWED_ACE*>(raw);
+        PSID sid = const_cast<DWORD*>(&ace->SidStart);
+        if ((ace->Mask & FILE_ALL_ACCESS) != FILE_ALL_ACCESS || (header->AceFlags & INHERIT_ONLY_ACE)) return true;
+        if (IsWellKnownSid(sid, WinLocalSystemSid)) system = true;
+        else if (IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) administrators = true;
+        else return true;
+    }
+    *private_acl = system && administrators;
+    return true;
+}
+
+bool secureMonitoringFile(const std::filesystem::path& path, PACL dacl)
+{
+    MonitoringHandle file{CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+    BY_HANDLE_FILE_INFORMATION info{};
+    bool private_acl = false;
+    if (file.value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value, &info) ||
+        info.nNumberOfLinks != 1 ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+        !monitoringPathMatches(file.value, path) || !trustedMonitoringOwner(file.value, &private_acl)) return storageFailure(__LINE__);
+    if (private_acl) return true;
+    // A formerly permissive file may still have an untrusted open reader/writer. Obtain
+    // an exclusive handle before repairing its ACL so that handle cannot observe new data.
+    CloseHandle(file.value);
+    file.value = CreateFileW(path.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
+        0, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file.value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value, &info) ||
+        info.nNumberOfLinks != 1 ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+        !monitoringPathMatches(file.value, path) || !trustedMonitoringOwner(file.value, &private_acl)) return storageFailure(__LINE__);
+    if (SetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, dacl, nullptr) != ERROR_SUCCESS) return storageFailure(__LINE__);
+    return trustedMonitoringOwner(file.value, &private_acl) && private_acl;
+}
+
+} // namespace
+
+// Pin all ancestors and the final directory. Only SYSTEM/Admin-owned existing objects
+// may be reused; each child must be an ordinary single-link file with a private DACL.
+HANDLE openDirectory(const std::filesystem::path& program_data,
+                     const std::filesystem::path& path, std::vector<HANDLE>* ancestors)
+{
+    if (path.parent_path().lexically_normal() != program_data.lexically_normal()) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    const auto drive = path.root_name().native();
+    if (!path.is_absolute() || drive.size() != 2 || drive[1] != L':' ||
+        GetDriveTypeW(path.root_path().c_str()) != DRIVE_FIXED) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    std::filesystem::path parent = path.root_path();
+    const auto relative = path.parent_path().lexically_relative(parent);
+    std::vector<std::filesystem::path> paths{parent};
+    for (const auto& part : relative) { parent /= part; paths.push_back(parent); }
+    for (const auto& component : paths)
+    {
+        MonitoringHandle handle{CreateFileW(component.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+        BY_HANDLE_FILE_INFORMATION info{};
+        bool private_acl = false;
+        if (handle.value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle.value, &info) ||
+            !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            !monitoringPathMatches(handle.value, component) ||
+            !trustedMonitoringOwner(handle.value, &private_acl, true)) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+        ancestors->push_back(handle.value); handle.value = INVALID_HANDLE_VALUE;
+    }
+    MonitoringSecurity security;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1, &security.value, nullptr)) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), security.value, FALSE};
+    if (!CreateDirectoryW(path.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    MonitoringHandle directory{CreateFileW(path.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+    BY_HANDLE_FILE_INFORMATION info{};
+    bool private_acl = false;
+    BOOL present = FALSE, defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (directory.value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(directory.value, &info) ||
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !monitoringPathMatches(directory.value, path) || !trustedMonitoringOwner(directory.value, &private_acl) ||
+        !GetSecurityDescriptorDacl(security.value, &present, &dacl, &defaulted) || !present || !dacl)
+        return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    if (SetSecurityInfo(directory.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, dacl, nullptr) != ERROR_SUCCESS ||
+        !trustedMonitoringOwner(directory.value, &private_acl) || !private_acl) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    WIN32_FIND_DATAW entry{};
+    HANDLE raw = FindFirstFileExW((path / L"*").c_str(), FindExInfoBasic, &entry, FindExSearchNameMatch, nullptr, 0);
+    if (raw == INVALID_HANDLE_VALUE)
+    {
+        if (GetLastError() != ERROR_FILE_NOT_FOUND) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    }
+    else
+    {
+        struct Search { HANDLE value; ~Search() { FindClose(value); } } search{raw};
+        unsigned entries = 0;
+        do
+        {
+            const std::wstring name(entry.cFileName);
+            if (name == L"." || name == L"..") continue;
+            if (++entries > 512 || name.find_first_of(L"\\/:") != std::wstring::npos ||
+                (entry.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+                !secureMonitoringFile(path / name, dacl)) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+        } while (FindNextFileW(search.value, &entry));
+        if (GetLastError() != ERROR_NO_MORE_FILES) return storageFailure(__LINE__), INVALID_HANDLE_VALUE;
+    }
+    const HANDLE result = directory.value;
+    directory.value = INVALID_HANDLE_VALUE;
+    return result;
+}
+// The native release probe only creates unique private siblings of production data.
+// It exercises real Windows ownership/sharing behavior without changing production ACLs.
+bool selfTest(const std::filesystem::path& program_data)
+{
+    struct TraceScope {
+        bool previous = trace_storage_errors;
+        TraceScope() { trace_storage_errors = true; }
+        ~TraceScope() { trace_storage_errors = previous; }
+    } trace;
+    const auto name = L"AspiaMonitoring-Test-" + std::to_wstring(GetCurrentProcessId()) +
+        L"-" + std::to_wstring(GetTickCount64());
+    const auto good = program_data / name;
+    const auto untrusted = program_data / (name + L"-owner");
+    const auto child = good / L"state.test";
+    const auto alias = good / L"alias.test";
+    if (GetFileAttributesW(good.c_str()) != INVALID_FILE_ATTRIBUTES ||
+        GetFileAttributesW(untrusted.c_str()) != INVALID_FILE_ATTRIBUTES) return storageFailure(__LINE__);
+    struct RemoveProbe {
+        std::filesystem::path good, untrusted, child, alias;
+        ~RemoveProbe() {
+            DeleteFileW(alias.c_str()); DeleteFileW(child.c_str());
+            RemoveDirectoryW(good.c_str()); RemoveDirectoryW(untrusted.c_str());
+        }
+    } remove{good, untrusted, child, alias};
+    auto secure = [&program_data](const std::filesystem::path& path) {
+        struct Ancestors { std::vector<HANDLE> handles; ~Ancestors() {for(auto h : handles) CloseHandle(h);} } ancestors;
+        MonitoringHandle directory{openDirectory(program_data, path, &ancestors.handles)};
+        return directory.value != INVALID_HANDLE_VALUE;
+    };
+    if (!secure(good)) return storageFailure(__LINE__);
+    MonitoringSecurity permissive;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;WD)", SDDL_REVISION_1, &permissive.value, nullptr)) return storageFailure(__LINE__);
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), permissive.value, FALSE};
+    {
+        MonitoringHandle file{CreateFileW(child.c_str(), GENERIC_WRITE, 0, &attributes,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
+        if (file.value == INVALID_HANDLE_VALUE) return storageFailure(__LINE__);
+        DWORD written = 0;
+        if (!WriteFile(file.value, "probe", 5, &written, nullptr) || written != 5) return storageFailure(__LINE__);
+    }
+    {
+        MonitoringHandle reader{CreateFileW(child.c_str(), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr)};
+        if (reader.value == INVALID_HANDLE_VALUE || secure(good)) return storageFailure(__LINE__);
+    }
+    if (!secure(good)) return storageFailure(__LINE__);
+    {
+        MonitoringHandle file{CreateFileW(child.c_str(), READ_CONTROL, FILE_SHARE_READ,
+            nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+        bool private_acl = false;
+        if (file.value == INVALID_HANDLE_VALUE || !trustedMonitoringOwner(file.value, &private_acl) || !private_acl) return storageFailure(__LINE__);
+    }
+    if (!CreateHardLinkW(alias.c_str(), child.c_str(), nullptr) || secure(good)) return storageFailure(__LINE__);
+    if (!DeleteFileW(alias.c_str()) || !secure(good)) return storageFailure(__LINE__);
+
+    // Assign the current individual user as owner only when creating the negative
+    // fixture. Existing production objects are never taken over by the service.
+    MonitoringHandle token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token.value)) return storageFailure(__LINE__);
+    DWORD needed = 0;
+    GetTokenInformation(token.value, TokenUser, nullptr, 0, &needed);
+    if (!needed || needed > 65536) return storageFailure(__LINE__);
+    std::vector<BYTE> user(needed);
+    if (!GetTokenInformation(token.value, TokenUser, user.data(), needed, &needed)) return storageFailure(__LINE__);
+    const auto* token_user = reinterpret_cast<const TOKEN_USER*>(user.data());
+    if (IsWellKnownSid(token_user->User.Sid, WinLocalSystemSid)) return true; // CI normally runs as an elevated user.
+    LPWSTR user_sid = nullptr;
+    if (!ConvertSidToStringSidW(token_user->User.Sid, &user_sid)) return storageFailure(__LINE__);
+    const std::wstring descriptor = L"O:" + std::wstring(user_sid) + L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    LocalFree(user_sid);
+    MonitoringSecurity owned;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(descriptor.c_str(), SDDL_REVISION_1, &owned.value, nullptr)) return storageFailure(__LINE__);
+    SECURITY_ATTRIBUTES owner_attributes{sizeof(owner_attributes), owned.value, FALSE};
+    if (!CreateDirectoryW(untrusted.c_str(), &owner_attributes) || secure(untrusted)) return storageFailure(__LINE__);
+    return true;
+}
+
+} // namespace host::monitoring_storage
+#endif

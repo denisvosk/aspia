@@ -80,6 +80,7 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/base/peer/server_authenticator.cc
     ${ROOT}/source/base/peer/server_authenticator_manager.cc
     ${ROOT}/source/host/monitor_service.cc
+    ${ROOT}/source/host/monitor_storage_win.cc
     ${ROOT}/source/host/cleanup_service.cc
     ${ROOT}/source/host/cleanup_windows.cc
     ${ROOT}/source/console/monitoring_request.cc

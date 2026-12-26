@@ -3,3 +3,4 @@ Require native storage/cleanup tests and both automatic Host upgrade gates.
 Keep Client 2.7.3.4925, Relay, Android, clipboard behavior and website design unchanged.
 Request 2: generate all Host configuration dependencies in the clean audit build.
 Request 3: fix Windows platform detection in the journal test; retain bounded reusable dependencies before project compilation.
+Request 4: expand the native cleanup fixture's short temporary path; run the real Windows storage and cleanup primitives before the dependency build, with explicit failure details.

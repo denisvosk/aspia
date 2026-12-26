@@ -49,7 +49,12 @@ int main()
 {
     wchar_t temp[MAX_PATH]{};
     require(GetTempPathW(MAX_PATH, temp) != 0, "Get temporary directory");
-    const auto sandbox = std::filesystem::path(temp) /
+    // GetTempPath may contain RUNNER~1 on hosted Windows. The production walker
+    // deliberately compares long normalized names and must not accept aliases.
+    wchar_t long_temp[32768]{};
+    const DWORD long_length = GetLongPathNameW(temp, long_temp, 32768);
+    require(long_length != 0 && long_length < 32768, "Expand temporary directory name");
+    const auto sandbox = std::filesystem::path(long_temp) /
         (L"AspiaCleanupTest-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
     require(CreateDirectoryW(sandbox.c_str(), nullptr) != FALSE, "Create private test directory");
     struct RemoveTestDirectory { std::filesystem::path path; ~RemoveTestDirectory() {
@@ -75,6 +80,10 @@ int main()
 
     host::cleanup::Result result;
     host::cleanup::cleanTree(target, nowTicks(), std::chrono::steady_clock::now() + std::chrono::seconds(10), &result);
+    std::cout << "Cleanup result: visited=" << result.visited << ", directories=" << result.directories
+              << ", deleted=" << result.deleted << ", skipped=" << result.skipped
+              << ", bytes=" << result.removed_bytes << ", error=" << result.windows_error
+              << ", limited=" << result.limited << std::endl;
     require(result.deleted == 2 && result.removed_bytes == 8, "Delete only the two eligible files");
     require(!std::filesystem::exists(target / L"old.tmp"), "Old file removed");
     require(!std::filesystem::exists(target / L"nested" / L"old.tmp"), "Old nested file removed");

@@ -20,6 +20,8 @@ include(translations)
 
 list(APPEND SOURCE_HOST_CORE
     monitor_service.cc
+    monitor_storage_win.cc
+    monitor_storage_win.h
     monitor_service.h
     cleanup_service.cc
     cleanup_service.h

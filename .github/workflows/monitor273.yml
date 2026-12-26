@@ -96,6 +96,25 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
           toolset: 14.29
+      - name: Probe native storage and cleanup before building dependencies
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force native-probe | Out-Null
+          Push-Location native-probe
+          try {
+            cl.exe /nologo /std:c++17 /EHsc /D_WIN32_WINNT=0x0601 /DWINVER=0x0601 /DWIN32_LEAN_AND_MEAN /DNOMINMAX /I../source ../ci/cleanup-windows-test.cc ../source/host/cleanup_windows.cc /Fe:cleanup.exe
+            if ($LASTEXITCODE) { throw "Native cleanup probe compilation failed: $LASTEXITCODE" }
+            cl.exe /nologo /std:c++17 /EHsc /D_WIN32_WINNT=0x0601 /DWINVER=0x0601 /DWIN32_LEAN_AND_MEAN /DNOMINMAX /I../source ../ci/monitor-storage-windows-test.cc ../source/host/monitor_storage_win.cc /Fe:monitor-storage.exe /link advapi32.lib shell32.lib
+            if ($LASTEXITCODE) { throw "Native storage probe compilation failed: $LASTEXITCODE" }
+            & ./cleanup.exe
+            $cleanupExit = $LASTEXITCODE
+            & ./monitor-storage.exe
+            $storageExit = $LASTEXITCODE
+            if ($cleanupExit -or $storageExit) {
+              throw "Native probes failed (cleanup=$cleanupExit, storage=$storageExit); stopping before the full build."
+            }
+          } finally { Pop-Location }
       - name: Configure and build dependencies
         # The dependency cache is saved before compiling project code.
         timeout-minutes: 100
@@ -145,6 +164,8 @@ jobs:
         run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests aspia_diagnostic_report_tests aspia_monitor_journal_tests aspia_router_authorization_tests aspia_cleanup_windows_tests aspia_monitoring_model_tests
       - name: Tests
         run: ctest --preset ninja-multi-vcpkg-ci-release --output-on-failure
+        env:
+          ASPIA_LOG_TO_STDOUT: 1
       - name: Package preview
         if: hashFiles('ci/package-monitor273.ps1') != ''
         run: ./ci/package-monitor273.ps1 -Arch "${{ matrix.arch }}"
@@ -161,6 +182,7 @@ jobs:
             preview/aspia-router-2.7.3-*.msi
             preview/candidate-info-*.json
             preview/auto-upgrade-*.trace.log
+            builds/ninja-multi-vcpkg-ci/Testing/Temporary/LastTest.log
           retention-days: 2
           compression-level: 0
           if-no-files-found: ignore
