@@ -1,0 +1,4 @@
+Approved Client-only hotfix batch, 2026-12-26.
+Windows x86/x64 Client MSI and standalone executable; retain audit and native Client gates.
+Fix My connections Unicode separator, missing-user label and distinguish Router connection from an offline computer.
+Do not rebuild or republish Host, Console or Router. Artifact retention: 2 days.

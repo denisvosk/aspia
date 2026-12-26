@@ -4227,6 +4227,13 @@
 </context>
 <context>
     <name>client::SessionWindow</name>
+    <message><source>Connected to server (Router) %1:%2. Connecting to computer ID %3...</source><translation>Соединение с сервером (Router) установлено: %1:%2. Подключение к компьютеру ID %3...</translation></message>
+    <message><source>Connected to server (Router). Connecting to the computer...</source><translation>Соединение с сервером (Router) установлено. Подключение к компьютеру...</translation></message>
+    <message><source>Connected to server (Router). The computer is not online. It may be switched off, disconnected from the network, or its Aspia Host may be stopped. Waiting for the computer to reconnect...</source><translation>Соединение с сервером (Router) установлено. Компьютер не в сети: возможно, он выключен, отключён от сети или служба Aspia Host остановлена. Ожидание появления компьютера в сети...</translation></message>
+    <message><source>The computer is unavailable. Check its power, network connection and Aspia Host. Waiting to reconnect...</source><translation>Компьютер недоступен. Проверьте, включён ли он, подключён ли к сети и работает ли Aspia Host. Ожидание повторного подключения...</translation></message>
+    <message><source>Computer authentication failed: %1</source><translation>Не удалось войти на удалённый компьютер: %1</translation></message>
+    <message><source>Connection to the computer was interrupted or could not be established: %1</source><translation>Соединение с удалённым компьютером прервано или не установлено: %1</translation></message>
+    <message><source>Connected to server (Router), but the computer with this ID is not online. It may be switched off, disconnected from the network, or its Aspia Host may be stopped. Check the ID, turn on the computer and check its network connection.</source><translation>Соединение с сервером (Router) установлено, но компьютер с этим ID не в сети. Возможно, он выключен, отключён от сети или служба Aspia Host остановлена. Проверьте ID, включите компьютер и проверьте его подключение к сети.</translation></message>
     <message>
         <source>Attempt to connect to %1.</source>
         <translation type="vanished">Попытка подключения к %1.</translation>

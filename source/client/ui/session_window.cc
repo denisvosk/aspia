@@ -175,12 +175,13 @@ void SessionWindow::onRouterConnected()
     if (router.has_value())
     {
         showConnectionMessage(
-            tr("Connection to router %1:%2 established.")
-               .arg(QString::fromStdU16String(router->address)).arg(router->port));
+            tr("Connected to server (Router) %1:%2. Connecting to computer ID %3...")
+               .arg(QString::fromStdU16String(router->address)).arg(router->port)
+               .arg(QString::fromStdU16String(session_state_->hostAddress())));
     }
     else
     {
-        showConnectionMessage(tr("Connection to router established."));
+        showConnectionMessage(tr("Connected to server (Router). Connecting to the computer..."));
     }
 }
 
@@ -235,7 +236,8 @@ void SessionWindow::onHostConnected()
 void SessionWindow::onHostDisconnected(base::TcpChannel::ErrorCode error_code)
 {
     LOG(LS_INFO) << "Host disconnected";
-    onErrorOccurred(netErrorToString(error_code));
+    onErrorOccurred(tr("Connection to the computer was interrupted or could not be established: %1")
+        .arg(netErrorToString(error_code)));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -256,7 +258,13 @@ void SessionWindow::onWaitForRouterTimeout()
 void SessionWindow::onWaitForHost()
 {
     LOG(LS_INFO) << "Wait for host";
-    showConnectionMessage(tr("Host is unavailable yet. Waiting to reconnect..."));
+    if (session_state_->isConnectionByHostId())
+        showConnectionMessage(tr("Connected to server (Router). The computer is not online. "
+            "It may be switched off, disconnected from the network, or its Aspia Host may be stopped. "
+            "Waiting for the computer to reconnect..."));
+    else
+        showConnectionMessage(tr("The computer is unavailable. Check its power, network connection "
+            "and Aspia Host. Waiting to reconnect..."));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -282,7 +290,7 @@ void SessionWindow::onVersionMismatch()
 void SessionWindow::onAccessDenied(base::ClientAuthenticator::ErrorCode error_code)
 {
     LOG(LS_INFO) << "Authentication error";
-    onErrorOccurred(authErrorToString(error_code));
+    onErrorOccurred(tr("Computer authentication failed: %1").arg(authErrorToString(error_code)));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -490,7 +498,9 @@ QString SessionWindow::routerErrorToString(RouterController::ErrorCode error_cod
     switch (error_code)
     {
         case RouterController::ErrorCode::PEER_NOT_FOUND:
-            message = QT_TR_NOOP("The host with the specified ID is not online.");
+            message = QT_TR_NOOP("Connected to server (Router), but the computer with this ID is not online. "
+                "It may be switched off, disconnected from the network, or its Aspia Host may be stopped. "
+                "Check the ID, turn on the computer and check its network connection.");
             break;
 
         case RouterController::ErrorCode::KEY_POOL_EMPTY:
