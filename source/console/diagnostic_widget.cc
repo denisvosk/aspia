@@ -182,16 +182,20 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
     work->request->begin();
 }
 void DiagnosticWidget::finish(const std::shared_ptr<Work>& work) {
-    QJsonObject result = results_.value(work->target.key);
+    QJsonObject result;
     result.insert(QStringLiteral("name"), work->target.name); result.insert(QStringLiteral("group"), work->target.group);
     result.insert(QStringLiteral("address"), work->target.address);
     result.insert(QStringLiteral("attempted_at_utc"), QString::number(QDateTime::currentSecsSinceEpoch()));
     result.insert(QStringLiteral("result"), work->failures.isEmpty() ? tr("Received; review source coverage and dates") : work->failures.join(QStringLiteral("; ")));
-    bool has_observation = false;
-    for (const auto& page : work->pages) if (page.toObject().value(QStringLiteral("status")).toInt() == proto::system_info::DiagnosticsReport::SUCCESS) has_observation = true;
-    if (has_observation || result.isEmpty() || !result.contains(QStringLiteral("pages"))) result.insert(QStringLiteral("pages"), work->pages);
-    else {
-        // Materialize QStringBuilder before converting the message to QJsonValue.
+    bool permission_denied = false;
+    for (const auto& page : work->pages) {
+        if (page.toObject().value(QStringLiteral("status")).toInt() ==
+            proto::system_info::DiagnosticsReport::ACCESS_DENIED) permission_denied = true;
+    }
+    result.insert(QStringLiteral("permission_denied"), permission_denied);
+    result.insert(QStringLiteral("pages"), work->pages);
+    result = diagnosticMergeAttempt(results_.value(work->target.key), result);
+    if (result.value(QStringLiteral("showing_previous_observations")).toBool()) {
         const QString message = result.value(QStringLiteral("result")).toString() +
             QStringLiteral("; ") + tr("Showing previous observations");
         result.insert(QStringLiteral("result"), message);

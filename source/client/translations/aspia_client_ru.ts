@@ -2798,6 +2798,7 @@
 </context>
 <context>
     <name>client::ClientWindow</name>
+    <message><source>%1 (username not saved)</source><translation>%1 (имя пользователя не сохранено)</translation></message>
     <message>
         <location filename="../ui/client_window.cc" line="92"/>
         <source>Confirmation</source>

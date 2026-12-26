@@ -11,6 +11,8 @@ QString diagnosticStatus(int status);
 QString diagnosticChannel(int channel);
 QString diagnosticAdvice(const QString& provider, int event_id);
 QString diagnosticCheckName(const QString& key);
+// Preserve only successful observations when a later attempt fails.
+QJsonObject diagnosticMergeAttempt(const QJsonObject& previous, QJsonObject attempt);
 // 0 unknown, 1 no alert in the collected subset, 2 warning, 3 critical. Never a security guarantee.
 int diagnosticSeverity(const QJsonObject& result);
 QString diagnosticDetails(const QJsonObject& result);

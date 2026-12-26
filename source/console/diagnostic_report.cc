@@ -8,64 +8,63 @@
 
 namespace console {
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("Diagnostics", text); }
 QString checkState(int value) {
     switch (value) {
-        case 1: return tr("OK");
-        case 2: return tr("Warning");
-        case 3: return tr("Critical");
-        case 4: return tr("Disabled");
-        default: return tr("Unknown");
+        case 1: return QCoreApplication::translate("Diagnostics", "OK");
+        case 2: return QCoreApplication::translate("Diagnostics", "Warning");
+        case 3: return QCoreApplication::translate("Diagnostics", "Critical");
+        case 4: return QCoreApplication::translate("Diagnostics", "Disabled");
+        default: return QCoreApplication::translate("Diagnostics", "Unknown");
     }
 }
 QString date(const QJsonValue& value) {
     const auto stamp = value.toString().toLongLong();
-    return stamp > 0 ? QDateTime::fromSecsSinceEpoch(stamp, Qt::UTC).toString(Qt::ISODate) : tr("Unknown");
+    return stamp > 0 ? QDateTime::fromSecsSinceEpoch(stamp, Qt::UTC).toString(Qt::ISODate) : QCoreApplication::translate("Diagnostics", "Unknown");
 }
 }
 QString diagnosticChannel(int c) {
     switch(c) {
-        case 0: return tr("Health snapshot");
+        case 0: return QCoreApplication::translate("Diagnostics", "Health snapshot");
         case 1: return QStringLiteral("System");
         case 2: return QStringLiteral("Application");
         case 3: return QStringLiteral("Microsoft Defender");
         case 4: return QStringLiteral("Kaspersky Event Log");
-        default: return tr("Unknown source");
+        default: return QCoreApplication::translate("Diagnostics", "Unknown source");
     }
 }
 QString diagnosticStatus(int s) {
     using R = proto::system_info::DiagnosticsReport;
     switch(s) {
-        case R::SUCCESS: return tr("Received");
-        case R::DISABLED: return tr("Disabled in Host settings");
-        case R::ACCESS_DENIED: return tr("Diagnostic permission denied");
-        case R::UNAVAILABLE: return tr("Source unavailable or incomplete");
-        case R::BUSY: return tr("Host diagnostic collector is busy");
-        default: return tr("No data");
+        case R::SUCCESS: return QCoreApplication::translate("Diagnostics", "Received");
+        case R::DISABLED: return QCoreApplication::translate("Diagnostics", "Disabled in Host settings");
+        case R::ACCESS_DENIED: return QCoreApplication::translate("Diagnostics", "Diagnostic permission denied");
+        case R::UNAVAILABLE: return QCoreApplication::translate("Diagnostics", "Source unavailable or incomplete");
+        case R::BUSY: return QCoreApplication::translate("Diagnostics", "Host diagnostic collector is busy");
+        default: return QCoreApplication::translate("Diagnostics", "No data");
     }
 }
 QString diagnosticCheckName(const QString& key) {
-    if (key == QStringLiteral("antivirus")) return tr("Antivirus");
-    if (key == QStringLiteral("antivirus_license")) return tr("Antivirus license");
-    if (key == QStringLiteral("system_disk")) return tr("Windows disk");
-    if (key == QStringLiteral("shadow_copies")) return tr("Shadow copies");
-    if (key == QStringLiteral("shadow_storage")) return tr("Shadow storage");
+    if (key == QStringLiteral("antivirus")) return QCoreApplication::translate("Diagnostics", "Antivirus");
+    if (key == QStringLiteral("antivirus_license")) return QCoreApplication::translate("Diagnostics", "Antivirus license");
+    if (key == QStringLiteral("system_disk")) return QCoreApplication::translate("Diagnostics", "Windows disk");
+    if (key == QStringLiteral("shadow_copies")) return QCoreApplication::translate("Diagnostics", "Shadow copies");
+    if (key == QStringLiteral("shadow_storage")) return QCoreApplication::translate("Diagnostics", "Shadow storage");
     return key;
 }
 QString diagnosticAdvice(const QString& provider, int id) {
     using A = common::diagnostics::Advice;
     switch (common::diagnostics::advice(provider.toStdString(), static_cast<uint32_t>(id))) {
-        case A::UnexpectedShutdown: return tr("Unexpected shutdown was recorded. Compare nearby disk, hardware and power events; this event alone does not identify the cause.");
-        case A::Storage: return tr("Review disk/controller events and storage health; verify a usable backup before repair operations.");
-        case A::FileSystem: return tr("Review the affected volume and backup status before planning a file-system check. No repair has been started.");
-        case A::ApplicationCrash: return tr("Compare repeated failures by application and faulting module; check the application version and its own logs.");
-        case A::ApplicationHang: return tr("Compare the time with CPU, RAM, disk and network load. A hang event alone does not prove insufficient hardware.");
-        case A::ServiceFailure: return tr("Identify the failed service and dependency errors around the same time before restarting it.");
-        case A::Hardware: return tr("Inspect the hardware error details, recurrence and component named by Windows. The event ID alone is insufficient for a diagnosis.");
-        case A::ThreatDetected: return tr("An antivirus detection was recorded. Check its action result and current antivirus state; this is not proof that a threat is still active.");
-        case A::ThreatAction: return tr("Read the antivirus action and result. An action event may mean Allow or No action, not necessarily successful removal.");
-        case A::ThreatActionFailed: return tr("The antivirus reported an action failure. Review the threat details and the antivirus console promptly.");
-        default: return tr("No specific recommendation. Review the event text, recurrence and related events.");
+        case A::UnexpectedShutdown: return QCoreApplication::translate("Diagnostics", "Unexpected shutdown was recorded. Compare nearby disk, hardware and power events; this event alone does not identify the cause.");
+        case A::Storage: return QCoreApplication::translate("Diagnostics", "Review disk/controller events and storage health; verify a usable backup before repair operations.");
+        case A::FileSystem: return QCoreApplication::translate("Diagnostics", "Review the affected volume and backup status before planning a file-system check. No repair has been started.");
+        case A::ApplicationCrash: return QCoreApplication::translate("Diagnostics", "Compare repeated failures by application and faulting module; check the application version and its own logs.");
+        case A::ApplicationHang: return QCoreApplication::translate("Diagnostics", "Compare the time with CPU, RAM, disk and network load. A hang event alone does not prove insufficient hardware.");
+        case A::ServiceFailure: return QCoreApplication::translate("Diagnostics", "Identify the failed service and dependency errors around the same time before restarting it.");
+        case A::Hardware: return QCoreApplication::translate("Diagnostics", "Inspect the hardware error details, recurrence and component named by Windows. The event ID alone is insufficient for a diagnosis.");
+        case A::ThreatDetected: return QCoreApplication::translate("Diagnostics", "An antivirus detection was recorded. Check its action result and current antivirus state; this is not proof that a threat is still active.");
+        case A::ThreatAction: return QCoreApplication::translate("Diagnostics", "Read the antivirus action and result. An action event may mean Allow or No action, not necessarily successful removal.");
+        case A::ThreatActionFailed: return QCoreApplication::translate("Diagnostics", "The antivirus reported an action failure. Review the threat details and the antivirus console promptly.");
+        default: return QCoreApplication::translate("Diagnostics", "No specific recommendation. Review the event text, recurrence and related events.");
     }
 }
 QJsonObject diagnosticPage(const proto::system_info::DiagnosticsReport& r) {
@@ -104,6 +103,21 @@ QJsonObject diagnosticPage(const proto::system_info::DiagnosticsReport& r) {
     page.insert(QStringLiteral("checks"), checks); page.insert(QStringLiteral("events"), events);
     return page;
 }
+QJsonObject diagnosticMergeAttempt(const QJsonObject& previous, QJsonObject attempt) {
+    const auto has_observations = [](const QJsonObject& result) {
+        for (const auto& item : result.value(QStringLiteral("pages")).toArray()) {
+            const auto page = item.toObject();
+            if (page.value(QStringLiteral("status")).toInt() ==
+                proto::system_info::DiagnosticsReport::SUCCESS) return true;
+        }
+        return false;
+    };
+    // An earlier denied/failed attempt is not a cached observation.
+    const bool retain = !has_observations(attempt) && has_observations(previous);
+    if (retain) attempt.insert(QStringLiteral("pages"), previous.value(QStringLiteral("pages")));
+    attempt.insert(QStringLiteral("showing_previous_observations"), retain);
+    return attempt;
+}
 int diagnosticSeverity(const QJsonObject& result) {
     int severity = 0;
     for (const auto& p : result.value(QStringLiteral("pages")).toArray()) {
@@ -126,36 +140,40 @@ int diagnosticSeverity(const QJsonObject& result) {
     return severity;
 }
 QString diagnosticDetails(const QJsonObject& r) {
-    QString text = tr("Last attempt (UTC): %1\n%2\n").arg(date(r.value(QStringLiteral("attempted_at_utc"))), r.value(QStringLiteral("result")).toString());
+    QString text = QCoreApplication::translate("Diagnostics", "Last attempt (UTC): %1\n%2\n").arg(date(r.value(QStringLiteral("attempted_at_utc"))), r.value(QStringLiteral("result")).toString());
+    if (r.value(QStringLiteral("permission_denied")).toBool()) {
+        text += QCoreApplication::translate("Diagnostics", "In Host settings, open Users and edit the account used by this address-book entry. Enable Read administrative diagnostics and event logs, and System information. Enabling diagnostic sources alone does not grant account access.");
+        text += QLatin1Char('\n');
+    }
     for (const auto& p : r.value(QStringLiteral("pages")).toArray()) {
         const auto page = p.toObject();
-        text += QStringLiteral("\n%1 — %2 — %3\n%4\n").arg(diagnosticChannel(page.value(QStringLiteral("channel")).toInt()),
+        text += QStringLiteral("\n%1 \u2014 %2 \u2014 %3\n%4\n").arg(diagnosticChannel(page.value(QStringLiteral("channel")).toInt()),
             diagnosticStatus(page.value(QStringLiteral("status")).toInt()), date(page.value(QStringLiteral("collected_at_utc"))), page.value(QStringLiteral("note")).toString());
         for (const auto& value : page.value(QStringLiteral("checks")).toArray()) {
             const auto c = value.toObject(); const QString key = c.value(QStringLiteral("key")).toString();
             text += QStringLiteral("%1 [%2]: %3\n").arg(diagnosticCheckName(key), checkState(c.value(QStringLiteral("state")).toInt()), c.value(QStringLiteral("detail")).toString());
             if (key == QStringLiteral("system_disk") || key == QStringLiteral("shadow_storage"))
-                text += tr("  Value / total / maximum: %1 / %2 / %3 GiB\n")
+                text += QCoreApplication::translate("Diagnostics", "  Value / total / maximum: %1 / %2 / %3 GiB\n")
                     .arg(c.value(QStringLiteral("value")).toString().toDouble() / 1073741824.0, 0, 'f', 2)
                     .arg(c.value(QStringLiteral("total")).toString().toDouble() / 1073741824.0, 0, 'f', 2)
                     .arg(c.value(QStringLiteral("maximum")).toString().toDouble() / 1073741824.0, 0, 'f', 2);
-            if (key == QStringLiteral("shadow_copies")) text += tr("  Latest copy (UTC): %1\n").arg(date(c.value(QStringLiteral("total"))));
+            if (key == QStringLiteral("shadow_copies")) text += QCoreApplication::translate("Diagnostics", "  Latest copy (UTC): %1\n").arg(date(c.value(QStringLiteral("total"))));
         }
-        if (page.value(QStringLiteral("more")).toBool()) text += tr("More matching events exist; this page is not the complete history.\n");
+        if (page.value(QStringLiteral("more")).toBool()) text += QCoreApplication::translate("Diagnostics", "More matching events exist; this page is not the complete history.\n");
     }
     return text;
 }
 QString diagnosticHtml(const QJsonObject& report) {
     QString html = QStringLiteral("<!doctype html><html><head><meta charset=\"utf-8\"><title>Aspia diagnostics</title><style>body{font:15px sans-serif;max-width:1200px;margin:auto;padding:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere}details{border-bottom:1px solid #bbb;padding:8px}h2{color:#174a6b}</style></head><body>");
-    html += QStringLiteral("<h1>%1</h1><p>%2</p>").arg(tr("Aspia diagnostics").toHtmlEscaped(),
-        tr("Read-only observations. Missing or old data are not a clean bill of health. All timestamps below are UTC.").toHtmlEscaped());
+    html += QStringLiteral("<h1>%1</h1><p>%2</p>").arg(QCoreApplication::translate("Diagnostics", "Aspia diagnostics").toHtmlEscaped(),
+        QCoreApplication::translate("Diagnostics", "Read-only observations. Missing or old data are not a clean bill of health. All timestamps below are UTC.").toHtmlEscaped());
     for (const auto& v : report.value(QStringLiteral("computers")).toArray()) {
         const auto r = v.toObject();
-        html += QStringLiteral("<h2>%1 — %2</h2><pre>%3</pre>").arg(r.value(QStringLiteral("name")).toString().toHtmlEscaped(),
+        html += QStringLiteral("<h2>%1 \u2014 %2</h2><pre>%3</pre>").arg(r.value(QStringLiteral("name")).toString().toHtmlEscaped(),
             r.value(QStringLiteral("address")).toString().toHtmlEscaped(), diagnosticDetails(r).toHtmlEscaped());
         for (const auto& p : r.value(QStringLiteral("pages")).toArray()) for (const auto& e : p.toObject().value(QStringLiteral("events")).toArray()) {
             const auto event = e.toObject();
-            html += QStringLiteral("<details><summary>%1 · %2 · %3 · %4</summary><pre>%5</pre><p>%6</p></details>")
+            html += QStringLiteral("<details><summary>%1 \u00b7 %2 \u00b7 %3 \u00b7 %4</summary><pre>%5</pre><p>%6</p></details>")
                 .arg(date(event.value(QStringLiteral("time_utc"))), diagnosticChannel(p.toObject().value(QStringLiteral("channel")).toInt()).toHtmlEscaped(),
                      event.value(QStringLiteral("provider")).toString().toHtmlEscaped(), QString::number(event.value(QStringLiteral("event_id")).toInt()),
                      event.value(QStringLiteral("message")).toString().toHtmlEscaped(), diagnosticAdvice(event.value(QStringLiteral("provider")).toString(), event.value(QStringLiteral("event_id")).toInt()).toHtmlEscaped());

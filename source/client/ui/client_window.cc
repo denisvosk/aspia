@@ -569,8 +569,10 @@ void ClientWindow::reloadHistory(bool select_first)
             continue;
         const QString login = entry.one_time_password ? tr("One-time password") :
             (entry.username.empty() ? tr("Enter username") : QString::fromStdString(entry.username));
-        ui.list_connections->addItem(QStringLiteral("%1 — %2").arg(
-            QString::fromStdString(entry.address), login));
+        const QString address = QString::fromStdString(entry.address);
+        ui.list_connections->addItem(!entry.one_time_password && entry.username.empty() ?
+            tr("%1 (username not saved)").arg(address) :
+            QStringLiteral("%1 \u2014 %2").arg(address, login));
         auto* item = ui.list_connections->item(ui.list_connections->count() - 1);
         item->setToolTip(item->text());
         visible_history_.push_back(entry);
