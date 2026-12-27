@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_request.h"
+#include "console/cleanup_request.h"
+#include "console/ui_metrics.h"
+#include <QRegularExpression>
 #include "console/diagnostic_report.h"
 #include "common/diagnostic_policy.h"
 #include "qt_base/frozen_tree_column.h"
@@ -35,6 +38,18 @@ namespace console {
 namespace {
 constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
+enum { Name, Address, Online, Attention, Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome };
+QString diskName(const QJsonObject& check) {
+    const QString key = check.value(QStringLiteral("key")).toString();
+    if (key.startsWith(QStringLiteral("disk:"))) return key.mid(5).left(2);
+    const auto match = QRegularExpression(QStringLiteral("^([A-Za-z]:)"))
+        .match(check.value(QStringLiteral("detail")).toString());
+    return match.hasMatch() ? match.captured(1) : QCoreApplication::translate("DiagnosticWidget", "System");
+}
+quint64 checkBytes(const QJsonObject& check, const char* key) {
+    const auto value = check.value(QString::fromLatin1(key));
+    return value.isString() ? value.toString().toULongLong() : static_cast<quint64>(qMax(0.0, value.toDouble()));
+}
 QString timestamp(qint64 value) {
     return value > 0 ? QDateTime::fromSecsSinceEpoch(value).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) : QString();
 }
@@ -51,45 +66,36 @@ bool sameConnection(const client::Config& a, const client::Config& b) {
 }
 }
 DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
-    auto* layout = new QVBoxLayout(this);
+    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0);
     controls_widget_ = new QWidget(this);
-    auto* control_layout = new QVBoxLayout(controls_widget_);
-    control_layout->setContentsMargins(0, 0, 0, 0); control_layout->setSpacing(3);
-    auto* controls = new QHBoxLayout;
+    auto* controls = new QHBoxLayout(controls_widget_);
+    controls->setContentsMargins(4, 2, 4, 2); controls->setSpacing(5);
     selected_button_ = new QPushButton(tr("Check selected"), this);
     group_button_ = new QPushButton(tr("Check this list"), this);
     stop_button_ = new QPushButton(tr("Stop"), this); stop_button_->setEnabled(false);
     controls->addWidget(selected_button_); controls->addWidget(group_button_); controls->addWidget(stop_button_);
-    controls->addWidget(new QLabel(tr("History, days:"), this));
-    days_ = new QSpinBox(this); days_->setRange(1, 35); days_->setValue(7); controls->addWidget(days_);
-    history_ = new QCheckBox(tr("Read older event pages"), this); controls->addWidget(history_); controls->addStretch();
-    control_layout->addLayout(controls);
-    auto* options = new QHBoxLayout;
-    automatic_ = new QCheckBox(tr("Automatic checks"), this); options->addWidget(automatic_);
-    interval_ = new QSpinBox(this); interval_->setRange(5, 1440); interval_->setValue(15);
-    interval_->setSuffix(tr(" min")); options->addWidget(interval_);
+    automatic_ = new QCheckBox(tr("Automatic checks"), this); controls->addWidget(automatic_);
+    interval_ = new QSpinBox(this); interval_->setRange(1, 1440); interval_->setValue(15);
+    interval_->setSuffix(tr(" min")); controls->addWidget(interval_); controls->addStretch();
     auto* json = new QPushButton(tr("Export JSON"), this);
     auto* html = new QPushButton(tr("Export HTML"), this);
-    controls->addWidget(json); controls->addWidget(html); control_layout->addLayout(options);
-    layout->addWidget(controls_widget_);
-    for (auto* button : {selected_button_, group_button_, stop_button_, json, html}) button->setMinimumHeight(32);
-    for (auto* spin : {days_, interval_}) spin->setMinimumHeight(32);
-    status_ = new QLabel(tr("Read-only diagnostics require a Router administrator. Current monitoring has its own refresh interval; event logs are collected separately."), this);
-    status_->setWordWrap(true); layout->addWidget(status_);
+    controls->addWidget(json); controls->addWidget(html);
+    for (auto* button : {selected_button_, group_button_, stop_button_, json, html}) button->setFixedHeight(28);
+    interval_->setFixedHeight(28);
+    status_ = new QLabel(this); status_->hide();
     auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split);
     computers_ = new QTreeWidget(split);
-    computers_->setHeaderLabels({tr("Computer"), tr("Attention"), tr("Address / ID"), tr("System disk free"),
-        tr("Antivirus"), tr("License"), tr("Event groups / received"), tr("Collected"), tr("Collection status")});
+    computers_->setHeaderLabels({tr("Computer"), tr("Address / ID"), tr("Online"), tr("Attention"),
+        tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Collection status")});
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     computers_->setRootIsDecorated(false); computers_->setUniformRowHeights(true);
-    computers_->setColumnWidth(0, 190); computers_->setColumnWidth(1, 85); computers_->setColumnWidth(2, 95);
-    computers_->setColumnWidth(3, 155); computers_->setColumnWidth(4, 120); computers_->setColumnWidth(5, 110);
-    computers_->setColumnWidth(6, 150); computers_->setColumnWidth(7, 160); computers_->setColumnWidth(8, 220);
+    const int widths[] = {220, 85, 85, 65, 55, 95, 95, 110, 110, 110, 155, 240};
+    for (int i = 0; i < 12; ++i) computers_->setColumnWidth(i, widths[i]);
     computers_->header()->setStretchLastSection(true);
     computers_->header()->setSectionsMovable(true);
     computers_->header()->setContextMenuPolicy(Qt::CustomContextMenu);
     QSettings settings;
-    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v2")).toByteArray());
+    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v3")).toByteArray());
     new qt_base::FrozenTreeColumn(computers_);
     connect(computers_->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint& point) {
         QMenu menu(this);
@@ -102,7 +108,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     });
     auto* lower = new QWidget(split); auto* lower_layout = new QVBoxLayout(lower);
     lower_layout->setContentsMargins(0, 4, 0, 0);
-    coverage_ = new QLabel(lower); coverage_->setWordWrap(true); lower_layout->addWidget(coverage_);
+    coverage_ = new QLabel(lower); coverage_->hide();
     auto* tabs = new QTabWidget(lower); lower_layout->addWidget(tabs);
     auto* event_page = new QWidget(tabs); auto* event_layout = new QVBoxLayout(event_page);
     event_layout->setContentsMargins(4, 4, 4, 4);
@@ -115,16 +121,16 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     for (int i = 1; i <= 4; ++i) level_filter_->addItem(diagnosticEventLevel(i), i);
     filters->addWidget(level_filter_);
     search_ = new QLineEdit(event_page); search_->setPlaceholderText(tr("Filter events: provider, ID or message")); filters->addWidget(search_, 1);
-    // Filters belong to the contextual Console toolbar, not to a second form toolbar.
-    while (filters->count()) {
-        auto* item = filters->takeAt(0);
-        if (item->widget()) options->addWidget(item->widget());
-        delete item;
-    }
-    delete filters;
-    source_filter_->setMinimumHeight(32); level_filter_->setMinimumHeight(32); search_->setMinimumHeight(32);
-    source_filter_->setMaximumWidth(180); level_filter_->setMaximumWidth(160);
-    search_->setMinimumWidth(180);
+    event_layout->addLayout(filters);
+    auto* event_options = new QHBoxLayout;
+    event_options->addWidget(new QLabel(tr("History, days:"), event_page));
+    days_ = new QSpinBox(event_page); days_->setRange(1, 35); days_->setValue(7); event_options->addWidget(days_);
+    history_ = new QCheckBox(tr("Read older event pages"), event_page); event_options->addWidget(history_);
+    event_options->addStretch();
+    // The main toolbar stays one row high; event options belong to this tab.
+    filters->insertLayout(0, event_options);
+    source_filter_->setMaximumWidth(150); level_filter_->setMaximumWidth(130);
+    for (auto* widget : {static_cast<QWidget*>(source_filter_), static_cast<QWidget*>(level_filter_), static_cast<QWidget*>(search_), static_cast<QWidget*>(days_)}) widget->setFixedHeight(26);
     auto* event_split = new QSplitter(Qt::Vertical, event_page); event_layout->addWidget(event_split);
     events_ = new QTreeWidget(event_split); events_->setHeaderLabels({tr("Problem / occurrence"), tr("Provider"), tr("ID"),
         tr("Level"), tr("Count"), tr("First seen"), tr("Last seen"), tr("Source")});
@@ -142,14 +148,22 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(show_xml_, &QCheckBox::toggled, xml_, &QWidget::setVisible);
     event_split->setStretchFactor(0, 3); event_split->setStretchFactor(1, 2);
     tabs->addTab(event_page, tr("Events"));
-    checks_ = new QTreeWidget(tabs); checks_->setHeaderLabels({tr("Disk / check"), tr("State / value"), tr("Total / limit"), tr("Details")});
+    checks_ = new QTreeWidget(tabs);
+    checks_->setHeaderLabels({tr("Disk"), tr("Used"), tr("Size"), tr("Free")});
     checks_->setRootIsDecorated(false); checks_->setUniformRowHeights(true);
-    checks_->setColumnWidth(0, 170); checks_->setColumnWidth(1, 190); checks_->setColumnWidth(2, 140);
-    checks_->header()->setStretchLastSection(true); tabs->addTab(checks_, tr("Disks and protection"));
+    checks_->setColumnWidth(0, 150); checks_->setColumnWidth(1, 180); checks_->setColumnWidth(2, 130); checks_->setColumnWidth(3, 130);
+    checks_->header()->setStretchLastSection(false); checks_->setItemDelegateForColumn(1, new CapacityDelegate(checks_));
+    QFont readable = font(); readable.setPointSizeF(qMax(10.0, readable.pointSizeF()));
+    checks_->setFont(readable); tabs->addTab(checks_, tr("Disks"));
+    protection_ = new QTreeWidget(tabs);
+    protection_->setHeaderLabels({tr("Check"), tr("State / value"), tr("Details")});
+    protection_->setRootIsDecorated(false); protection_->setFont(readable);
+    protection_->setColumnWidth(0, 200); protection_->setColumnWidth(1, 220);
+    tabs->addTab(protection_, tr("Protection and cleanup"));
     collection_details_ = new QPlainTextEdit(tabs); collection_details_->setReadOnly(true);
     tabs->addTab(collection_details_, tr("Collection details"));
     split->setStretchFactor(0, 2); split->setStretchFactor(1, 3);
-    connect(group_button_, &QPushButton::clicked, this, [this]() { collect(false); });
+    connect(group_button_, &QPushButton::clicked, this, [this]() { emit refreshRequested(); collect(false); });
     connect(selected_button_, &QPushButton::clicked, this, [this]() { collect(true); });
     connect(stop_button_, &QPushButton::clicked, this, &DiagnosticWidget::stop);
     connect(json, &QPushButton::clicked, this, [this]() { exportReport(false); });
@@ -157,6 +171,11 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(computers_, &QTreeWidget::currentItemChanged, this, [this]() {
         showDetails();
         if (auto* row = computers_->currentItem()) emit endpointSelected(row->data(0, Qt::UserRole).toString());
+    });
+    computers_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(computers_, &QWidget::customContextMenuRequested, this, &DiagnosticWidget::computerContextMenu);
+    connect(computers_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* row, int) {
+        if (row) emit connectRequested(row->data(0, Qt::UserRole).toString());
     });
     connect(search_, &QLineEdit::textChanged, this, [this]() { showDetails(); });
     connect(grouped_, &QCheckBox::toggled, this, [this]() { showDetails(); });
@@ -174,7 +193,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(interval_, QOverload<int>::of(&QSpinBox::valueChanged), this, update_timer);
 }
 DiagnosticWidget::~DiagnosticWidget() {
-    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v2"), computers_->header()->saveState());
+    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v3"), computers_->header()->saveState());
     group_button_ = nullptr; selected_button_ = nullptr; stop_button_ = nullptr;
     stop();
 }
@@ -353,21 +372,27 @@ void DiagnosticWidget::rebuild() {
         if (result.value(QStringLiteral("showing_previous_observations")).toBool()) coverage = tr("Previous observations; latest request failed");
         else if (!result.isEmpty() && diagnosticIncomplete(result)) coverage = tr("Partial data; see collection details");
         if (result.value(QStringLiteral("permission_denied")).toBool()) coverage = tr("Router administrator access required");
-        auto* row = new QTreeWidgetItem(computers_, {target.name, QString(), target.address,
-            diagnosticCheckValue(disk), diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
-            result.isEmpty() ? tr("No data") : tr("%1 groups / %2 events").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
-            timestamp(diagnosticCollectedAt(result)), coverage});
+        const auto bytes_total = checkBytes(disk, "total");
+        const auto online = online_.value(target.key, target.online_state);
+        auto* row = new QTreeWidgetItem(computers_, {target.name, target.address,
+            online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"), QString(),
+            bytes_total ? diskName(disk) : tr("No data"), bytes_total ? displayBytes(bytes_total) : tr("No data"),
+            bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
+            diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
+            result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
+            timestamp(diagnosticCollectedAt(result)), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
+        row->setIcon(Online, QIcon(online > 0 ? ":/img/computer-online.png" : ":/img/computer-offline.png"));
         const int severity = diagnosticSeverity(result);
         if (severity >= 2) {
-            row->setIcon(1, style()->standardIcon(severity == 3 ? QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxWarning));
-            row->setToolTip(1, tr("Review current warnings and recorded events. Historical events do not prove a current fault."));
+            row->setIcon(Attention, style()->standardIcon(severity == 3 ? QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxWarning));
+            row->setToolTip(Attention, tr("Review current warnings and recorded events. Historical events do not prove a current fault."));
         }
-        row->setToolTip(3, diagnosticCheckDetail(disk)); row->setToolTip(4, diagnosticCheckDetail(antivirus));
-        row->setToolTip(5, diagnosticCheckDetail(license)); row->setToolTip(8, diagnosticDetails(result));
+        row->setToolTip(Free, diagnosticCheckDetail(disk)); row->setToolTip(Antivirus, diagnosticCheckDetail(antivirus));
+        row->setToolTip(License, diagnosticCheckDetail(license)); row->setToolTip(Outcome, diagnosticDetails(result));
         if (disk.value(QStringLiteral("state")).toInt() >= 2 && disk.value(QStringLiteral("state")).toInt() <= 3)
-            row->setForeground(3, QColor(QStringLiteral("#a54800")));
-        if (result.value(QStringLiteral("showing_previous_observations")).toBool()) row->setForeground(7, QColor(QStringLiteral("#746654")));
+            row->setForeground(Free, QColor(QStringLiteral("#c82f2b")));
+        if (result.value(QStringLiteral("showing_previous_observations")).toBool()) row->setForeground(Collected, QColor(QStringLiteral("#746654")));
     }
     if (!current.isEmpty()) selectEndpoint(current);
     if (!computers_->currentItem() && computers_->topLevelItemCount()) computers_->setCurrentItem(computers_->topLevelItem(0));
@@ -375,7 +400,7 @@ void DiagnosticWidget::rebuild() {
 }
 void DiagnosticWidget::showDetails() {
     const QSignalBlocker event_blocker(events_);
-    events_->clear(); checks_->clear(); details_->clear(); xml_->clear(); explanation_->clear();
+    events_->clear(); checks_->clear(); protection_->clear(); details_->clear(); xml_->clear(); explanation_->clear();
     collection_details_->clear(); coverage_->clear();
     auto* selected = computers_->currentItem(); if (!selected) return;
     const auto result = results_.value(selected->data(0, Qt::UserRole).toString());
@@ -385,13 +410,20 @@ void DiagnosticWidget::showDetails() {
         .arg(diagnosticIncomplete(result) ? tr("Coverage is incomplete or observations are old; see collection details.") : tr("Only events retained by Windows for the requested period are available.")));
     for (const auto& check : diagnosticChecks(result)) {
         const QString key = check.value(QStringLiteral("key")).toString();
-        QString total;
-        if (key == QStringLiteral("system_disk") || key.startsWith(QStringLiteral("disk:")))
-            total = tr("%1 GiB").arg(check.value(QStringLiteral("total")).toString().toDouble() / 1073741824.0, 0, 'f', 1);
-        auto* row = new QTreeWidgetItem(checks_, {diagnosticCheckName(key), diagnosticCheckValue(check), total, diagnosticCheckDetail(check)});
-        row->setToolTip(3, diagnosticCheckDetail(check));
-        if (check.value(QStringLiteral("state")).toInt() >= 2 && check.value(QStringLiteral("state")).toInt() <= 3)
-            row->setForeground(1, QColor(QStringLiteral("#a54800")));
+        const bool warning = check.value(QStringLiteral("state")).toInt() >= 2 && check.value(QStringLiteral("state")).toInt() <= 3;
+        if (key == QStringLiteral("system_disk") || key.startsWith(QStringLiteral("disk:"))) {
+            const auto total = checkBytes(check, "total"), free = checkBytes(check, "value");
+            auto* row = new QTreeWidgetItem(checks_, {diskName(check), QString(),
+                total ? displayBytes(total) : tr("No data"), total ? displayBytes(free) : tr("No data")});
+            if (total) row->setData(1, CapacityDelegate::UsedRole, 1.0 - double(free) / double(total));
+            row->setData(1, CapacityDelegate::WarningRole, warning);
+            row->setSizeHint(0, QSize(100, 34));
+            if (warning) row->setForeground(3, QColor(QStringLiteral("#c82f2b")));
+            row->setToolTip(0, key == QStringLiteral("system_disk") ? tr("System disk") : QString());
+        } else {
+            auto* row = new QTreeWidgetItem(protection_, {diagnosticCheckName(key), diagnosticCheckValue(check), diagnosticCheckDetail(check)});
+            if (warning) row->setForeground(1, QColor(QStringLiteral("#c82f2b")));
+        }
     }
     const QString filter = search_->text();
     const int channel_filter = source_filter_->currentData().toInt();
@@ -451,6 +483,62 @@ void DiagnosticWidget::showEventDetails() {
     if (event.value(QStringLiteral("truncated")).toBool()) text += QLatin1Char('\n') + tr("Event text was truncated by the collection limit.");
     details_->setPlainText(text); xml_->setPlainText(diagnosticPrettyXml(event.value(QStringLiteral("xml")).toString()));
 }
+
+void DiagnosticWidget::pause() {
+    automatic_->setChecked(false); refresh_.stop(); stop();
+}
+void DiagnosticWidget::setEndpointStatus(const QString& key, int online) {
+    online_[key] = online;
+    for (int i = 0; i < computers_->topLevelItemCount(); ++i) {
+        auto* row = computers_->topLevelItem(i);
+        if (row->data(0, Qt::UserRole).toString() != key) continue;
+        row->setText(Online, online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"));
+        row->setIcon(Online, QIcon(online > 0 ? ":/img/computer-online.png" : ":/img/computer-offline.png"));
+    }
+}
+void DiagnosticWidget::computerContextMenu(const QPoint& point) {
+    auto* row = computers_->itemAt(point); if (!row) return;
+    const auto key = row->data(0, Qt::UserRole).toString();
+    QMenu menu(this);
+    auto* connect_action = menu.addAction(tr("Connect"));
+    auto* clean_action = menu.addAction(tr("Clean temporary files..."));
+    clean_action->setEnabled(!cleanup_running_.contains(key));
+    const auto* action = menu.exec(computers_->viewport()->mapToGlobal(point));
+    if (action == connect_action) emit connectRequested(key);
+    else if (action == clean_action)
+        for (const auto& target : targets_) if (target.key == key) { requestCleanup(target); break; }
+}
+void DiagnosticWidget::requestCleanup(const InventoryTarget& target) {
+    if (cleanup_running_.contains(target.key)) return;
+    if (QMessageBox::question(this, tr("Remote cleanup"),
+        tr("Clean ETLLogs and Windows Temp on %1? Only eligible files older than 7 days will be removed.").arg(target.name),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    cleanup_running_.insert(target.key); cleanup_results_[target.key] = tr("Cleaning..."); rebuild();
+    proto::system_info::CleanupRequest query; query.set_run(true);
+    auto* request = new CleanupRequest(target.config, query, [this, key = target.key](
+        const proto::system_info::CleanupReport& report, const QString& error) {
+        using R = proto::system_info::CleanupReport;
+        cleanup_running_.remove(key);
+        QString result = error;
+        if (result.isEmpty()) {
+            switch (report.status()) {
+                case R::SUCCESS:
+                    result = report.outcome() == 1 ? tr("Cleanup started") :
+                        tr("Removed %1 files, %2; skipped %3").arg(report.deleted()).arg(displayBytes(report.removed_bytes())).arg(report.skipped());
+                    if (report.outcome() == 3) result += tr(" (partial)");
+                    if (report.outcome() == 4) result = tr("Cleanup failed (Windows error %1)").arg(report.windows_error());
+                    break;
+                case R::DISABLED: result = tr("Cleanup is disabled in Host settings"); break;
+                case R::ACCESS_DENIED: result = tr("Router administrator access required"); break;
+                case R::BUSY: result = tr("Cleanup is already running or temporarily busy"); break;
+                default: result = tr("Cleanup is unavailable"); break;
+            }
+        }
+        cleanup_results_[key] = result; rebuild();
+    }, this);
+    request->begin();
+}
+
 void DiagnosticWidget::exportReport(bool html) {
     QJsonArray computers; QSet<QString> seen;
     for (const auto& target : targets_) {

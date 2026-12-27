@@ -38,7 +38,7 @@ public:
     void updateItem();
     void setMonitoring(const proto::system_info::MonitoringReport& report, bool stale = false);
     void clearMonitoring();
-    void setDesktopState(uint32_t state, bool active = false);
+    void setDesktopState(uint32_t state, bool active = false, qint64 changed_at = 0, qint64 observed_at = 0, bool stale = false);
 
     enum ColumnIndex
     {

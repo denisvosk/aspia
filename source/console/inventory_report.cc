@@ -82,6 +82,8 @@ QVector<InventoryTarget> inventoryTargets(const proto::address_book::ComputerGro
             target.group = path;
             target.address = QString::fromStdString(computer.address());
             target.host_id = hostId(target.address);
+            if (computer.last_known_name_address() == computer.address())
+                target.local_name = QString::fromStdString(computer.last_known_computer_name());
             target.config.router_config = router;
             target.config.computer_name = target.name.toStdU16String();
             target.config.display_name = QString::fromStdString(display_name).toStdU16String();

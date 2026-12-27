@@ -347,7 +347,10 @@ DWORD WINAPI ServiceThread::serviceControlHandler(
             if (control_code == SERVICE_CONTROL_STOP)
                 self->setStatus(SERVICE_STOP_PENDING);
 
-            self->doEvent(std::bind(&Service::onStop, self->service_), true);
+            if (control_code == SERVICE_CONTROL_SHUTDOWN)
+                self->doEvent(std::bind(&Service::onShutdown, self->service_), true);
+            else
+                self->doEvent(std::bind(&Service::onStop, self->service_), true);
         }
         return NO_ERROR;
 

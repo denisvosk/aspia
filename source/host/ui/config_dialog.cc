@@ -61,7 +61,7 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     ui.setupUi(this);
     auto* diagnostics_page = new QWidget(this);
     auto* diagnostic_layout = new QVBoxLayout(diagnostics_page);
-    auto* explanation = new QLabel(tr("Diagnostic sources are available to verified Router administrators only. Ordinary Router users and direct connections cannot read these data. No separate Host-account diagnostic permission is required."), diagnostics_page);
+    auto* explanation = new QLabel(tr("Diagnostic data: Router administrators only."), diagnostics_page);
     explanation->setWordWrap(true);
     diagnostic_layout->addWidget(explanation);
     const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
@@ -77,15 +77,16 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_disk_->setRange(1, 50); diagnostic_disk_->setSuffix(tr(" %"));
     diagnostic_shadows_ = new QSpinBox(diagnostics_page);
     diagnostic_shadows_->setRange(1, 35); diagnostic_shadows_->setSuffix(tr(" days"));
-    thresholds->addRow(tr("Warn when free disk space is below:"), diagnostic_disk_);
-    thresholds->addRow(tr("Warn when the latest shadow copy is older than:"), diagnostic_shadows_);
+    thresholds->addRow(tr("Warn if free space is below:"), diagnostic_disk_);
+    thresholds->addRow(tr("Warn if shadow copy is older than:"), diagnostic_shadows_);
     diagnostic_layout->addLayout(thresholds);
-    auto* retention = new QLabel(tr("Event history is retained by Windows, not duplicated by Aspia. Queries are limited to 35 days and may contain gaps if Windows has already overwritten events. Shadow copy checks do not create, delete or resize snapshots."), diagnostics_page);
+    auto* retention = new QLabel(tr("Event history: up to 35 days, subject to Windows retention."), diagnostics_page);
     retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
-    automatic_cleanup_ = new QCheckBox(tr("Automatically clean ETLLogs and Windows Temp once a week"), diagnostics_page);
+    automatic_cleanup_ = new QCheckBox(tr("Weekly cleanup: ETLLogs and Windows Temp"), diagnostics_page);
     diagnostic_layout->addWidget(automatic_cleanup_);
-    auto* cleanup_help = new QLabel(tr("Deletes only unused regular files unchanged for at least 7 days. Folders, links, Windows Installer, user Temp folders and shadow copies are untouched. The first check is within a minute after enabling; each run is limited. Disabled by default."), diagnostics_page);
+    auto* cleanup_help = new QLabel(tr("Unused files older than 7 days."), diagnostics_page);
     cleanup_help->setWordWrap(true);
+    automatic_cleanup_->setToolTip(tr("Only unused ordinary files unchanged for 7 days are eligible. Links, folders, Installer, user Temp and shadow copies are excluded. Each run is bounded; disabling stops cleanup. Enabled by default; saved choices survive updates."));
     diagnostic_layout->addWidget(cleanup_help);
     cleanup_status_ = new QLabel(diagnostics_page);
     cleanup_status_->setTextFormat(Qt::PlainText);
@@ -840,29 +841,36 @@ void ConfigDialog::reloadCleanupStatus()
     const auto cleanup = readCleanupStatus();
     if (!cleanup.attempted_at)
     {
-        cleanup_status_->setText(tr("Automatic cleanup has not run yet."));
+        cleanup_status_->setText(tr("Cleanup has not run yet."));
+        cleanup_status_->setToolTip(QString());
         return;
     }
     QString state;
     switch (cleanup.outcome)
     {
         case CleanupStatus::Outcome::COMPLETED: state = tr("Completed"); break;
-        case CleanupStatus::Outcome::PARTIAL: state = tr("Partially completed; some files or folders were skipped"); break;
-        case CleanupStatus::Outcome::RUNNING: state = tr("Started; no completion recorded yet"); break;
+        case CleanupStatus::Outcome::PARTIAL: state = tr("Partially completed"); break;
+        case CleanupStatus::Outcome::RUNNING: state = tr("Completion not recorded"); break;
         default: state = tr("Did not complete"); break;
     }
-    QString text = tr("Last cleanup: %1. %2.")
-        .arg(QDateTime::fromSecsSinceEpoch(cleanup.attempted_at).toLocalTime().toString("yyyy-MM-dd HH:mm"))
+    QString text = tr("Cleanup: %1, %2")
+        .arg(QDateTime::fromSecsSinceEpoch(cleanup.attempted_at).toLocalTime().toString("dd.MM.yyyy HH:mm"))
         .arg(state);
+    QString details;
     if (cleanup.outcome == CleanupStatus::Outcome::COMPLETED || cleanup.outcome == CleanupStatus::Outcome::PARTIAL)
-        text += tr(" Deleted: %1 files (%2 MiB); skipped: %3.")
-            .arg(cleanup.deleted).arg(double(cleanup.removed_bytes) / (1024 * 1024), 0, 'f', 1).arg(cleanup.skipped);
+    {
+        text += tr("\nFreed: %1 MB")
+            .arg(double(cleanup.removed_bytes) / (1024 * 1024), 0, 'f', 1);
+        details = tr("Deleted files: %1\nSkipped: %2\nExamined: %3")
+            .arg(cleanup.deleted).arg(cleanup.skipped).arg(cleanup.visited);
+    }
     else
-        text += tr(" Final deletion totals are unavailable.");
+        details = tr("Final deletion totals are unavailable.");
     if (cleanup.windows_error)
-        text += tr(" Windows error %1: %2").arg(cleanup.windows_error)
+        details += tr("\nWindows error %1: %2").arg(cleanup.windows_error)
             .arg(QString::fromUtf8(base::SystemError::toString(cleanup.windows_error).c_str()));
     cleanup_status_->setText(text);
+    cleanup_status_->setToolTip(details);
 }
 
 //--------------------------------------------------------------------------------------------------

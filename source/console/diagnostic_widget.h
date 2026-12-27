@@ -20,6 +20,7 @@ class QComboBox;
 class QTabWidget;
 namespace console {
 class DiagnosticRequest;
+class CleanupRequest;
 class DiagnosticWidget final : public QWidget {
     Q_OBJECT
 public:
@@ -28,10 +29,14 @@ public:
     QWidget* controlsWidget() const { return controls_widget_; }
     void setTargets(QVector<InventoryTarget> targets);
     void selectEndpoint(const QString& key);
+    void setEndpointStatus(const QString& key, int online);
+    void pause();
     QJsonObject result(const QString& key) const { return results_.value(key); }
 signals:
     void resultChanged(const QString& key);
     void endpointSelected(const QString& key);
+    void connectRequested(const QString& key);
+    void refreshRequested();
 private:
     struct Work {
         InventoryTarget target;
@@ -43,6 +48,8 @@ private:
         QPointer<DiagnosticRequest> request;
     };
     void collect(bool selected_only);
+    void computerContextMenu(const QPoint& point);
+    void requestCleanup(const InventoryTarget& target);
     void stop();
     void pump();
     void requestNext(const std::shared_ptr<Work>& work);
@@ -71,6 +78,10 @@ private:
     QPlainTextEdit* xml_ = nullptr;
     QPlainTextEdit* collection_details_ = nullptr;
     QTreeWidget* checks_ = nullptr;
+    QTreeWidget* protection_ = nullptr;
+    QHash<QString, int> online_;
+    QSet<QString> cleanup_running_;
+    QHash<QString, QString> cleanup_results_;
     QLabel* explanation_ = nullptr;
     QLabel* coverage_ = nullptr;
     QCheckBox* grouped_ = nullptr;

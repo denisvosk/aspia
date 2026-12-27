@@ -67,6 +67,9 @@ list(APPEND SOURCE_HOST_CORE
     input_injector.h
     integrity_check.cc
     integrity_check.h
+    network_resources_collector.cc
+    network_resources_collector.h
+    network_resources_windows.cc
     diagnostic_collector.cc
     diagnostic_collector.h
     inventory_collector.cc

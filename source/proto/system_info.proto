@@ -559,6 +559,8 @@ message SystemInfoRequest
     EventLogsData event_logs_data = 11;
     DiagnosticsRequest diagnostics = 12;
     MonitoringRequest monitoring = 13;
+    CleanupRequest cleanup = 14;
+    NetworkResourcesRequest network_resources = 15;
 }
 
 message SystemInfoFooter
@@ -596,6 +598,8 @@ message SystemInfo
     Processes processes               = 26;
     DiagnosticsReport diagnostics     = 27;
     MonitoringReport monitoring       = 28;
+    CleanupReport cleanup             = 29;
+    NetworkResourcesReport network_resources = 30;
     SystemInfoFooter footer           = 128000;
 }
 
@@ -656,6 +660,7 @@ message MonitoringSession {
     uint64 idle_ms = 5;
     uint32 observed_5s = 6; // 12 bits for a complete minute; gaps remain clear.
     uint32 input_5s = 7;
+    int64 state_changed_at = 8; // Observed lock/logon transition UTC; zero means unknown.
 }
 message MonitoringNetwork {
     uint64 adapter = 1;
@@ -688,7 +693,7 @@ message MonitoringRemote {
 message MonitoringEvent {
     enum Kind { UNKNOWN = 0; HOST_START = 1; HOST_STOP = 2;
         LOGON = 3; LOGOFF = 4; LOCK = 5; UNLOCK = 6; SUSPEND = 7; RESUME = 8;
-        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; }
+        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; SHUTDOWN = 12; }
     Kind kind = 1;
     uint32 session_id = 2;
     bytes connection_id = 3;
@@ -721,4 +726,62 @@ message MonitoringReport {
     bool gap = 8;
     string note = 9;
     uint32 target_session_id = 10;
+}
+
+// Fixed-root maintenance. No peer-supplied paths, scripts or deletion flags.
+message CleanupRequest { bool run = 1; }
+message CleanupReport {
+    enum Status { UNKNOWN = 0; SUCCESS = 1; DISABLED = 2; ACCESS_DENIED = 3; UNAVAILABLE = 4; BUSY = 5; }
+    Status status = 1;
+    bool enabled = 2;
+    uint32 outcome = 3; // 0 never, 1 running, 2 completed, 3 partial, 4 failed.
+    int64 attempted_at = 4;
+    int64 completed_at = 5;
+    uint64 removed_bytes = 6; // Logical bytes deleted; not physical recovered capacity.
+    uint32 deleted = 7;
+    uint32 skipped = 8;
+    uint32 visited = 9;
+    uint32 windows_error = 10;
+    string note = 11;
+}
+// Administrative SMB metadata. Passwords are never requested or serialized.
+message NetworkAccount {
+    enum State { UNKNOWN = 0; SAVED = 1; CONNECTED = 2; }
+    string server = 1;
+    string share = 2;
+    string network_user = 3;
+    string windows_user = 4;
+    uint32 session_id = 5;
+    State state = 6;
+}
+message NetworkOpenFile {
+    uint64 id = 1;
+    uint32 backend = 2; // 1 WMI, 2 NetApi; IDs are scoped to this Host and backend.
+    string path = 3;
+    string user = 4;
+    string client = 5;
+    bool client_known = 6;
+    uint32 locks = 7;
+}
+message NetworkResourcesRequest {
+    enum Action { SNAPSHOT = 0; CLOSE_FILE = 1; }
+    Action action = 1;
+    uint32 cursor = 2;
+    uint32 limit = 3;
+    NetworkOpenFile close_file = 4;
+    repeated string file_servers = 5; // Metadata filter only; never an RPC target. <=64 names, <=255 bytes/name.
+}
+message NetworkResourcesReport {
+    enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3;
+        BUSY = 4; PARTIAL = 5; STALE = 6; }
+    Status status = 1;
+    int64 collected_at = 2;
+    string computer_name = 3;
+    repeated NetworkAccount accounts = 4;
+    repeated NetworkOpenFile files = 5;
+    uint32 next_cursor = 6;
+    bool more = 7;
+    repeated string notes = 8;
+    bool accounts_available = 9;
+    bool files_available = 10;
 }

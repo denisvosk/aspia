@@ -21,6 +21,7 @@
 #include "base/net/address.h"
 #include "base/strings/unicode.h"
 #include "console/computer_group_item.h"
+#include "console/ui_units.h"
 
 #include <QCollator>
 #include <QDateTime>
@@ -92,26 +93,40 @@ void ComputerItem::updateItem()
     setText(COLUMN_INDEX_MODIFIED, modify_time);
 }
 
-void ComputerItem::setDesktopState(uint32_t state, bool active)
+void ComputerItem::setDesktopState(uint32_t state, bool active, qint64 changed_at, qint64 observed_at, bool stale)
 {
-    QPixmap image(22,22); image.fill(Qt::transparent); QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const QColor color = active ? QColor(30,125,65) : QColor(100,110,120);
-    painter.setPen(QPen(color,2)); painter.setBrush(Qt::NoBrush);
     const bool unlocked = state == proto::HostStatus::DESKTOP_UNLOCKED;
     const bool locked = state == proto::HostStatus::DESKTOP_LOCKED;
+    QPixmap image(48, 48); image.fill(Qt::transparent); image.setDevicePixelRatio(2);
+    QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing);
+    const QColor color = stale ? QColor(125, 133, 142) : locked ? QColor(191, 57, 47) :
+        unlocked && active ? QColor(17, 137, 70) : unlocked ? QColor(36, 115, 172) : QColor(125, 133, 142);
+    painter.setPen(QPen(color.darker(120), 2.2, Qt::SolidLine, Qt::RoundCap));
     if (unlocked || locked) {
-        painter.drawRoundedRect(QRectF(5,10,13,10),2,2);
-        QPainterPath arch; arch.moveTo(8,10); arch.lineTo(8,7);
-        arch.cubicTo(8,1,17,1,17,7); if(locked)arch.lineTo(17,10);
-        painter.drawPath(arch); painter.drawLine(11,14,11,17);
-    } else { painter.drawEllipse(QRectF(5,5,12,12)); painter.drawLine(7,15,15,7); }
-    painter.end(); setIcon(COLUMN_INDEX_DESKTOP,QIcon(image));
+        // Open shackle is swung visibly to the right, not a tiny gap in a closed arch.
+        QPainterPath shackle;
+        if (locked) {
+            shackle.moveTo(7, 11); shackle.lineTo(7, 7); shackle.cubicTo(7, 1, 17, 1, 17, 7); shackle.lineTo(17, 11);
+        } else {
+            shackle.moveTo(15, 11); shackle.lineTo(15, 6); shackle.cubicTo(15, 1, 22, 1, 22, 6); shackle.lineTo(22, 8);
+        }
+        painter.setBrush(Qt::NoBrush); painter.drawPath(shackle);
+        painter.setBrush(color); painter.drawRoundedRect(QRectF(4, 11, 15, 11), 2, 2);
+        painter.setPen(QPen(Qt::white, 2.1)); painter.drawLine(11, 15, 11, 19);
+    } else {
+        painter.setBrush(Qt::NoBrush); painter.drawEllipse(QRectF(5, 6, 13, 13)); painter.drawLine(7, 17, 16, 8);
+    }
+    painter.end(); setIcon(COLUMN_INDEX_DESKTOP, QIcon(image));
     const char* label = unlocked ? "Desktop unlocked" : locked ? "Desktop locked" :
         state == proto::HostStatus::DESKTOP_SIGNED_OUT ? "Signed out" :
         state == proto::HostStatus::DESKTOP_DISCONNECTED ? "Session disconnected" : "No data";
-    setText(COLUMN_INDEX_DESKTOP,QString());
-    setToolTip(COLUMN_INDEX_DESKTOP,QCoreApplication::translate("ComputerItem",label));
+    QString tooltip = QCoreApplication::translate("ComputerItem", label);
+    const qint64 now = stale ? observed_at : QDateTime::currentSecsSinceEpoch();
+    const bool known_time = changed_at > 0 && observed_at >= changed_at && now >= changed_at;
+    setText(COLUMN_INDEX_DESKTOP, known_time ? elapsedLabel(now - changed_at) : QString());
+    if (known_time) tooltip += QLatin1Char('\n') + QLocale().toString(QDateTime::fromSecsSinceEpoch(changed_at), QLocale::ShortFormat);
+    if (stale) tooltip += QCoreApplication::translate("ComputerItem", " (stale)");
+    setToolTip(COLUMN_INDEX_DESKTOP, tooltip);
 }
 
 void ComputerItem::clearMonitoring()
@@ -129,23 +144,38 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     const auto& sample=report.current();
     stale = stale || report.status()!=Report::SUCCESS;
     const auto unknown=QCoreApplication::translate("ComputerItem","No data");
+    bool inactive = false;
     const proto::system_info::MonitoringSession* session=nullptr;
     for(const auto& candidate:sample.sessions())
         if(candidate.session_id()==report.target_session_id()) {session=&candidate;break;}
     if(session) {
-        setDesktopState(session->desktop_state(),!stale && session->input_known() && session->idle_ms()<600000);
+        // Advance the last observed idle time only while this snapshot is fresh.
+        // A new Host sample corrects the estimate if input happened between polls.
+        const quint64 age = static_cast<quint64>(qMax<qint64>(0,
+            QDateTime::currentSecsSinceEpoch() - sample.time_utc()));
+        const quint64 idle_seconds = session->idle_ms() / 1000 + (stale ? 0 : qMin<quint64>(age, 60));
+        const bool known_input = !stale && session->input_known();
+        inactive = known_input && idle_seconds >= 600;
+        setDesktopState(session->desktop_state(), known_input && !inactive,
+            session->state_changed_at(), sample.time_utc(), stale);
         setText(COLUMN_INDEX_WINDOWS_USER,QString::fromStdString(session->user_name()));
-        setText(COLUMN_INDEX_IDLE,!session->input_known()?unknown:session->idle_ms()<60000?
-            QCoreApplication::translate("ComputerItem","Active"):
-            QCoreApplication::translate("ComputerItem","%1 min").arg(session->idle_ms()/60000));
-        setData(COLUMN_INDEX_IDLE,Qt::UserRole,QVariant::fromValue<qulonglong>(session->idle_ms()));
-    } else {setText(COLUMN_INDEX_IDLE,unknown);setText(COLUMN_INDEX_WINDOWS_USER,unknown);}
+        const QString elapsed = elapsedLabel(static_cast<qint64>(idle_seconds));
+        setText(COLUMN_INDEX_IDLE, !known_input ? unknown : inactive ?
+            QCoreApplication::translate("ComputerItem", "No activity - %1").arg(elapsed) :
+            idle_seconds < 60 ? QCoreApplication::translate("ComputerItem", "Now") : elapsed);
+        setData(COLUMN_INDEX_IDLE,Qt::UserRole,known_input ?
+            QVariant::fromValue<qulonglong>(idle_seconds) : QVariant());
+    } else {
+        setDesktopState(0);
+        setText(COLUMN_INDEX_IDLE,unknown);setText(COLUMN_INDEX_WINDOWS_USER,unknown);
+        setData(COLUMN_INDEX_IDLE,Qt::UserRole,QVariant());
+    }
     setText(COLUMN_INDEX_CPU,sample.cpu_known()?QStringLiteral("%1%").arg(sample.cpu_permille()/10.0,0,'f',1):unknown);
     setData(COLUMN_INDEX_CPU,Qt::UserRole,int(sample.cpu_permille()));
-    setText(COLUMN_INDEX_RAM,sample.ram_total()?QStringLiteral("%1 / %2 GiB").arg(sample.ram_used()/1073741824.0,0,'f',1).arg(sample.ram_total()/1073741824.0,0,'f',1):unknown);
+    setText(COLUMN_INDEX_RAM, sample.ram_total() ? displayBytes(sample.ram_used()) + QStringLiteral(" / ") + displayBytes(sample.ram_total()) : unknown);
     setData(COLUMN_INDEX_RAM,Qt::UserRole,QVariant::fromValue<qulonglong>(sample.ram_used()));
     quint64 rx=0,tx=0;for(const auto& nic:sample.network()){rx+=nic.rx_bytes();tx+=nic.tx_bytes();}
-    auto speed=[&](quint64 value){return sample.network_known() && sample.duration_ms()?QStringLiteral("%1 KiB/s").arg(double(value)*1000.0/sample.duration_ms()/1024,0,'f',1):unknown;};
+    auto speed=[&](quint64 value){return sample.network_known() && sample.duration_ms()?displayBytes(static_cast<quint64>(double(value)*1000.0/sample.duration_ms())) + QCoreApplication::translate("ConsoleUnits", "/s"):unknown;};
     setText(COLUMN_INDEX_RX,speed(rx));setText(COLUMN_INDEX_TX,speed(tx));
     setData(COLUMN_INDEX_RX,Qt::UserRole,QVariant::fromValue<qulonglong>(rx));setData(COLUMN_INDEX_TX,Qt::UserRole,QVariant::fromValue<qulonglong>(tx));
     const QString time=QLocale().toString(QDateTime::fromSecsSinceEpoch(sample.time_utc()),QLocale::ShortFormat);
@@ -154,6 +184,11 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
         setToolTip(col,tip);setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
     }
+    if (inactive) setForeground(COLUMN_INDEX_IDLE, QBrush(QColor(165, 75, 30)));
+    setToolTip(COLUMN_INDEX_IDLE,
+        text(COLUMN_INDEX_IDLE) + QLatin1Char('\n') +
+        QCoreApplication::translate("ComputerItem", "Time since the last mouse or keyboard input. Inactive after 10 minutes.") +
+        QLatin1Char('\n') + tip);
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_report.h"
+#include "console/ui_units.h"
 #include "common/diagnostic_policy.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -188,7 +189,7 @@ QString dataValue(const QMap<QString, QString>& data, const QStringList& names) 
     return {};
 }
 QString formatBytes(const QJsonValue& value) {
-    return QCoreApplication::translate("Diagnostics", "%1 GiB").arg(value.toString().toDouble() / 1073741824.0, 0, 'f', 1);
+    return displayBytes(value.toString().toULongLong());
 }
 QString htmlCell(const QString& value) { return QStringLiteral("<td>%1</td>").arg(value.toHtmlEscaped()); }
 }

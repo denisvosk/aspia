@@ -875,18 +875,18 @@
     <message><source> %</source><translation> %</translation></message>
     <message><source> days</source><translation> дн.</translation></message>
     <message><source>Antivirus event logs</source><translation>Журналы антивируса</translation></message>
-    <message><source>Antivirus protection status</source><translation>Состояние антивирусной защиты</translation></message>
+    <message><source>Antivirus protection status</source><translation>Состояние антивируса</translation></message>
     <message><source>Diagnostics</source><translation>Диагностика</translation></message>
     <message><source>Event history is retained by Windows, not duplicated by Aspia. Queries are limited to 35 days and may contain gaps if Windows has already overwritten events. Shadow copy checks do not create, delete or resize snapshots.</source><translation>Историю событий хранит Windows. Запрос охватывает до 35 дней, но уже перезаписанные события недоступны. Проверка теневых копий не создаёт и не удаляет их, не меняет лимиты.</translation></message>
     <message><source>Free space on the Windows volume</source><translation>Свободное место на диске Windows</translation></message>
     <message><source>Read-only diagnostics. Enable only the required sources. Access also requires an explicit permission in the Host user properties. No new network ports are opened.</source><translation>Диагностика только для чтения. Включите необходимые источники и выдайте отдельное разрешение в свойствах пользователя Host. Новые сетевые порты не открываются.</translation></message>
-    <message><source>Shadow copies and storage limits</source><translation>Теневые копии и лимиты хранилища</translation></message>
+    <message><source>Shadow copies and storage limits</source><translation>Теневые копии и лимиты</translation></message>
     <message><source>Warn when free disk space is below:</source><translation>Предупреждать, если свободного места меньше:</translation></message>
     <message><source>Warn when the latest shadow copy is older than:</source><translation>Предупреждать, если последняя теневая копия старше:</translation></message>
-    <message><source>Windows Application errors and warnings</source><translation>Ошибки и предупреждения журнала Application</translation></message>
-    <message><source>Windows System errors and warnings</source><translation>Ошибки и предупреждения журнала System</translation></message>
+    <message><source>Windows Application errors and warnings</source><translation>Application: ошибки и предупреждения</translation></message>
+    <message><source>Windows System errors and warnings</source><translation>System: ошибки и предупреждения</translation></message>
     <message><source>Diagnostic sources are available to verified Router administrators only. Ordinary Router users and direct connections cannot read these data. No separate Host-account diagnostic permission is required.</source><translation>Диагностика доступна только подтверждённым администраторам маршрутизатора. Обычные пользователи и прямые подключения не имеют доступа. Отдельное разрешение в учётной записи Host не требуется.</translation></message>
-    <message><source>Free space on local disks</source><translation>Свободное место на локальных дисках</translation></message>
+    <message><source>Free space on local disks</source><translation>Свободное место на дисках</translation></message>
     <message><source>Automatically clean ETLLogs and Windows Temp once a week</source><translation>Автоматически очищать ETLLogs и Windows Temp раз в неделю</translation></message>
     <message><source>Deletes only unused regular files unchanged for at least 7 days. Folders, links, Windows Installer, user Temp folders and shadow copies are untouched. The first check is within a minute after enabling; each run is limited. Disabled by default.</source><translation>Удаляются только неиспользуемые файлы, не менявшиеся минимум 7 дней. Папки, ссылки, Windows Installer, личные Temp и теневые копии сохраняются. Первая проверка — в течение минуты после включения; объём каждой очистки ограничен. По умолчанию выключено.</translation></message>
     <message><source>Automatic cleanup has not run yet.</source><translation>Автоматическая очистка ещё не запускалась.</translation></message>
@@ -899,6 +899,29 @@
     <message><source> Deleted: %1 files (%2 MiB); skipped: %3.</source><translation> Удалено файлов: %1 (%2 МиБ); пропущено: %3.</translation></message>
     <message><source> Final deletion totals are unavailable.</source><translation> Итоговое количество удалённых файлов неизвестно.</translation></message>
     <message><source> Windows error %1: %2</source><translation> Ошибка Windows %1: %2</translation></message>
+    <message><source>Diagnostic data: Router administrators only.</source><translation>Доступ: администраторы маршрутизатора.</translation></message>
+    <message><source>Warn if free space is below:</source><translation>Свободного места меньше:</translation></message>
+    <message><source>Warn if shadow copy is older than:</source><translation>Теневая копия старше:</translation></message>
+    <message><source>Event history: up to 35 days, subject to Windows retention.</source><translation>История: до 35 дней, если события сохранены в Windows.</translation></message>
+    <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>
+    <message><source>Unused files older than 7 days.</source><translation>Неиспользуемые файлы старше 7 дней.</translation></message>
+    <message><source>Only unused ordinary files unchanged for 7 days are eligible. Links, folders, Installer, user Temp and shadow copies are excluded. Each run is bounded; disabling stops cleanup. Enabled by default; saved choices survive updates.</source><translation>Удаляются только неиспользуемые обычные файлы, не менявшиеся минимум 7 дней. Ссылки, папки, Installer, личные Temp и теневые копии исключены. Время и объём очистки ограничены. Снятие галки останавливает очистку. По умолчанию включено; выбранная настройка сохраняется при обновлениях.</translation></message>
+    <message><source>Cleanup has not run yet.</source><translation>Очистка ещё не запускалась.</translation></message>
+    <message><source>Partially completed</source><translation>Выполнено частично</translation></message>
+    <message><source>Completion not recorded</source><translation>Нет отметки о завершении</translation></message>
+    <message><source>Cleanup: %1, %2</source><translation>Очистка: %1, %2</translation></message>
+    <message><source>
+Freed: %1 MB</source><translation>
+Освобождено: %1 МБ</translation></message>
+    <message><source>Deleted files: %1
+Skipped: %2
+Examined: %3</source><translation>Удалено файлов: %1
+Пропущено: %2
+Проверено: %3</translation></message>
+    <message><source>Final deletion totals are unavailable.</source><translation>Итоговые данные об удалении недоступны.</translation></message>
+    <message><source>
+Windows error %1: %2</source><translation>
+Ошибка Windows %1: %2</translation></message>
 </context>
 <context>
     <name>host::ConnectConfirmDialog</name>

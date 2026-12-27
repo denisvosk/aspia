@@ -272,7 +272,7 @@ void ServerAuthenticator::onWritten()
 //--------------------------------------------------------------------------------------------------
 Version ServerAuthenticator::advertisedVersion() const
 {
-    if (host_version_compatibility_)
+    if (host_version_compatibility_ || router_version_compatibility_)
         return compatibleHostHandshakeVersion(Version::kCurrentFullVersion, peerVersion());
     return Version::kCurrentFullVersion;
 }

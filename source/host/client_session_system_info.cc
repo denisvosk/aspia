@@ -34,7 +34,7 @@ namespace host {
 
 //--------------------------------------------------------------------------------------------------
 ClientSessionSystemInfo::ClientSessionSystemInfo(std::unique_ptr<base::TcpChannel> channel, std::shared_ptr<base::TaskRunner> runner)
-    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(runner), monitor_runner_(std::move(runner))
+    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(runner), cleanup_(runner), network_resources_(runner), monitor_runner_(std::move(runner))
 {
     LOG(LS_INFO) << "Ctor";
 }
@@ -135,10 +135,93 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
         if (request.ByteSizeLong() <= 4096) onMonitoringRequest(request.monitoring());
         return;
     }
+    else if (request.category() == "cleanup.v1")
+    {
+        if (request.ByteSizeLong() <= 4096) onCleanupRequest(request.cleanup());
+        return;
+    }
+    else if (request.category() == "network-resources.v1")
+    {
+        if (request.ByteSizeLong() <= 8192) onNetworkResourcesRequest(request.network_resources());
+        return;
+    }
     else createSystemInfo(request, &system_info);
 
     sendMessage(proto::HOST_CHANNEL_ID_SESSION, system_info);
 #endif // defined(OS_WIN)
+}
+
+void ClientSessionSystemInfo::onCleanupRequest(const proto::system_info::CleanupRequest& query)
+{
+    using Report = proto::system_info::CleanupReport;
+    auto send = [this](Report report, bool completed = true) {
+        if (completed) cleanup_inflight_ = false;
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("cleanup.v1");
+        response.mutable_cleanup()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (cleanup_inflight_ || std::chrono::steady_clock::now() - last_cleanup_request_ < std::chrono::seconds(1)) {
+        Report report; report.set_status(Report::BUSY); send(std::move(report), false); return;
+    }
+    cleanup_inflight_ = true;
+    last_cleanup_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (!query.run()) { send(cleanupReport()); return; }
+        if (!SystemSettings().automaticCleanupEnabled()) {
+            Report report; report.set_status(Report::DISABLED); send(std::move(report)); return;
+        }
+        LOG(LS_INFO) << "Administrative fixed-root cleanup requested; Host user=" << userName()
+                     << " session=" << id() << " Router user=" << routerOperatorName();
+        if (cleanup_.run([this, send](Report report) mutable {
+            LOG(LS_INFO) << "Administrative cleanup finished; Host user=" << userName()
+                         << " Router user=" << routerOperatorName() << " outcome=" << report.outcome() << " removed_files=" << report.deleted()
+                         << " skipped=" << report.skipped() << " error=" << report.windows_error();
+            authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                send(std::move(report));
+            });
+        })) return;
+        Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
+}
+
+void ClientSessionSystemInfo::onNetworkResourcesRequest(const proto::system_info::NetworkResourcesRequest& query)
+{
+    using Request = proto::system_info::NetworkResourcesRequest;
+    using Report = proto::system_info::NetworkResourcesReport;
+    auto send = [this](Report report, bool completed = true) {
+        if (completed) network_inflight_ = false;
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("network-resources.v1");
+        response.mutable_network_resources()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (query.action() != Request::SNAPSHOT && query.action() != Request::CLOSE_FILE) {
+        Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
+    }
+    if (network_inflight_ || std::chrono::steady_clock::now() - last_network_request_ < std::chrono::seconds(1)) {
+        Report report; report.set_status(Report::BUSY); send(std::move(report), false); return;
+    }
+    network_inflight_ = true;
+    last_network_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (query.action() == Request::CLOSE_FILE)
+            LOG(LS_INFO) << "Administrative SMB close requested; Host user=" << userName()
+                         << " Router user=" << routerOperatorName() << " session=" << id() << " file_id=" << query.close_file().id();
+        if (network_resources_.collect(query, [this, query, send](Report report) mutable {
+            if (query.action() == Request::CLOSE_FILE)
+                LOG(LS_INFO) << "Administrative SMB close finished; Host user=" << userName()
+                             << " Router user=" << routerOperatorName() << " file_id=" << query.close_file().id() << " status=" << report.status();
+            authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                send(std::move(report));
+            });
+        })) return;
+        Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
 }
 
 void ClientSessionSystemInfo::onMonitoringRequest(const proto::system_info::MonitoringRequest& query)

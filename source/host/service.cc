@@ -17,6 +17,7 @@
 //
 
 #include "host/service.h"
+#include "host/monitor_service.h"
 
 #include "base/logging.h"
 #include "base/win/safe_mode_util.h"
@@ -125,6 +126,15 @@ void Service::onStart()
 
     server_ = std::make_unique<Server>(taskRunner());
     server_->start();
+}
+
+//--------------------------------------------------------------------------------------------------
+void Service::onShutdown()
+{
+    // Windows sends this both for shutdown and restart. Do not invent a restart
+    // reason; the next observed boot remains a separate event on the timeline.
+    MonitorService::instance().sessionEvent(proto::system_info::MonitoringEvent::SHUTDOWN, 0);
+    onStop();
 }
 
 //--------------------------------------------------------------------------------------------------

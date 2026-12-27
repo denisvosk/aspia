@@ -1,6 +1,8 @@
-# Aspia+ 2.7.3: administrative diagnostics and monitoring
+# Aspia+ 2.7.3: next test release
 
-This checkpoint builds Host, Console and Router for Windows x86 and x86_64.
+This source checkpoint targets Host, Console and Router for Windows x86 and x86_64.
+Windows builds, installed-package checks and interactive acceptance are still required;
+the changes below are not a statement that those checks have already passed.
 The standalone Client hotfix 2.7.3.4925 is a separate delivery. Relay, Android,
 clipboard behavior, website layout and the production update feed are unchanged.
 
@@ -8,7 +10,11 @@ clipboard behavior, website layout and the production update feed are unchanged.
 
 Update Router first, then Console and Host. The existing transport and ports are
 used. An old Router or a direct connection cannot authorize diagnostic/monitoring
-reads. Ordinary remote desktop access remains compatible with older components.
+reads. The Router maintenance compatibility fix negotiates the advertised 2.7
+protocol version for older 2.7 peers without granting new permissions. Version-selection
+helper tests cover this rule; opening Router management with an actual old 2.7.2
+Console still needs Windows acceptance. Compatibility across other version families
+is not claimed.
 
 Administrative reads require normal Host authentication with System information
 session rights **and** current Router administrator authorization. Router issues a
@@ -22,36 +28,73 @@ retrieve more data. Administrators should protect their Windows profile and addr
 
 Diagnostics sources default on on first policy migration/install. Saving the Host
 Diagnostics tab records an explicit source policy; later upgrades preserve source
-opt-outs. Weekly cleanup is a separate opt-in setting and defaults off.
+opt-outs. Weekly cleanup defaults on when no saved setting exists; explicit off choices remain off.
 
 ## Console layout
 
-The left group tree stays visible for Computers, Diagnostics and Statistics. The
+Computers is permanent. Diagnostics, Statistics and Network resources open from
+the Tools menu as closable tabs. The left group tree stays visible for every tool;
+its width and the splitter position are restored after restarting the Console. The
 right workspace changes with the selected tool; details are below its computer list.
 The first computer-name column remains visible during horizontal scrolling. The
 main contextual toolbar contains text-labelled controls for the active tool only.
 
 Computers adds optional lock/state, idle time, CPU, RAM, network receive/send and
 Windows user columns. Monitoring starts with an explicit toggle; refresh interval
-is adjustable, initially 30 seconds. Data time and failed/stale results are visible.
-Lock state and recent input are different signals. Network traffic is shown
+is adjustable from one second, initially 30 seconds. Open/closed lock icons show
+desktop state, with elapsed time since an observed transition; unknown transition
+times are not invented. Data time and failed/stale results are visible.
+The activity column advances time since the last observed input while the sample is fresh, and shows inactivity after ten minutes. Unavailable or stale input is shown as no data. Lock state and recent input are different signals. Network traffic is shown
 separately and is not evidence that a person is working.
 
-Diagnostics shows system disk free space, antivirus status, license availability,
+Diagnostics shows system disk, size/free space, antivirus status, license availability,
 event group counts and collection status per computer. Warning icons use their
 own column. Below are grouped/chronological events, fixed disks and collection details.
 Event interpretation distinguishes known mappings from an unknown cause. Repeated
-records can be grouped; raw XML is formatted/collapsible. JSON/HTML exports retain
+records can be grouped; event filters stay inside the Events area. Raw XML is
+formatted/collapsible. Disks use table rows with separate Disk, Fill, Size and Free
+cells: the fill bar has occupied and empty portions and turns red at low space.
+Sizes use familiar MB/GB/TB labels. JSON/HTML exports retain
 source status and bounds. Antivirus licensing is unknown unless the product
 exposes a supported source; generic Windows Security Center does not provide it.
 
-Statistics has one aligned time axis, fixed computer names and 64-pixel tracks.
-Past is left, current time is right. Input observations, network rates and remote
-sessions have separate bands. Administrative Router sessions use a distinct color;
+Statistics has one aligned time axis, fixed computer names and 32-pixel logical
+tracks. Each computer's activity, network graph, remote sessions and event marks
+are drawn in its own row, visible simultaneously across the list. Past is left,
+current time is right. Input observations, network rates and remote sessions have
+separate bands. Administrative Router sessions use a distinct color;
 unknown roles/ends remain distinguishable. Pan with drag/Shift+wheel and zoom with
 Ctrl+wheel or the scale selector. Day/week/month controls determine the history
-range. Missing samples are gaps, never fabricated inactivity. These are technical
+range. The selected computer has larger summary figures below the tracks; its
+additional network-detail graph is collapsed initially. Missing samples are gaps,
+never fabricated inactivity. These are technical
 observations, not measured productivity or a complete account of a person's work.
+
+## Network resources
+
+Choose file-server Hosts from the entire address book. They are queried alongside
+the current workstation group even when the servers belong to another group.
+An updated Host must be installed on each selected Windows file server to enumerate
+its open SMB handles. The lower list switches between the selected workstation and
+the whole group, with path/account search and a server filter; CSV exports are available.
+
+Account metadata is limited to file servers: saved domain credentials must match
+a selected file-server identity or a known disk-share mapping. RDP, web and generic
+application credentials are excluded. Password blobs are not read or serialized.
+Only logged-on Windows sessions can be inspected; implicit SSO, DFS/WebDAV and
+offline user profiles are not a complete inventory.
+
+SMB client names/IPs are matched conservatively against address-book computers,
+including identities outside the selected group to detect ambiguity. Account name
+alone never identifies a workstation. An unresolved or ambiguous match stays
+unresolved. Double-click connects to a uniquely matched workstation, not its server.
+
+Reads and explicit file-handle closure require Host authentication plus current
+Router administrator authorization. The context-menu close action confirms the
+server, client, account and path, then revalidates the native handle identity. It
+does not terminate the application, which may reconnect. Unsaved changes can be
+lost; the native Windows API has no atomic compare-and-close operation. The command
+is never automatically retried. Real Windows SMB acceptance remains required.
 
 ## Collection and storage bounds
 
@@ -62,7 +105,8 @@ names, document contents, destinations or packet payloads are recorded.
 
 Minute records contain observed/input bit masks, CPU average/peak, RAM and network
 byte deltas/peaks. Event records mark session logon/logoff/lock/unlock, sleep/wake,
-Host service start/stop and accepted remote sessions. An OS boot is marked only
+Host service start/stop, observed Windows shutdown and accepted remote sessions.
+The shutdown marker does not distinguish power-off from restart. An OS boot is marked only
 when observed close to system startup; a service restart is not labelled a reboot.
 Abrupt power loss or missing events cannot prove the exact shutdown time/reason.
 Physical connected Ethernet/Wi-Fi traffic includes LAN and Internet; virtual/VPN
@@ -88,7 +132,7 @@ continue in later sweeps instead of monopolizing all network connections. The
 archive is capped across Hosts, so older local history can rotate out before 35 days.
 Router and Relay do not store this monitoring history.
 
-## Optional weekly cleanup
+## Weekly and on-demand cleanup
 
 The Host Diagnostics checkbox enables a weekly bounded helper. It considers only
 `%ProgramData%\Microsoft\Diagnosis\ETLLogs` and `%Windows%\Temp`, and only files
@@ -102,19 +146,33 @@ partial; work can continue on the next scheduled attempt. Last attempt, removed
 bytes, skipped count and error status are visible. No credentials are placed in a
 scheduled task; the existing Host service launches the restricted helper.
 
+The Diagnostics computer context menu can request the same cleanup immediately,
+after confirmation. This requires current Router administrator authorization and
+an enabled local cleanup checkbox. It bypasses only the weekly due time, not file
+selection or resource limits. No arbitrary path or automatic retry is accepted.
+Fresh/migrated settings default on only when the cleanup setting is absent; an
+existing saved off choice survives updates. Result counts and native errors remain
+available without expanding the Host settings page into a long report.
+
 ## Validation and limits
 
 Required gates include storage recovery/rotation/independent-reader tests, Router
 authorization policy tests, monitoring model tests, diagnostic grouping and escaping,
 synthetic Windows cleanup tests, native counters/DPAPI smoke, localized MSI extraction
 and hash comparison, Router/Host upgrade preservation, automatic Host 2.7.2 upgrade,
-and same-2.7.3 revision upgrade with equal-revision no-repeat checks.
+and same-2.7.3 revision upgrade with equal-revision no-repeat checks. The existing
+installed diagnostic smoke also runs the native SMB helper with bounded metadata
+collection, malformed-close rejection and metadata-filter limits. It creates or
+closes no real share/file and is not an acceptance test of authorized file closure.
 
 Local/offscreen UI and automated tests do not replace interactive acceptance on
 Windows 7/10/11, a multi-user terminal server and real fleet networks. CI release
 metadata states which gates passed; no interactive acceptance is claimed merely
 because a package compiled. Before fleet deployment, check a representative Host,
 Router role revocation, two separate Consoles, restart/cache restore and stale data.
+Also verify old Console Router management, saved cleanup opt-outs, file-server
+account coverage, ambiguous workstation matching and an explicitly approved SMB
+closure using a disposable file. No fleet rollout is implied by this test release.
 
 Not included: VSS creation/scheduling/browser, arbitrary or mass remote commands,
 SMART/temperature/process monitoring, Internet-only traffic accounting, external

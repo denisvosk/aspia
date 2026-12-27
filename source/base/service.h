@@ -52,6 +52,8 @@ protected:
 
     virtual void onStart() = 0;
     virtual void onStop() = 0;
+    // Default preserves existing service stop behavior; Hosts may record OS shutdown separately.
+    virtual void onShutdown() { onStop(); }
 
 #if defined(OS_WIN)
     virtual void onSessionEvent(win::SessionStatus event, SessionId session_id) = 0;

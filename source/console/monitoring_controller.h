@@ -30,6 +30,8 @@ public:
     QVector<MonitoringMarker> markers(const QString& key) const;
     QString status(const QString& key) const;
     bool historyGap(const QString& key) const;
+    QString historyStatus(const QString& key) const;
+    bool historyReceived(const QString& key) const;
     QString archiveStatus() const;
     bool busy() const {return !running_.isEmpty()||!pending_.isEmpty();}
 signals:
@@ -41,10 +43,10 @@ private:
         proto::system_info::MonitoringReport latest;
         QVector<MonitoringPoint> points;
         QVector<MonitoringMarker> markers;
-        QString journal, error, scope;
+        QString journal, error, scope, history_note;
         quint64 cursor=0;
         qint64 from=0, last_access=0;
-        bool gap=false, authorized=false;
+        bool gap=false, authorized=false, history_received=false;
     };
     struct Work {
         InventoryTarget target;

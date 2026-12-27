@@ -63,6 +63,7 @@ MainWindow::MainWindow(const QString& file_path)
     context_tool_bar_ = new QToolBar(tr("Current tool"), this);
     context_tool_bar_->setObjectName(QStringLiteral("context_tool_bar"));
     context_tool_bar_->setMovable(false); context_tool_bar_->setFloatable(false);
+    context_tool_bar_->setFixedHeight(36);
     context_tool_bar_->setIconSize(QSize(24, 24));
     context_tool_bar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     addToolBarBreak(Qt::TopToolBarArea); addToolBar(Qt::TopToolBarArea, context_tool_bar_);
@@ -140,6 +141,14 @@ MainWindow::MainWindow(const QString& file_path)
     ui.menuTools->addAction(diagnostics_action);
     connect(diagnostics_action, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showDiagnostics();
+    });
+    auto* statistics_action = ui.menuTools->addAction(tr("Statistics"));
+    connect(statistics_action, &QAction::triggered, this, [this]() {
+        if (auto* tab = currentAddressBookTab()) tab->showStatistics();
+    });
+    auto* network_action = ui.menuTools->addAction(tr("Network resources"));
+    connect(network_action, &QAction::triggered, this, [this]() {
+        if (auto* tab = currentAddressBookTab()) tab->showNetworkResources();
     });
     connect(ui.action_equipment_report, &QAction::triggered, this, [this]()
     {
@@ -1613,6 +1622,7 @@ void MainWindow::addAddressBookTab(AddressBookTab* new_tab)
 
     QVector<QAction*> controls;
     for (auto* widget : new_tab->toolControls()) {
+        widget->setFixedHeight(32);
         auto* action = context_tool_bar_->addWidget(widget);
         action->setVisible(false); controls.append(action);
     }
@@ -1665,7 +1675,7 @@ void MainWindow::updateContextToolbar()
     bool visible = false;
     if (tab) {
         const auto actions = tool_control_actions_.value(tab);
-        const int index = tab->toolTabs()->currentIndex();
+        const int index = tab->activeToolIndex();
         if (index >= 0 && index < actions.size()) {
             actions[index]->setVisible(true); visible = true;
         }

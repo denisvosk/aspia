@@ -114,6 +114,8 @@ protected:
     virtual void onReceived(uint8_t channel_id, const base::ByteArray& buffer) = 0;
     virtual void onWritten(uint8_t channel_id, size_t pending) = 0;
 
+    // Server-authenticated Router identity for local administrative action audit.
+    const std::string& routerOperatorName() const { return channel_->routerOperatorName(); }
     std::shared_ptr<base::TcpChannelProxy> channelProxy();
     void sendMessage(uint8_t channel_id, base::ByteArray&& buffer);
     void sendMessage(uint8_t channel_id, const google::protobuf::MessageLite& message);

@@ -4,9 +4,10 @@ The Diagnostics tab retains its source checkboxes. Diagnostic source defaults mi
 enabled under the verified Router-administrator policy; saving the sources records
 `DiagnosticPolicyVersion=1`, so subsequent explicit opt-outs survive upgrades.
 
-`AutomaticCleanupEnabled` is separate and **false by default**. Installation and upgrade
-never delete files. After an administrator enables it, the running Host service checks
-within a minute, then no more than once per seven days. Missed runs are attempted when the
+`AutomaticCleanupEnabled` is **true when the setting is absent** (new installation or an
+older Host without this setting). An explicitly saved false remains false on every upgrade;
+malformed saved values fail closed. No installer deletion hook is used. The running Host
+service checks within a minute, then no more than once per seven days. Missed runs are attempted when the
 service is running again. Turning it off interrupts an active helper within approximately
 one second (apart from an in-progress kernel filesystem operation).
 
@@ -63,3 +64,16 @@ unbounded per-file journal.
   isolation, local setting opt-in, service stop, reparse-race resistance and one pilot
   machine still require native release validation; a portable policy pass alone is not
   sufficient evidence that system cleanup is ready to enable fleet-wide.
+
+## Administrative manual cleanup
+
+`cleanup.v1` is an additive SystemInfo request with a single boolean `run`, never a path.
+Both status reads and runs require current Router administrator confirmation plus the
+normal authenticated Host SystemInfo permission. Manual runs also require the local cleanup
+setting to be enabled. They bypass only the weekly schedule; all age, filesystem, resource,
+mutex and opt-out rules above remain in force. Per-session requests are rate limited and
+there is no queue. The same isolated helper runs at low priority. Disconnecting the session
+cancels its helper; disabling cleanup stops it within roughly one second. Status and
+logical deletion counts are returned. The authenticated Router operator, Host login,
+session identifier and result are written to the Host service log; no passwords or raw
+file contents are logged. Returned status is reauthorized before delivery.

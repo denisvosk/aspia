@@ -1206,6 +1206,18 @@
     <message><source>Refresh now</source><translation>Обновить сейчас</translation></message>
     <message><source>Input activity and network traffic are separate indicators.</source><translation>Ввод и сетевой трафик — отдельные показатели.</translation></message>
     <message><source>Poll current activity and network load for this computer list. Event logs are not read by this timer.</source><translation>Опрос текущей активности и сетевой нагрузки выбранного списка компьютеров. Этот таймер не читает журналы событий.</translation></message>
+    <message>
+        <source>Last received computer name</source>
+        <translation>Последнее полученное имя компьютера</translation>
+    </message>
+    <message>
+        <source>Checked at %1; sample age: %2 seconds</source>
+        <translation>Опрос: %1; давность данных: %2 с</translation>
+    </message>
+    <message>
+        <source>Network resources</source>
+        <translation>Сетевые ресурсы</translation>
+    </message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1670,6 +1682,14 @@
     </message>
     <message><source>Diagnostics</source><translation>Диагностика</translation></message>
     <message><source>Current tool</source><translation>Текущий инструмент</translation></message>
+    <message>
+        <source>Statistics</source>
+        <translation>Статистика</translation>
+    </message>
+    <message>
+        <source>Network resources</source>
+        <translation>Сетевые ресурсы</translation>
+    </message>
 </context>
 <context>
     <name>console::MruAction</name>
@@ -2244,6 +2264,102 @@
     <message><source>Technical details (XML)</source><translation>Технические данные (XML)</translation></message>
     <message><source>Total / limit</source><translation>Всего / лимит</translation></message>
     <message><source>Windows did not provide a formatted message. Technical details remain available below.</source><translation>Windows не предоставила текст сообщения. Технические данные доступны ниже.</translation></message>
+    <message>
+        <source>Online</source>
+        <translation>В сети</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>Диск</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Размер</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Свободно</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Заполнение</translation>
+    </message>
+    <message>
+        <source>Disks</source>
+        <translation>Диски</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Проверка</translation>
+    </message>
+    <message>
+        <source>Protection and cleanup</source>
+        <translation>Защита и очистка</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Не в сети</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>System disk</source>
+        <translation>Системный диск</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Подключиться</translation>
+    </message>
+    <message>
+        <source>Clean temporary files...</source>
+        <translation>Очистить временные файлы…</translation>
+    </message>
+    <message>
+        <source>Remote cleanup</source>
+        <translation>Удалённая очистка</translation>
+    </message>
+    <message>
+        <source>Clean ETLLogs and Windows Temp on %1? Only eligible files older than 7 days will be removed.</source>
+        <translation>Очистить ETLLogs и Windows Temp на компьютере «%1»? Будут удалены только допустимые файлы старше 7 дней.</translation>
+    </message>
+    <message>
+        <source>Cleaning...</source>
+        <translation>Очистка…</translation>
+    </message>
+    <message>
+        <source>Cleanup started</source>
+        <translation>Очистка запущена</translation>
+    </message>
+    <message>
+        <source>Removed %1 files, %2; skipped %3</source>
+        <translation>Удалено файлов: %1, освобождено: %2; пропущено: %3</translation>
+    </message>
+    <message>
+        <source> (partial)</source>
+        <translation> (частично)</translation>
+    </message>
+    <message>
+        <source>Cleanup failed (Windows error %1)</source>
+        <translation>Ошибка очистки (код Windows %1)</translation>
+    </message>
+    <message>
+        <source>Cleanup is disabled in Host settings</source>
+        <translation>Очистка отключена в настройках Host</translation>
+    </message>
+    <message>
+        <source>Cleanup is already running or temporarily busy</source>
+        <translation>Очистка уже выполняется либо Host занят</translation>
+    </message>
+    <message>
+        <source>Cleanup is unavailable</source>
+        <translation>Очистка недоступна</translation>
+    </message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -2372,6 +2488,18 @@
     <message><source>%1 min</source><translation>%1 мин</translation></message>
     <message><source>Observed: %1</source><translation>Измерено: %1</translation></message>
     <message><source> (stale)</source><translation> (устарело)</translation></message>
+    <message>
+        <source>No activity - %1</source>
+        <translation>Нет активности · %1</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Сейчас</translation>
+    </message>
+    <message>
+        <source>Time since the last mouse or keyboard input. Inactive after 10 minutes.</source>
+        <translation>Время с последнего ввода мышью или клавиатурой. Нет активности — после 10 минут.</translation>
+    </message>
 </context>
 <context>
     <name>console::MonitoringWidget</name>
@@ -2504,6 +2632,62 @@
       <translation>Вход в Windows</translation>
     </message>
       <message><source>Latest observation in this Console: %1 (history is available offline)</source><translation>Последнее наблюдение в этой консоли: %1 (история доступна без подключения)</translation></message>
+    <message>
+        <source>Windows shutdown</source>
+        <translation>Завершение работы Windows</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Компьютер</translation>
+    </message>
+    <message>
+        <source>Connect to computer</source>
+        <translation>Подключиться к компьютеру</translation>
+    </message>
+    <message>
+        <source>Received: %1/s - Sent: %2/s</source>
+        <translation>Приём: %1/с — Передача: %2/с</translation>
+    </message>
+    <message>
+        <source>Received / sent - all network traffic</source>
+        <translation>Приём / передача — весь сетевой трафик</translation>
+    </message>
+    <message>
+        <source>Network details</source>
+        <translation>Сетевая активность подробно</translation>
+    </message>
+    <message>
+        <source>Input activity</source>
+        <translation>Активность ввода</translation>
+    </message>
+    <message>
+        <source>Observed</source>
+        <translation>Наблюдалось</translation>
+    </message>
+    <message>
+        <source>Received</source>
+        <translation>Получено</translation>
+    </message>
+    <message>
+        <source>Sent</source>
+        <translation>Отправлено</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Обновить</translation>
+    </message>
+    <message>
+        <source>Receiving: %1</source>
+        <translation>Получение: %1</translation>
+    </message>
+    <message>
+        <source>Select a computer</source>
+        <translation>Выберите компьютер</translation>
+    </message>
+    <message>
+        <source>Windows starts: %1    Shutdowns: %2    Logons: %3    Locks: %4    Remote connections: %5</source>
+        <translation>Запусков Windows: %1    Завершений: %2    Входов: %3    Блокировок: %4    Подключений: %5</translation>
+    </message>
 </context>
 
 <context>
@@ -2544,7 +2728,31 @@
       <source>Router administrator permission required</source>
       <translation>Нужны права администратора маршрутизатора</translation>
     </message>
-  </context>
+      <message>
+        <source>No recorded samples in this period</source>
+        <translation>За этот период записей нет</translation>
+    </message>
+    <message>
+        <source>History has not been requested</source>
+        <translation>История ещё не запрошена</translation>
+    </message>
+    <message>
+        <source>Host cannot open its local history. Current counters are available.</source>
+        <translation>Хост не может открыть историю. Текущие показатели доступны.</translation>
+    </message>
+    <message>
+        <source>History folder is unavailable (Windows error %1)</source>
+        <translation>Папка истории недоступна (ошибка Windows %1)</translation>
+    </message>
+    <message>
+        <source>Host cannot open the history journal</source>
+        <translation>Хост не может открыть журнал истории</translation>
+    </message>
+    <message>
+        <source>History contains gaps; totals include received samples only</source>
+        <translation>В истории есть пробелы; итоги только по полученным данным</translation>
+    </message>
+</context>
 
 <context>
     <name>console::MonitoringRequest</name>
@@ -2598,4 +2806,413 @@
     </message>
   </context>
 
+<context>
+    <name>ConsoleUnits</name>
+    <message>
+        <source>/s</source>
+        <translation>/с</translation>
+    </message>
+    <message>
+        <source>%1 d.</source>
+        <translation>%1 д.</translation>
+    </message>
+    <message>
+        <source>%1 h.</source>
+        <translation>%1 ч.</translation>
+    </message>
+    <message>
+        <source>%1 min.</source>
+        <translation>%1 мин.</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>Б</translation>
+    </message>
+    <message>
+        <source>KB</source>
+        <translation>КБ</translation>
+    </message>
+    <message>
+        <source>MB</source>
+        <translation>МБ</translation>
+    </message>
+    <message>
+        <source>GB</source>
+        <translation>ГБ</translation>
+    </message>
+    <message>
+        <source>TB</source>
+        <translation>ТБ</translation>
+    </message>
+</context>
+<context>
+    <name>DiagnosticWidget</name>
+    <message>
+        <source>System</source>
+        <translation>Системный</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Online</source>
+        <translation>В сети</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Не в сети</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <source>Received</source>
+        <translation>Получено</translation>
+    </message>
+    <message>
+        <source>Router administrator access required</source>
+        <translation>Нужны права администратора Router</translation>
+    </message>
+    <message>
+        <source>Host is busy; try again</source>
+        <translation>Host занят — повторите позже</translation>
+    </message>
+    <message>
+        <source>Partial data; see details</source>
+        <translation>Неполные данные</translation>
+    </message>
+    <message>
+        <source>File changed or was already closed; refresh the list</source>
+        <translation>Файл изменился либо уже закрыт — обновите список</translation>
+    </message>
+    <message>
+        <source>Network resources unavailable on this Host</source>
+        <translation>Сетевые ресурсы на этом Host недоступны</translation>
+    </message>
+</context>
+<context>
+    <name>console::CleanupRequest</name>
+    <message>
+        <source>Cleanup request timed out; check the result before retrying</source>
+        <translation>Истекло время ожидания очистки. Проверьте результат перед повтором.</translation>
+    </message>
+    <message>
+        <source>This Host does not support remote cleanup</source>
+        <translation>Этот Host не поддерживает удалённую очистку</translation>
+    </message>
+    <message>
+        <source>Cleanup session ended</source>
+        <translation>Сеанс очистки завершён</translation>
+    </message>
+    <message>
+        <source>Host disconnected (code %1)</source>
+        <translation>Host отключился (код %1)</translation>
+    </message>
+    <message>
+        <source>Router connection timed out</source>
+        <translation>Истекло время подключения к Router</translation>
+    </message>
+    <message>
+        <source>Host is unavailable</source>
+        <translation>Компьютер недоступен</translation>
+    </message>
+    <message>
+        <source>Incompatible Host version</source>
+        <translation>Несовместимая версия Host</translation>
+    </message>
+    <message>
+        <source>Authentication or session permission denied (code %1)</source>
+        <translation>Отказано во входе или доступе к сеансу (код %1)</translation>
+    </message>
+    <message>
+        <source>Router connection failed</source>
+        <translation>Не удалось подключиться к Router</translation>
+    </message>
+</context>
+<context>
+    <name>console::NetworkResourcesRequest</name>
+    <message>
+        <source>Network resource request timed out</source>
+        <translation>Истекло время ожидания сетевых ресурсов</translation>
+    </message>
+    <message>
+        <source>This Host does not support network resources, or returned an invalid response</source>
+        <translation>Этот Host не поддерживает сетевые ресурсы либо вернул некорректный ответ</translation>
+    </message>
+    <message>
+        <source>Invalid network resource response</source>
+        <translation>Некорректный ответ по сетевым ресурсам</translation>
+    </message>
+    <message>
+        <source>Network resource session ended</source>
+        <translation>Сеанс получения сетевых ресурсов завершён</translation>
+    </message>
+    <message>
+        <source>Host disconnected (code %1)</source>
+        <translation>Host отключился (код %1)</translation>
+    </message>
+    <message>
+        <source>Router connection timed out</source>
+        <translation>Истекло время подключения к Router</translation>
+    </message>
+    <message>
+        <source>Host is unavailable</source>
+        <translation>Компьютер недоступен</translation>
+    </message>
+    <message>
+        <source>Incompatible Host version</source>
+        <translation>Несовместимая версия Host</translation>
+    </message>
+    <message>
+        <source>Authentication or session permission denied (code %1)</source>
+        <translation>Отказано во входе или доступе к сеансу (код %1)</translation>
+    </message>
+    <message>
+        <source>Router connection failed</source>
+        <translation>Не удалось подключиться к Router</translation>
+    </message>
+</context>
+<context>
+    <name>console::NetworkResourcesWidget</name>
+    <message>
+        <source>Refresh list</source>
+        <translation>Обновить список</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Остановить</translation>
+    </message>
+    <message>
+        <source>File servers...</source>
+        <translation>Файловые серверы…</translation>
+    </message>
+    <message>
+        <source>Export CSV</source>
+        <translation>Экспорт в Excel (CSV)</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Компьютер</translation>
+    </message>
+    <message>
+        <source>ID / address</source>
+        <translation>ID / адрес</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Состояние</translation>
+    </message>
+    <message>
+        <source>Files found</source>
+        <translation>Найдено файлов</translation>
+    </message>
+    <message>
+        <source>Server / account</source>
+        <translation>Сервер / учётка</translation>
+    </message>
+    <message>
+        <source>Last check</source>
+        <translation>Последний опрос</translation>
+    </message>
+    <message>
+        <source>Whole group</source>
+        <translation>Вся группа</translation>
+    </message>
+    <message>
+        <source>Selected computer</source>
+        <translation>Выбранный компьютер</translation>
+    </message>
+    <message>
+        <source>All servers</source>
+        <translation>Все серверы</translation>
+    </message>
+    <message>
+        <source>Search file, account or computer</source>
+        <translation>Поиск по файлу, учётке или компьютеру</translation>
+    </message>
+    <message>
+        <source>ID</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Сервер</translation>
+    </message>
+    <message>
+        <source>File / path</source>
+        <translation>Файл / путь</translation>
+    </message>
+    <message>
+        <source>Network account</source>
+        <translation>Сетевая учётка</translation>
+    </message>
+    <message>
+        <source>Computer / IP</source>
+        <translation>Сетевое имя / IP</translation>
+    </message>
+    <message>
+        <source>Open files</source>
+        <translation>Открытые файлы</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Состояние</translation>
+    </message>
+    <message>
+        <source>Windows user</source>
+        <translation>Пользователь Windows</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Общая папка</translation>
+    </message>
+    <message>
+        <source>Network accounts</source>
+        <translation>Сетевые учётки</translation>
+    </message>
+    <message>
+        <source>Refresh the group. Open-file lists are read from Hosts installed on the file servers; user account metadata is read from workstations.</source>
+        <translation>Обновите список. Открытые файлы получаем с файловых серверов с установленным Host, сетевые учётки — с рабочих компьютеров.</translation>
+    </message>
+    <message>
+        <source>File servers</source>
+        <translation>Файловые серверы</translation>
+    </message>
+    <message>
+        <source>Select file-server Hosts from the address book. They are queried regardless of the selected workstation group.</source>
+        <translation>Выберите файловые серверы из адресной книги. Они опрашиваются независимо от выбранной группы рабочих компьютеров.</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Группа</translation>
+    </message>
+    <message>
+        <source>Group result limit reached; select a smaller group</source>
+        <translation>Достигнут лимит данных — выберите меньшую группу</translation>
+    </message>
+    <message>
+        <source>Not checked</source>
+        <translation>Ещё не опрашивался</translation>
+    </message>
+    <message>
+        <source>Unmatched computer</source>
+        <translation>Не сопоставлен</translation>
+    </message>
+    <message>
+        <source>No unique match in this group. Technical name/IP is available in the last column.</source>
+        <translation>В группе нет однозначно подходящего компьютера. Сетевое имя или IP доступны в последней колонке.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Сохранена</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключена</translation>
+    </message>
+    <message>
+        <source>Files: %1. Accounts: %2. Unmatched computers: %3.</source>
+        <translation>Файлов: %1. Сетевых учёток: %2. Файлов без привязки к компьютеру: %3.</translation>
+    </message>
+    <message>
+        <source>No file-server data received. Select an updated Host using File servers...</source>
+        <translation>Данные файловых серверов не получены. Укажите сервер с обновлённым Host кнопкой «Файловые серверы…».</translation>
+    </message>
+    <message>
+        <source>Connect to computer</source>
+        <translation>Подключиться к компьютеру</translation>
+    </message>
+    <message>
+        <source>Select computer</source>
+        <translation>Выбрать компьютер</translation>
+    </message>
+    <message>
+        <source>Copy computer, account and path</source>
+        <translation>Скопировать компьютер, учётку и путь</translation>
+    </message>
+    <message>
+        <source>Force close file on server...</source>
+        <translation>Принудительно закрыть файл на сервере…</translation>
+    </message>
+    <message>
+        <source>Close this file handle on %1?
+
+Computer: %2
+Account: %3
+File: %4
+
+Unsaved changes may be lost. The application is not terminated and may reconnect.</source>
+        <translation>Закрыть это открытие файла на сервере %1?
+
+Компьютер: %2
+Учётка: %3
+Файл: %4
+
+Несохранённые изменения могут потеряться. Приложение останется запущенным и может подключиться снова.</translation>
+    </message>
+    <message>
+        <source>Force close file</source>
+        <translation>Принудительное закрытие файла</translation>
+    </message>
+    <message>
+        <source>Close file result</source>
+        <translation>Результат закрытия файла</translation>
+    </message>
+    <message>
+        <source>The selected file handle was closed. Refresh the list.</source>
+        <translation>Выбранное открытие файла закрыто. Обновите список.</translation>
+    </message>
+    <message>
+        <source>Refresh required after close request</source>
+        <translation>После запроса закрытия нужно обновить список</translation>
+    </message>
+    <message>
+        <source>Export network resources</source>
+        <translation>Экспорт сетевых ресурсов</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Ошибка экспорта</translation>
+    </message>
+</context>
+<context>
+    <name>MonitoringWidget</name>
+    <message>
+        <source>B</source>
+        <translation>Б</translation>
+    </message>
+    <message>
+        <source>KB</source>
+        <translation>КБ</translation>
+    </message>
+    <message>
+        <source>MB</source>
+        <translation>МБ</translation>
+    </message>
+    <message>
+        <source>GB</source>
+        <translation>ГБ</translation>
+    </message>
+    <message>
+        <source>TB</source>
+        <translation>ТБ</translation>
+    </message>
+    <message>
+        <source>%1 d %2 h %3 min</source>
+        <translation>%1 д. %2 ч. %3 мин.</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 ч. %2 мин.</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 мин.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 с</translation>
+    </message>
+</context>
 </TS>

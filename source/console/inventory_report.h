@@ -24,6 +24,9 @@ struct InventoryTarget
     QString address;
     quint64 host_id = 0;
     client::Config config;
+    QString local_name;
+    QStringList local_addresses;
+    int online_state = -1;
 };
 
 // The endpoint key is scoped to the router, not to a user name or a book alias.

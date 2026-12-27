@@ -201,6 +201,10 @@ bool Server::start()
 
     authenticator_manager_ =
         std::make_unique<base::ServerAuthenticatorManager>(task_runner_, this);
+    // Original 2.7 Console rejects a newer full build even though the management
+    // wire operations are unchanged. Advertise a compatible 2.7 maintenance wire
+    // version only; peer identity, permissions and installed version stay intact.
+    authenticator_manager_->setRouterVersionCompatibility(true);
     authenticator_manager_->setPrivateKey(private_key);
     authenticator_manager_->setUserList(std::move(user_list));
     authenticator_manager_->setAnonymousAccess(

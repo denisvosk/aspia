@@ -21,6 +21,7 @@ struct MonitoringMarker {
     qint64 utc = 0;
     proto::system_info::MonitoringEvent event;
 };
+constexpr quint32 kAllMonitoringSessions = 0xffffffffU;
 struct MonitoringRemoteInterval {
     qint64 from=0, to=0;
     quint32 role=0;
@@ -32,9 +33,10 @@ bool monitoringSessionEvent(const proto::system_info::MonitoringEvent&);
 struct MonitoringTotals {
     quint64 observed_seconds = 0, input_seconds = 0;
     quint64 rx_bytes = 0, tx_bytes = 0;
-    quint64 boots = 0, logons = 0, locks = 0;
+    quint64 boots = 0, shutdowns = 0, logons = 0, locks = 0;
 };
 MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord&, quint32 target_session);
+MonitoringPoint monitoringComputerPoint(const proto::system_info::MonitoringRecord&);
 MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>&, const QVector<MonitoringMarker>&,
                                    qint64 from, qint64 to);
 QString monitoringBytes(quint64 value);

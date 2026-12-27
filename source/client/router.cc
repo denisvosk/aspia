@@ -283,7 +283,8 @@ void Router::onTcpConnected()
             }
 
             const base::Version& client_version = base::Version::kCurrentFullVersion;
-            if (router_version > client_version)
+            if (router_version > client_version &&
+                base::compatibleHostHandshakeVersion(router_version, client_version) > client_version)
             {
                 LOG(LS_ERROR) << "Version mismatch (router: " << router_version.toString()
                               << " client: " << client_version.toString();

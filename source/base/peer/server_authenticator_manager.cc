@@ -70,6 +70,7 @@ void ServerAuthenticatorManager::addNewChannel(std::unique_ptr<TcpChannel> chann
         std::make_unique<ServerAuthenticator>(task_runner_);
     authenticator->setUserList(user_list_);
     authenticator->setHostVersionCompatibility(host_version_compatibility_);
+    authenticator->setRouterVersionCompatibility(router_version_compatibility_);
 
     if (!private_key_.empty())
     {

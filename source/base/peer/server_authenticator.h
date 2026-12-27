@@ -45,8 +45,9 @@ public:
     uint32_t allowedSessionTypes() const { return session_types_; }
     const User& authenticatedUser() const { return authenticated_user_; }
 
-    // Opt in only for the Host listener; Router/Relay handshakes remain unchanged.
+    // Opt in per listener. Version compatibility never changes account permissions.
     void setHostVersionCompatibility(bool enabled) { host_version_compatibility_ = enabled; }
+    void setRouterVersionCompatibility(bool enabled) { router_version_compatibility_ = enabled; }
 
     // Sets the user list.
     void setUserList(base::local_shared_ptr<UserListBase> user_list);
@@ -96,6 +97,7 @@ private:
     // Local snapshot of the account whose credentials were verified. Not wire data.
     User authenticated_user_;
     bool host_version_compatibility_ = false;
+    bool router_version_compatibility_ = false;
 
     KeyPair key_pair_;
     BigNum N_;

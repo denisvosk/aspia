@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
 #include <algorithm>
+#include <QCoreApplication>
 #include <limits>
 #include <map>
 namespace console {
@@ -25,7 +26,7 @@ QVector<MonitoringRemoteInterval> monitoringRemoteIntervals(const QVector<Monito
     auto unknown=[&](){for(const auto& item:pending)result.push_back(item.second);pending.clear();};
     for(const auto& marker:markers) {
         const auto& e=marker.event;
-        if(monitoringSessionEvent(e)&&e.session_id()!=target)continue;
+        if(target!=kAllMonitoringSessions&&monitoringSessionEvent(e)&&e.session_id()!=target)continue;
         if(e.kind()==E::REMOTE_START&&!e.connection_id().empty()) {
             // A missing END never implies that the session continued across missing history.
             pending[e.connection_id()]={marker.utc,marker.utc,e.router_role(),false,false};
@@ -34,10 +35,10 @@ QVector<MonitoringRemoteInterval> monitoringRemoteIntervals(const QVector<Monito
             const auto it=pending.find(e.connection_id());
             if(it!=pending.end()){from=it->second.from;pending.erase(it);}
             if(from>0&&from<=marker.utc)result.push_back({from,marker.utc,e.router_role(),e.exact_end(),false});
-        }else if(e.kind()==E::HOST_START||e.kind()==E::HOST_STOP||e.kind()==E::BOOT)unknown();
+        }else if(e.kind()==E::HOST_START||e.kind()==E::HOST_STOP||e.kind()==E::BOOT||e.kind()==E::SHUTDOWN)unknown();
     }
     for(const auto& remote:current.active_remote()) {
-        if(remote.session_id()!=target||remote.connection_id().empty()||remote.started_at()<=0||remote.started_at()>current.time_utc())continue;
+        if((target!=kAllMonitoringSessions&&remote.session_id()!=target)||remote.connection_id().empty()||remote.started_at()<=0||remote.started_at()>current.time_utc())continue;
         pending.erase(remote.connection_id());
         result.push_back({remote.started_at(),current.time_utc(),remote.router_role(),true,true});
     }
@@ -54,6 +55,20 @@ MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord& reco
         p.observed=static_cast<quint16>(session.observed_5s()&4095);p.input=static_cast<quint16>(session.input_5s()&p.observed);break;
     }
     return p;
+}
+MonitoringPoint monitoringComputerPoint(const proto::system_info::MonitoringRecord& record) {
+    auto point=monitoringPoint(record,kAllMonitoringSessions);
+    // A computer timeline survives Windows logoff/logon and session ID changes.
+    // Multiple simultaneous sessions contribute the union of slots, never double time.
+    for(const auto& session:record.sample().sessions()) {
+        const quint16 observed=quint16(session.observed_5s()&4095);
+        point.observed|=observed;point.input|=quint16(session.input_5s()&observed);
+        if(session.input_known()) {
+            const auto idle=quint32(std::min<quint64>(session.idle_ms(),std::numeric_limits<quint32>::max()));
+            point.idle_ms=point.input_known?std::min(point.idle_ms,idle):idle;point.input_known=true;
+        }
+    }
+    return point;
 }
 MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const QVector<MonitoringMarker>& events,qint64 from,qint64 to) {
     MonitoringTotals total;
@@ -72,17 +87,23 @@ MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const Q
     }
     for(const auto& marker:events)if(marker.utc>=from&&marker.utc<to) {
         if(marker.event.kind()==proto::system_info::MonitoringEvent::BOOT)++total.boots;
+        if(marker.event.kind()==proto::system_info::MonitoringEvent::SHUTDOWN)++total.shutdowns;
         if(marker.event.kind()==proto::system_info::MonitoringEvent::LOGON)++total.logons;
         if(marker.event.kind()==proto::system_info::MonitoringEvent::LOCK)++total.locks;
     }
     return total;
 }
 QString monitoringBytes(quint64 value) {
-    const char* units[]={"B","KiB","MiB","GiB","TiB"};double n=double(value);int unit=0;
+    const char* units[]={"B","KB","MB","GB","TB"};double n=double(value);int unit=0;
     while(n>=1024&&unit<4){n/=1024;++unit;}
-    return QStringLiteral("%1 %2").arg(n,0,'f',unit?1:0).arg(QString::fromLatin1(units[unit]));
+    const auto name=QCoreApplication::translate("MonitoringWidget",units[unit]);
+    return QStringLiteral("%1 %2").arg(n,0,'f',unit?1:0).arg(name);
 }
 QString monitoringDuration(quint64 s) {
-    return QStringLiteral("%1:%2:%3").arg(s/3600).arg((s/60)%60,2,10,QLatin1Char('0')).arg(s%60,2,10,QLatin1Char('0'));
+    const auto days=s/86400,hours=(s/3600)%24,minutes=(s/60)%60;
+    if(days)return QCoreApplication::translate("MonitoringWidget","%1 d %2 h %3 min").arg(days).arg(hours).arg(minutes);
+    if(hours)return QCoreApplication::translate("MonitoringWidget","%1 h %2 min").arg(hours).arg(minutes);
+    if(minutes)return QCoreApplication::translate("MonitoringWidget","%1 min").arg(minutes);
+    return QCoreApplication::translate("MonitoringWidget","%1 s").arg(s);
 }
 }

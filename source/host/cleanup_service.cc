@@ -5,6 +5,7 @@
 #include "host/system_settings.h"
 #include "common/cleanup_policy.h"
 #include "base/files/base_paths.h"
+#include "base/task_runner.h"
 #include "build/build_config.h"
 
 #include <array>
@@ -89,12 +90,19 @@ bool isLocalSystem()
     return IsWellKnownSid(reinterpret_cast<TOKEN_USER*>(storage.data())->User.Sid, WinLocalSystemSid) != FALSE;
 }
 
-void collectIsolated(const std::atomic_bool& stopping)
+CleanupStatus collectIsolated(const std::atomic_bool& stopping, bool manual = false)
 {
+    static std::atomic_bool busy{false};
+    CleanupStatus failure;
+    failure.outcome = CleanupStatus::Outcome::FAILED;
+    failure.windows_error = ERROR_GEN_FAILURE;
+    if (busy.exchange(true)) { failure.windows_error = ERROR_BUSY; return failure; }
+    struct Release { std::atomic_bool& flag; ~Release() { flag = false; } } release{busy};
     std::filesystem::path folder;
-    if (!base::BasePaths::currentExecDir(&folder)) return;
+    if (!base::BasePaths::currentExecDir(&folder)) return failure;
     const auto executable = folder / L"aspia_host_service.exe";
     std::wstring command = L"\"" + executable.native() + L"\" --cleanup-worker";
+    if (manual) command += L" --cleanup-manual";
     base::win::ScopedHandle job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
@@ -102,26 +110,33 @@ void collectIsolated(const std::atomic_bool& stopping)
     limits.ProcessMemoryLimit = 128 * 1024 * 1024;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
     if (!job.isValid() || !SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
-        &limits, sizeof(limits))) return;
+        &limits, sizeof(limits))) return failure;
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process_info{};
     if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
         CREATE_NO_WINDOW | CREATE_SUSPENDED | IDLE_PRIORITY_CLASS, nullptr, folder.c_str(),
-        &startup, &process_info)) return;
+        &startup, &process_info)) return failure;
     base::win::ScopedHandle process(process_info.hProcess);
     base::win::ScopedHandle thread(process_info.hThread);
     if (!AssignProcessToJobObject(job.get(), process.get()) || ResumeThread(thread.get()) == DWORD(-1))
     {
         TerminateProcess(process.get(), 1);
-        return;
+        return failure;
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     bool disabled = false;
     unsigned ticks = 0;
     while (!stopping && std::chrono::steady_clock::now() < deadline)
     {
-        if (WaitForSingleObject(process.get(), 100) == WAIT_OBJECT_0) return;
+        if (WaitForSingleObject(process.get(), 100) == WAIT_OBJECT_0) {
+            DWORD exit_code = 1;
+            if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
+                failure.windows_error = exit_code == ERROR_BUSY ? ERROR_BUSY : ERROR_GEN_FAILURE;
+                return failure;
+            }
+            return readCleanupStatus();
+        }
         if (++ticks % 10 == 0 && !SystemSettings().automaticCleanupEnabled())
         {
             disabled = true;
@@ -140,6 +155,13 @@ void collectIsolated(const std::atomic_bool& stopping)
             writeStatus(status);
         }
     }
+    auto final_status = readCleanupStatus();
+    if (final_status.outcome == CleanupStatus::Outcome::RUNNING) {
+        // Termination may still be pending in a driver: never present that as success.
+        final_status.outcome = CleanupStatus::Outcome::FAILED;
+        final_status.windows_error = stopping || disabled ? ERROR_OPERATION_ABORTED : ERROR_TIMEOUT;
+    }
+    return final_status;
 }
 #endif
 
@@ -169,17 +191,17 @@ CleanupStatus readCleanupStatus()
     return status;
 }
 
-int runCleanupWorkerProcess()
+int runCleanupWorkerProcess(bool manual)
 {
 #if defined(OS_WIN)
     if (!isLocalSystem() || !SystemSettings().automaticCleanupEnabled()) return 1;
     base::win::ScopedHandle single(CreateMutexW(nullptr, FALSE, L"Global\\AspiaHostWeeklyCleanup"));
     if (!single.isValid()) return 1;
     const DWORD wait = WaitForSingleObject(single.get(), 0);
-    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return 1;
+    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return ERROR_BUSY;
     struct Unlock { HANDLE mutex; ~Unlock() { ReleaseMutex(mutex); } } unlock{ single.get() };
     const auto previous = readCleanupStatus();
-    if (!common::cleanup::due(utcNow(), previous.attempted_at)) return 0;
+    if (!manual && !common::cleanup::due(utcNow(), previous.attempted_at)) return 0;
     CleanupStatus status;
     status.attempted_at = utcNow();
     status.outcome = CleanupStatus::Outcome::RUNNING;
@@ -213,6 +235,76 @@ int runCleanupWorkerProcess()
 #else
     return 1;
 #endif
+}
+
+proto::system_info::CleanupReport cleanupReport()
+{
+    const auto state = readCleanupStatus();
+    proto::system_info::CleanupReport report;
+    report.set_status(proto::system_info::CleanupReport::SUCCESS);
+    report.set_enabled(SystemSettings().automaticCleanupEnabled());
+    report.set_outcome(static_cast<uint32_t>(state.outcome));
+    report.set_attempted_at(state.attempted_at);
+    report.set_completed_at(state.completed_at);
+    report.set_removed_bytes(state.removed_bytes);
+    report.set_deleted(state.deleted);
+    report.set_skipped(state.skipped);
+    report.set_visited(state.visited);
+    report.set_windows_error(state.windows_error);
+    return report;
+}
+
+struct CleanupTask::State {
+    std::shared_ptr<base::TaskRunner> runner;
+    std::atomic_bool stopping{false};
+    std::atomic_bool busy{false};
+};
+CleanupTask::CleanupTask(std::shared_ptr<base::TaskRunner> runner) : state_(std::make_shared<State>())
+{ state_->runner = std::move(runner); }
+CleanupTask::~CleanupTask()
+{
+    state_->stopping = true;
+    if (thread_.joinable()) thread_.join();
+}
+bool CleanupTask::run(std::function<void(proto::system_info::CleanupReport)> callback)
+{
+    if (!callback || state_->busy.exchange(true)) return false;
+    if (thread_.joinable()) thread_.join();
+    const auto state = state_;
+    try {
+        thread_ = std::thread([state, callback = std::move(callback)]() mutable {
+            using Report = proto::system_info::CleanupReport;
+            Report report;
+            try {
+#if defined(OS_WIN)
+                if (!SystemSettings().automaticCleanupEnabled()) report.set_status(Report::DISABLED);
+                else {
+                    const auto result = collectIsolated(state->stopping, true);
+                    report = cleanupReport();
+                    report.set_outcome(static_cast<uint32_t>(result.outcome));
+                    report.set_attempted_at(result.attempted_at);
+                    report.set_completed_at(result.completed_at);
+                    report.set_removed_bytes(result.removed_bytes);
+                    report.set_deleted(result.deleted);
+                    report.set_skipped(result.skipped);
+                    report.set_visited(result.visited);
+                    report.set_windows_error(result.windows_error);
+                    report.set_status(result.windows_error == ERROR_BUSY ? Report::BUSY :
+                        result.outcome == CleanupStatus::Outcome::FAILED ? Report::UNAVAILABLE : Report::SUCCESS);
+                }
+#else
+                report.set_status(Report::UNAVAILABLE);
+#endif
+            } catch (...) { report.Clear(); report.set_status(Report::UNAVAILABLE); }
+            try {
+                state->runner->postTask([state, callback = std::move(callback), report = std::move(report)]() mutable {
+                    state->busy = false;
+                    if (!state->stopping) callback(std::move(report));
+                });
+            } catch (...) { state->busy = false; }
+        });
+    } catch (...) { state_->busy = false; return false; }
+    return true;
 }
 
 CleanupService::~CleanupService() { stop(); }

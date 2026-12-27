@@ -38,7 +38,7 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
     }
     if(changed)stop();
     targets_=std::move(unique);
-    if(enabled_&&changed)refresh(history_enabled_);
+    if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
 }
 void MonitoringController::setEnabled(bool enabled) {
     enabled_=enabled;
@@ -47,7 +47,7 @@ void MonitoringController::setEnabled(bool enabled) {
     emit pollingChanged();
 }
 void MonitoringController::setIntervalSeconds(int seconds) {
-    interval_seconds_=std::clamp(seconds,10,3600);
+    interval_seconds_=std::clamp(seconds,1,3600);
     if(enabled_)refresh_timer_.start(interval_seconds_*1000);
     emit pollingChanged();
 }
@@ -72,6 +72,15 @@ QVector<MonitoringPoint> MonitoringController::points(const QString& key)const{c
 QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.markers:QVector<MonitoringMarker>();}
 QString MonitoringController::status(const QString& key)const{return entries_.value(key).error;}
 bool MonitoringController::historyGap(const QString& key)const{return entries_.value(key).gap;}
+bool MonitoringController::historyReceived(const QString& key)const{return entries_.value(key).history_received;}
+QString MonitoringController::historyStatus(const QString& key)const {
+    const auto entry=entries_.value(key);
+    if(!entry.error.isEmpty())return entry.error;
+    if(!entry.history_note.isEmpty())return entry.history_note;
+    if(!entry.history_received)return tr("History has not been requested");
+    if(entry.points.isEmpty())return tr("No recorded samples in this period");
+    return QString();
+}
 QString MonitoringController::archiveStatus()const {
     if(archive_loading_)return tr("Loading protected local history");
     return archive_available_?tr("Local history is protected for this Windows account; retention: 35 days / 128 MiB"):
@@ -86,15 +95,14 @@ void MonitoringController::restore(const QString& scope,const Report& report,qin
     auto& entry=restored_[scope];const auto journal=QString::fromStdString(report.journal_id());
     if(!entry.journal.isEmpty()&&entry.journal!=journal)entry=Entry();
     entry.scope=scope;entry.authorized=true;entry.journal=journal;entry.from=entry.from?std::min(entry.from,from):from;
-    entry.cursor=std::max<quint64>(entry.cursor,report.next_seq());entry.gap=entry.gap||report.gap();
+    entry.cursor=std::max<quint64>(entry.cursor,report.next_seq());entry.gap=entry.gap||report.gap();entry.history_received=true;
     for(const auto& record:report.records()) {
         if(record.has_sample()) {
-            auto point=monitoringPoint(record,report.target_session_id());
+            auto point=monitoringComputerPoint(record);
             auto it=std::lower_bound(entry.points.begin(),entry.points.end(),point.seq,[](const MonitoringPoint& p,quint64 seq){return p.seq<seq;});
             if(it==entry.points.end()||it->seq!=point.seq)entry.points.insert(it,point);
         }
         if(record.has_event()) {
-            if(monitoringSessionEvent(record.event())&&record.event().session_id()!=report.target_session_id())continue;
             MonitoringMarker marker;marker.seq=record.seq();marker.utc=record.time_utc();marker.event=record.event();
             auto it=std::lower_bound(entry.markers.begin(),entry.markers.end(),marker.seq,[](const MonitoringMarker& p,quint64 seq){return p.seq<seq;});
             if(it==entry.markers.end()||it->seq!=marker.seq)entry.markers.insert(it,marker);
@@ -153,41 +161,55 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         entry.latest.set_status(report.status());
         emit resultChanged(work->target.key);finish(work);return;
     }
+    work->busy_retries=0;
     entry.error.clear();entry.authorized=true;entry.latest=report;entry.latest.clear_records();
     const auto journal=QString::fromStdString(report.journal_id());
-    if(!entry.journal.isEmpty()&&entry.journal!=journal) {
+    if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {
         entry.points.clear();entry.markers.clear();entry.cursor=0;entry.gap=true;
     }
-    entry.journal=journal;entry.gap=entry.gap||report.gap();
+    // Temporary Host storage failure must not erase already downloaded history.
+    if(!journal.isEmpty())entry.journal=journal;
+    entry.gap=entry.gap||report.gap();
     if(work->history) {
+        entry.history_received=true;
+        entry.history_note.clear();
+        const auto note=QString::fromStdString(report.note());
+        if(report.journal_id().empty()) {
+            entry.history_note=tr("Host cannot open its local history. Current counters are available.");
+            if(note.startsWith(QStringLiteral("history.directory:")))
+                entry.history_note=tr("History folder is unavailable (Windows error %1)").arg(note.mid(18));
+            else if(note==QStringLiteral("history.journal"))
+                entry.history_note=tr("Host cannot open the history journal");
+        } else if(report.gap()) entry.history_note=tr("History contains gaps; totals include received samples only");
         for(const auto& record:report.records()) {
             if(record.has_sample()) {
-                const auto point=monitoringPoint(record,report.target_session_id());
+                const auto point=monitoringComputerPoint(record);
                 auto it=std::lower_bound(entry.points.begin(),entry.points.end(),point.seq,
                     [](const MonitoringPoint& p,quint64 seq){return p.seq<seq;});
                 if(it==entry.points.end()||it->seq!=point.seq)entry.points.insert(it,point);
             }
             if(record.has_event()) {
                 const auto& event=record.event();
-                if(monitoringSessionEvent(event)&&event.session_id()!=report.target_session_id())continue;
                 MonitoringMarker marker;marker.seq=record.seq();marker.utc=record.time_utc();marker.event=event;
                 auto it=std::lower_bound(entry.markers.begin(),entry.markers.end(),marker.seq,
                     [](const MonitoringMarker& p,quint64 seq){return p.seq<seq;});
                 if(it==entry.markers.end()||it->seq!=marker.seq)entry.markers.insert(it,marker);
             }
         }
-        if(report.next_seq()<work->previous_cursor&&!report.gap()) {
+        if(!journal.isEmpty()&&report.next_seq()<work->previous_cursor&&!report.gap()) {
             entry.error=tr("Host returned an invalid history cursor");emit resultChanged(work->target.key);finish(work);return;
         }
-        entry.cursor=report.next_seq();
-        if(archive_&&(report.records_size()||entry.cursor!=work->previous_cursor)) {
+        if(!journal.isEmpty())entry.cursor=report.next_seq();
+        if(!journal.isEmpty()&&archive_&&(report.records_size()||entry.cursor!=work->previous_cursor)) {
             if(!archive_->append(entry.scope,report,entry.from))archive_available_=false;
         }
     }
     trimCache();emit resultChanged(work->target.key);
     // Bound one sweep. Next refresh continues from the same per-Console cursor.
     if(work->history&&report.more()&&++work->pages<32&&entry.cursor>work->previous_cursor) {
-        QTimer::singleShot(100,this,[this,work](){next(work);});return;
+        // Host allows one bounded history page per second. A 100ms next-page
+        // request hit BUSY on every page and exhausted the old sweep-wide retry budget.
+        QTimer::singleShot(1100,this,[this,work](){next(work);});return;
     }
     if(report.more()){entry.error=tr("More history remains; the next refresh continues downloading");emit resultChanged(work->target.key);}
     finish(work);

@@ -84,6 +84,16 @@ list(APPEND SOURCE_CONSOLE
     fast_connect_dialog.ui
     import_export_util.cc
     import_export_util.h
+    cleanup_request.cc
+    cleanup_request.h
+    network_resources_widget.cc
+    network_resources_widget.h
+    network_resources_model.cc
+    network_resources_model.h
+    network_resources_request.cc
+    network_resources_request.h
+    ui_units.h
+    ui_metrics.h
     diagnostic_request.cc
     diagnostic_request.h
     diagnostic_report.cc
@@ -211,3 +221,9 @@ add_test(NAME aspia_diagnostic_report_tests COMMAND aspia_diagnostic_report_test
 add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc)
 target_link_libraries(aspia_monitoring_model_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
 add_test(NAME aspia_monitoring_model_tests COMMAND aspia_monitoring_model_tests)
+
+add_executable(aspia_network_resources_tests network_resources_model.cc network_resources_model_unittest.cc
+    inventory_report.cc ../client/client_config.cc ../client/router_config.cc)
+target_link_libraries(aspia_network_resources_tests PRIVATE aspia_proto aspia_base
+    Qt5::Core Qt5::Network GTest::gtest_main ${THIRD_PARTY_LIBS})
+add_test(NAME aspia_network_resources_tests COMMAND aspia_network_resources_tests)

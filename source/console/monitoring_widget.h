@@ -4,7 +4,7 @@
 #include "console/inventory_report.h"
 #include <QWidget>
 #include <QPointer>
-class QPlainTextEdit;
+
 class QComboBox;
 class QLabel;
 class QShowEvent;
@@ -19,8 +19,10 @@ public:
     QWidget* controlsWidget() const;
     void setTargets(QVector<InventoryTarget>);
     void selectEndpoint(const QString& key);
+    void setEndpointStatus(const QString& key,int online);
 signals:
     void endpointSelected(const QString& key);
+    void connectRequested(const QString& key);
 protected:
     void showEvent(QShowEvent*) final;
     void hideEvent(QHideEvent*) final;
@@ -29,7 +31,8 @@ private:
     void setPeriod(int days);
     MonitoringController* controller_;
     MonitoringTimeline* timeline_;
-    QPlainTextEdit* details_;
+    QWidget* network_detail_=nullptr;
+    QLabel *heading_=nullptr,*range_=nullptr,*input_=nullptr,*observed_=nullptr,*received_=nullptr,*sent_=nullptr,*events_=nullptr,*message_=nullptr;
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;
     QPointer<QLabel> status_;

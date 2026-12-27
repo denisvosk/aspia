@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Protobuf REQUIRED)
 find_package(SQLite3 REQUIRED)
-find_package(Qt5 REQUIRED COMPONENTS Core Widgets)
+find_package(Qt5 REQUIRED COMPONENTS Core Widgets Network)
 find_package(OpenSSL REQUIRED)
 find_package(GTest REQUIRED)
 find_path(ASIO_INCLUDE_DIR asio/ip/tcp.hpp REQUIRED)
@@ -44,13 +44,15 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/console/inventory_report_unittest.cc
     ${ROOT}/source/console/diagnostic_report.cc
     ${ROOT}/source/console/diagnostic_report_unittest.cc
+    ${ROOT}/source/console/network_resources_model.cc
+    ${ROOT}/source/console/network_resources_model_unittest.cc
     ${ROOT}/source/console/monitoring_model.cc
     ${ROOT}/source/console/monitoring_model_unittest.cc
     ${ROOT}/source/client/client_config.cc
     ${ROOT}/source/client/router_config.cc
     ${ROOT}/source/base/crypto/secure_memory.cc)
 target_include_directories(audit_inventory_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(audit_inventory_tests PRIVATE protobuf::libprotobuf-lite SQLite::SQLite3 Qt5::Core OpenSSL::Crypto GTest::gtest_main)
+target_link_libraries(audit_inventory_tests PRIVATE protobuf::libprotobuf-lite SQLite::SQLite3 Qt5::Core Qt5::Network OpenSSL::Crypto GTest::gtest_main)
 enable_testing()
 add_test(NAME audit_inventory_tests COMMAND audit_inventory_tests)
 
@@ -61,6 +63,15 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/client/ui/router_manager/session_audit_widget.cc
     ${ROOT}/source/client/ui/router_manager/session_audit_widget.h
     ${ROOT}/source/console/inventory_dialog.cc
+    ${ROOT}/source/console/cleanup_request.cc
+    ${ROOT}/source/console/cleanup_request.h
+    ${ROOT}/source/console/network_resources_request.cc
+    ${ROOT}/source/console/network_resources_request.h
+    ${ROOT}/source/console/network_resources_widget.cc
+    ${ROOT}/source/console/network_resources_widget.h
+    ${ROOT}/source/console/network_resources_model.cc
+    ${ROOT}/source/host/network_resources_collector.cc
+    ${ROOT}/source/host/network_resources_windows.cc
     ${ROOT}/source/console/diagnostic_request.cc
     ${ROOT}/source/console/diagnostic_request.h
     ${ROOT}/source/console/diagnostic_widget.cc
@@ -93,7 +104,7 @@ add_library(audit_widget_syntax OBJECT
 target_sources(audit_widget_syntax PRIVATE ${ROOT}/source/console/monitoring_archive.cc)
 set_target_properties(audit_widget_syntax PROPERTIES AUTOMOC ON)
 target_include_directories(audit_widget_syntax PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
-target_link_libraries(audit_widget_syntax PRIVATE Qt5::Widgets protobuf::libprotobuf-lite OpenSSL::Crypto)
+target_link_libraries(audit_widget_syntax PRIVATE Qt5::Widgets Qt5::Network protobuf::libprotobuf-lite OpenSSL::Crypto)
 add_dependencies(audit_widget_syntax audit_inventory_tests)
 
 # Standalone connection UX: cheap local/Ubuntu gates before the Windows package jobs.

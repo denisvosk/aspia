@@ -38,6 +38,7 @@ class ComputerItem;
 class DiagnosticWidget;
 class MonitoringController;
 class MonitoringWidget;
+class NetworkResourcesWidget;
 
 class AddressBookTab final
     : public QWidget,
@@ -76,6 +77,7 @@ public:
     QTabWidget* toolTabs();
     DiagnosticWidget* diagnosticsWidget() const { return diagnostics_; }
     QVector<QWidget*> toolControls();
+    int activeToolIndex() const;
     MonitoringController* monitoringController() const { return monitoring_; }
     QVector<InventoryTarget> currentInventoryTargets();
     ComputerTree* computerTree() const { return ui.tree_computer; }
@@ -93,6 +95,8 @@ public slots:
     void startOnlineChecker();
     void stopOnlineChecker();
     void showDiagnostics();
+    void showStatistics();
+    void showNetworkResources();
 
 signals:
     void sig_addressBookChanged(bool changed);
@@ -143,6 +147,9 @@ private:
     static void showSaveError(QWidget* parent, const QString& message);
 
     void updateDiagnosticIcons();
+    void connectEndpoint(const QString& key);
+    void openTool(QWidget* widget, const QString& title);
+    void updateEndpointIdentity(const QString& key, const QString& name, const QStringList& addresses, int online);
     void ensureDiagnostics();
     void updateMonitoring(const QString& key = QString());
     Ui::AddressBookTab ui;
@@ -150,6 +157,8 @@ private:
     DiagnosticWidget* diagnostics_ = nullptr;
     MonitoringController* monitoring_ = nullptr;
     MonitoringWidget* statistics_ = nullptr;
+    NetworkResourcesWidget* network_resources_ = nullptr;
+    QHash<QString, InventoryTarget> endpoint_identity_;
     QWidget* monitoring_controls_ = nullptr;
     // Endpoint-scoped evidence survives group switches until a newer online result
     // or an authenticated monitoring response proves that the endpoint is back.

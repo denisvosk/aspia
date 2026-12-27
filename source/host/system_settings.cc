@@ -512,6 +512,9 @@ void SystemSettings::setDiagnosticShadowDays(int days)
 
 bool SystemSettings::automaticCleanupEnabled() const
 {
+    // Missing means the feature has never been configured (fresh install or older Host).
+    // An explicitly saved false, including in 4934, remains false on every upgrade.
+    if (settings_.constMap().find("AutomaticCleanupEnabled") == settings_.constMap().end()) return true;
     return settings_.get<bool>("AutomaticCleanupEnabled", false);
 }
 void SystemSettings::setAutomaticCleanupEnabled(bool enabled)

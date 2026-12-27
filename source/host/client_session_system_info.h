@@ -22,6 +22,8 @@
 #include "base/macros_magic.h"
 #include "host/client_session.h"
 #include "host/diagnostic_collector.h"
+#include "host/cleanup_service.h"
+#include "host/network_resources_collector.h"
 #include <chrono>
 
 namespace host {
@@ -41,11 +43,19 @@ protected:
 private:
     void sendDiagnosticReport(proto::system_info::DiagnosticsReport report, uint32_t channel, bool completed = true);
     void onMonitoringRequest(const proto::system_info::MonitoringRequest& request);
+    void onCleanupRequest(const proto::system_info::CleanupRequest& request);
+    void onNetworkResourcesRequest(const proto::system_info::NetworkResourcesRequest& request);
+    bool cleanup_inflight_ = false;
+    bool network_inflight_ = false;
     bool diagnostic_inflight_ = false;
     bool monitoring_inflight_ = false;
     DiagnosticCollector diagnostics_;
+    CleanupTask cleanup_;
+    NetworkResourcesCollector network_resources_;
     std::shared_ptr<base::TaskRunner> monitor_runner_;
     std::shared_ptr<int> monitor_lifetime_ = std::make_shared<int>(0);
+    std::chrono::steady_clock::time_point last_cleanup_request_;
+    std::chrono::steady_clock::time_point last_network_request_;
     std::chrono::steady_clock::time_point last_monitor_request_;
     std::chrono::steady_clock::time_point last_diagnostic_request_;
     DISALLOW_COPY_AND_ASSIGN(ClientSessionSystemInfo);

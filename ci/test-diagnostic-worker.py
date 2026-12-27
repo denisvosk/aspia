@@ -23,10 +23,18 @@ def main():
     service, protoc, schema, config = (p.resolve(strict=True) for p in (args.service, args.protoc, args.schema, args.config))
     original = config.read_bytes()
     settings = json.loads(original.decode('utf-8-sig'))
+    # These read-only fixtures must never activate maintenance on the build runner.
+    settings['AutomaticCleanupEnabled'] = 'false'
 
-    def request(modules, channel, limit=5, before=0):
-        settings['DiagnosticPolicyVersion'] = '1'
-        settings['DiagnosticModules'] = str(modules)
+    def request(modules, channel, limit=5, before=0, policy=1):
+        if policy is None:
+            settings.pop('DiagnosticPolicyVersion', None)
+        else:
+            settings['DiagnosticPolicyVersion'] = str(policy)
+        if modules is None:
+            settings.pop('DiagnosticModules', None)
+        else:
+            settings['DiagnosticModules'] = str(modules)
         prepared = json.dumps(settings, ensure_ascii=False).encode('utf-8')
         config.write_bytes(prepared)
         code, payload, _ = probe.run_bounded([service, f'--diagnostics-stdout={channel},1,{before},{limit}'],
@@ -43,6 +51,12 @@ def main():
         return text.decode('utf-8')
 
     try:
+        fresh = request(None, 0, policy=None)
+        if not re.search(r'^enabled_modules: 63\r?$', fresh, re.M):
+            raise RuntimeError('Fresh diagnostic settings must enable all sources')
+        migrated = request(0, 0, policy=0)
+        if not re.search(r'^enabled_modules: 63\r?$', migrated, re.M):
+            raise RuntimeError('Legacy Host opt-in settings must migrate once to Router-admin defaults')
         disabled = request(0, 0)
         if not re.search(r'^status: DISABLED\r?$', disabled, re.M) or re.search(r'^(events|checks) \{', disabled, re.M):
             raise RuntimeError('Disabled modules leaked diagnostic data')
@@ -70,8 +84,20 @@ def main():
             again = request(16, 1, limit=1, before=record + 1)
             if str(record) not in re.findall(r'^  record_id: (\d+)\r?$', again, re.M):
                 raise RuntimeError('A retained event was unavailable to an independent second read')
+        # Exercise the actual installed Windows SMB helper in its bounded child
+        # process. It enumerates metadata and rejects four invalid close requests
+        # before any NetFileClose call; no test share or file is created/closed.
+        prepared = config.read_bytes()
+        code, payload, _ = probe.run_bounded([service, '--network-resources-self-test'],
+            timeout=60, stdout_limit=4096, cwd=service.parent)
+        marker = b'network-resources-native: passed (bounded metadata and invalid-close rejection)'
+        if code or marker not in payload.splitlines():
+            raise RuntimeError(f'Installed network-resource self-test failed: code={code}')
+        if config.read_bytes() != prepared:
+            raise RuntimeError('Network-resource self-test changed Host settings')
         # No raw host names, paths or native event text in public CI output.
         print('Installed diagnostic helper: opt-out, source policy, system volume, full version and native event bounds passed.')
+        print('Installed network-resource helper: bounded metadata and invalid-close rejection passed.')
     finally:
         config.write_bytes(original)
 

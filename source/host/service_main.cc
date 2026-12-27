@@ -29,6 +29,7 @@
 #include "host/inventory_collector.h"
 #include "host/diagnostic_collector.h"
 #include "host/cleanup_service.h"
+#include "host/network_resources_collector.h"
 #include "host/monitor_service.h"
 #include "host/host_key_storage.h"
 #include "host/service.h"
@@ -303,7 +304,11 @@ int hostServiceMain(int argc, wchar_t* argv[])
     if (command_line->hasSwitch(u"monitoring-self-test"))
         return integrityCheck() ? runMonitoringSelfTest() : 1;
     if (command_line->hasSwitch(u"cleanup-worker"))
-        return integrityCheck() ? runCleanupWorkerProcess() : 1;
+        return integrityCheck() ? runCleanupWorkerProcess(command_line->hasSwitch(u"cleanup-manual")) : 1;
+    if (command_line->hasSwitch(u"network-resources-stdout"))
+        return integrityCheck() ? runNetworkResourcesCollectorProcess() : 1;
+    if (command_line->hasSwitch(u"network-resources-self-test"))
+        return integrityCheck() ? runNetworkResourcesSelfTest() : 1;
     if (command_line->hasSwitch(u"inventory-stdout"))
         return integrityCheck() ? runInventoryCollectorProcess() : 1;
 

@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <mutex>
 #include <thread>
+#include <functional>
+#include <memory>
+#include "proto/system_info.pb.h"
+namespace base { class TaskRunner; }
 
 namespace host {
 
@@ -24,7 +28,20 @@ struct CleanupStatus {
 
 // Read-only, bounded status read. No Host configuration is written by background maintenance.
 CleanupStatus readCleanupStatus();
-int runCleanupWorkerProcess();
+int runCleanupWorkerProcess(bool manual = false);
+proto::system_info::CleanupReport cleanupReport();
+
+// One asynchronous, fixed-root manual run. Destruction cancels the bounded worker.
+class CleanupTask final {
+public:
+    explicit CleanupTask(std::shared_ptr<base::TaskRunner> runner);
+    ~CleanupTask();
+    bool run(std::function<void(proto::system_info::CleanupReport)> callback);
+private:
+    struct State;
+    std::shared_ptr<State> state_;
+    std::thread thread_;
+};
 
 class CleanupService final {
 public:

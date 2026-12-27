@@ -53,6 +53,20 @@ TEST(VersionTest, CompatibleHostHandshakeVersion)
     EXPECT_EQ(newer_host, compatibleHostHandshakeVersion(newer_host, Version(2, 7, 0)));
 }
 
+TEST(VersionTest, CompatibleRouterMaintenanceHandshake)
+{
+    using base::Version;
+    using base::compatibleHostHandshakeVersion;
+    const Version router(2, 7, 3, 5000);
+    // The legacy manager's exact check must permit every supported 2.7 peer.
+    for (const auto& console : {Version(2, 7, 0, 1234), Version(2, 7, 2, 4910),
+                               Version(2, 7, 3, 4934), Version(2, 7, 3, 5000)})
+        EXPECT_LE(compatibleHostHandshakeVersion(router, console), console);
+    // Never claim compatibility across an unverified protocol family.
+    EXPECT_EQ(router, compatibleHostHandshakeVersion(router, Version(2, 6, 0)));
+    EXPECT_EQ(Version(2, 8, 0), compatibleHostHandshakeVersion(Version(2, 8, 0), router));
+}
+
 TEST(VersionTest, ValueSemantics)
 {
     base::Version v1(u"1.2.3.4");

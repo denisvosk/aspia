@@ -17,6 +17,22 @@ TEST(MonitoringModel, SelectsRequestedWindowsSessionAndMasksUnknownInput) {
     const auto p=monitoringPoint(r,1);EXPECT_EQ(p.observed,3);EXPECT_EQ(p.input,1);EXPECT_EQ(p.idle_ms,500);EXPECT_EQ(p.rx_bytes,300);
     EXPECT_EQ(monitoringPoint(r,3).observed,0);
 }
+TEST(MonitoringModel, ComputerHistoryKeepsEarlierWindowsSessionsWithoutDoubleCounting) {
+    proto::system_info::MonitoringRecord r;r.set_seq(1);r.set_time_utc(60);r.mutable_sample()->set_duration_ms(60000);
+    auto* earlier=r.mutable_sample()->add_sessions();earlier->set_session_id(1);earlier->set_observed_5s(0x00f);earlier->set_input_5s(0x003);
+    auto* current=r.mutable_sample()->add_sessions();current->set_session_id(4);current->set_observed_5s(0x0fc);current->set_input_5s(0x084);
+    const auto point=monitoringComputerPoint(r);
+    EXPECT_EQ(point.observed,0x0ff);EXPECT_EQ(point.input,0x087);
+    const auto total=monitoringTotals({point},{},0,60);
+    EXPECT_EQ(total.observed_seconds,40);EXPECT_EQ(total.input_seconds,20);
+}
+TEST(MonitoringModel, AllSessionRemoteHistoryKeepsConnectionsAcrossLogons) {
+    QVector<MonitoringMarker> records={marker(1,10,Event::REMOTE_START,1,"old"),marker(2,20,Event::REMOTE_END,1,"old"),
+        marker(3,30,Event::REMOTE_START,4,"new"),marker(4,40,Event::REMOTE_END,4,"new")};
+    records[1].event.set_exact_end(true);records[3].event.set_exact_end(true);
+    const auto intervals=monitoringRemoteIntervals(records,{},kAllMonitoringSessions);
+    EXPECT_EQ(intervals.size(),2);EXPECT_EQ(monitoringRemoteIntervals(records,{},4).size(),1);
+}
 TEST(MonitoringModel, ClipsObservedIntervalsAndBytesWithoutFillingGaps) {
     MonitoringPoint p;p.utc=120;p.duration_ms=60000;p.network_known=true;p.rx_bytes=600;p.tx_bytes=120;
     p.observed=0xFFF;p.input=0x801;
@@ -30,6 +46,10 @@ TEST(MonitoringModel, DoesNotCallServiceRestartsOperatingSystemBoots) {
     const QVector<MonitoringMarker> records={marker(1,10,Event::HOST_START),marker(2,20,Event::HOST_STOP),
         marker(3,30,Event::BOOT),marker(4,40,Event::LOGON),marker(5,50,Event::LOCK),marker(6,60,Event::BOOT)};
     const auto total=monitoringTotals({},records,10,60);EXPECT_EQ(total.boots,1);EXPECT_EQ(total.logons,1);EXPECT_EQ(total.locks,1);
+}
+TEST(MonitoringModel, ShutdownIsNotHostStopAndDoesNotInventAReboot) {
+    const QVector<MonitoringMarker> records={marker(1,10,Event::HOST_STOP),marker(2,20,Event::SHUTDOWN),marker(3,30,Event::HOST_START)};
+    const auto total=monitoringTotals({},records,0,40);EXPECT_EQ(total.boots,0);EXPECT_EQ(total.shutdowns,1);
 }
 TEST(MonitoringModel, RemoteSessionsAreBoundToBinaryIdAndWindowsSession) {
     const std::string id("\0\xFF\xC0",3);

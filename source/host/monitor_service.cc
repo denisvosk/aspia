@@ -143,7 +143,7 @@ void MonitorService::observeInput(uint32_t session,bool known,uint64_t idle){
     inputs_[session]={known,idle,now};
 }
 void MonitorService::sessionEvent(uint32_t kind,uint32_t session){
-    if(kind>Event::BOOT)return;
+    if(kind>Event::SHUTDOWN)return;
     Record record;record.set_time_utc(QDateTime::currentSecsSinceEpoch());record.mutable_event()->set_kind(static_cast<Event::Kind>(kind));record.mutable_event()->set_session_id(session);
     std::lock_guard<std::mutex>lock(mutex_);if(stopping_||events_.size()>=256)return;events_.push_back(std::move(record));wake_.notify_one();
 }
@@ -168,22 +168,53 @@ void MonitorService::recordRemote(const proto::SessionAuditRecord& source,uint32
 void MonitorService::run(){
 #if defined(OS_WIN)
     SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
-    std::filesystem::path folder;std::unique_ptr<common::MonitorJournal> journal;HANDLE directory=INVALID_HANDLE_VALUE;
-    struct Guards {std::vector<HANDLE> values;~Guards(){for(auto h:values)if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);}} guards;
-    if(base::BasePaths::commonAppData(&folder)) {
-        const auto program_data=folder;
-        folder/=L"AspiaMonitoring";directory=monitoring_storage::openDirectory(program_data,folder,&guards.values);
-        if(directory!=INVALID_HANDLE_VALUE)guards.values.push_back(directory);
-        if(directory!=INVALID_HANDLE_VALUE){journal=std::make_unique<common::MonitorJournal>(QString::fromStdWString(folder.wstring()),protect,unprotect);if(!journal->open())journal.reset();}
-    }
+    std::filesystem::path folder,program_data;
+    std::unique_ptr<common::MonitorJournal> journal;
+    struct Guards {
+        std::vector<HANDLE> values;
+        void clear(){for(auto h:values)if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);values.clear();}
+        ~Guards(){clear();}
+    } guards;
+    QString storage_note;
     bool storage_failed=false;
-    auto write=[&](Record record){if(!journal || !journal->append(record.time_utc(),QByteArray::fromStdString(record.SerializeAsString())))storage_failed=true;};
+    auto reopenStorage=[&]() {
+        journal.reset();guards.clear();
+        if(!base::BasePaths::commonAppData(&program_data)) {
+            storage_note=QStringLiteral("history.directory:%1").arg(GetLastError());return;
+        }
+        folder=program_data/L"AspiaMonitoring";
+        const HANDLE directory=monitoring_storage::openDirectory(program_data,folder,&guards.values);
+        if(directory==INVALID_HANDLE_VALUE) {
+            const DWORD error=GetLastError();
+            storage_note=QStringLiteral("history.directory:%1").arg(error);
+            LOG(LS_WARNING)<<"Monitoring history directory unavailable: "<<error;
+            guards.clear();return;
+        }
+        guards.values.push_back(directory);
+        journal=std::make_unique<common::MonitorJournal>(QString::fromStdWString(folder.wstring()),protect,unprotect);
+        if(!journal->open()) {
+            storage_note=QStringLiteral("history.journal");journal.reset();
+            LOG(LS_WARNING)<<"Monitoring journal could not be opened";return;
+        }
+        storage_note.clear();
+    };
+    reopenStorage();
+    auto storage_retry=Clock::now()+std::chrono::minutes(1);
+    auto write=[&](Record record){
+        if(!journal || !journal->append(record.time_utc(),QByteArray::fromStdString(record.SerializeAsString()))) {
+            storage_failed=true;
+            if(storage_note.isEmpty())storage_note=QStringLiteral("history.write");
+        }
+    };
     auto event=[&](Event::Kind kind){Record r;r.set_time_utc(QDateTime::currentSecsSinceEpoch());r.mutable_event()->set_kind(kind);write(std::move(r));};
     event(Event::HOST_START);
     // Boot is recorded only when observed near OS startup; service restart is not an OS reboot.
     if(GetTickCount64()<120000)event(Event::BOOT);
     Counters counters;Snapshot current,minute;unsigned sample_slots=0,cpu_count=0;uint64_t cpu_sum=0;
     auto last=Clock::now(),next=last;
+    // Only actual Windows session events establish a lock-state timestamp. Service
+    // startup or first polling observation must never be presented as an unlock.
+    std::map<uint32_t,std::pair<uint32_t,qint64>> state_changes;
     while(true) {
         std::deque<Record> events;std::deque<Query> queries;std::map<uint32_t,Input> inputs;std::map<std::string,proto::system_info::MonitoringRemote> remote;
         bool exiting=false;
@@ -193,8 +224,20 @@ void MonitorService::run(){
             events.swap(events_);queries.swap(queries_);inputs=inputs_;remote=active_remote_;
             exiting=stopping_;
         }
-        for(auto& r:events)write(std::move(r));
+        for(auto& r:events) {
+            const auto& e=r.event();
+            if(e.kind()==Event::LOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_LOCKED,r.time_utc()};
+            else if(e.kind()==Event::UNLOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_UNLOCKED,r.time_utc()};
+            else if(e.kind()==Event::LOGOFF)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_SIGNED_OUT,r.time_utc()};
+            else if(e.kind()==Event::LOGON)state_changes.erase(e.session_id());
+            write(std::move(r));
+        }
         if(exiting)break;
+        if(Clock::now()>=storage_retry && (!journal || !storage_note.isEmpty())) {
+            // A transient startup/storage failure must not disable history until a
+            // service restart. Reopen existing protected segments, never discard them.
+            reopenStorage();storage_retry=Clock::now()+std::chrono::minutes(1);
+        }
         if(Clock::now()>=next){
             const auto now=Clock::now();const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-last).count();last=now;next=now+std::chrono::seconds(5);
             // Sleep/provider stall creates a visible gap, not hours of fabricated observations.
@@ -203,10 +246,20 @@ void MonitorService::run(){
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
             for(const auto& entry:remote)*current.add_active_remote()=entry.second;
             for(auto& s:*current.mutable_sessions()) {
+                const auto changed=state_changes.find(s.session_id());
+                if(changed!=state_changes.end()) {
+                    if(changed->second.first==s.desktop_state())s.set_state_changed_at(changed->second.second);
+                    else state_changes.erase(changed);
+                }
                 const auto i=inputs.find(s.session_id());
                 if(i!=inputs.end() && now-i->second.received<std::chrono::seconds(12) && i->second.known){
                     s.set_input_known(true);s.set_idle_ms(i->second.idle+uint64_t(std::max<int64_t>(0,std::chrono::duration_cast<std::chrono::milliseconds>(now-i->second.received).count())));
                 }
+            }
+            for(auto it=state_changes.begin();it!=state_changes.end();) {
+                const bool present=std::any_of(current.sessions().begin(),current.sessions().end(),
+                    [&](const proto::system_info::MonitoringSession& session){return session.session_id()==it->first;});
+                if(!present)it=state_changes.erase(it);else ++it;
             }
             if(current.duration_ms()){
                 // Place observations by elapsed time, not number of callbacks. A delayed
@@ -224,6 +277,7 @@ void MonitorService::run(){
         for(auto& query:queries){
             Report report;report.set_status(Report::SUCCESS);*report.mutable_current()=current;report.set_target_session_id(query.session);
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
+            if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
                 report.set_journal_id(journal->identity().toStdString());report.set_oldest_seq(journal->oldest());
                 if(query.request.history()){
@@ -234,7 +288,7 @@ void MonitorService::run(){
                     report.set_next_seq(page.next);report.set_more(page.more);report.set_gap(report.gap()||page.gap);
                     for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);*report.add_records()=std::move(r);}
                 }
-            }else{report.set_note("Local protected history is unavailable; current counters only");if(query.request.history())report.set_gap(true);}
+            }else{if(report.note().empty())report.set_note("history.journal");if(query.request.history())report.set_gap(true);}
             if(query.callback)query.callback(std::move(report));
         }
     }
@@ -252,6 +306,27 @@ int runMonitoringSelfTest() {
         std::filesystem::path program_data;
         if (!base::BasePaths::commonAppData(&program_data) || !monitoring_storage::selfTest(program_data))
             return fail(10,"protected directory probe");
+        // Exercise the exact production composition: protected/pinned ProgramData
+        // directory + QSaveFile state + segment append/read. Separate directory and
+        // temporary-journal tests cannot detect interactions between these layers.
+        const auto pinned_path=program_data/(L"AspiaMonitoring-Journal-Test-"+
+            std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+        if(GetFileAttributesW(pinned_path.c_str())!=INVALID_FILE_ATTRIBUTES)return fail(11,"unique pinned journal path");
+        struct ProbeDirectory {
+            std::filesystem::path path;std::vector<HANDLE> handles;
+            ~ProbeDirectory(){for(auto h:handles)CloseHandle(h);if(!path.empty())QDir(QString::fromStdWString(path.wstring())).removeRecursively();}
+        } probe{{},{}};
+        const HANDLE pinned=monitoring_storage::openDirectory(program_data,pinned_path,&probe.handles);
+        if(pinned==INVALID_HANDLE_VALUE)return fail(12,"pin production-style journal directory");
+        probe.handles.push_back(pinned);probe.path=pinned_path;
+        {
+            common::MonitorJournal protected_journal(QString::fromStdWString(pinned_path.wstring()),protect,unprotect);
+            if(!protected_journal.open()||!protected_journal.append(QDateTime::currentSecsSinceEpoch(),QByteArray("pinned")))
+                return fail(13,"write journal inside pinned directory");
+            const auto page=protected_journal.read(0,0);
+            if(page.records.size()!=1||page.records.front().payload!=QByteArray("pinned"))
+                return fail(14,"read journal inside pinned directory");
+        }
         Counters counters; sampleNative(counters,0); Sleep(150);
         const auto sample=sampleNative(counters,150);
         if(!sample.cpu_known() || !sample.ram_total() || sample.cpu_permille()>1000 || sample.ram_used()>sample.ram_total())return fail(2,"native CPU/RAM counters");

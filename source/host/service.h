@@ -35,6 +35,7 @@ protected:
     // base::Service implementation.
     void onStart() final;
     void onStop() final;
+    void onShutdown() final;
 
 #if defined(OS_WIN)
     void onSessionEvent(base::win::SessionStatus status, base::SessionId session_id) final;
