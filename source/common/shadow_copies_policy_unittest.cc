@@ -58,3 +58,16 @@ TEST(ShadowCopiesPolicy, MutationTimeoutDoesNotClaimTheOperationWasUndone) {
     EXPECT_EQ(timeoutSeconds(request), kReadTimeoutSeconds);
 }
 }
+namespace common::shadow_copies {
+TEST(ShadowCopiesPolicy, LimitCannotBeZeroUnlimitedOrSmuggledIntoOtherActions) {
+    R request; request.set_action(R::SET_LIMIT); request.set_volume_id(kVolume);
+    EXPECT_FALSE(valid(request, false));
+    request.set_maximum_bytes(uint64_t(20) << 30); EXPECT_TRUE(valid(request, false));
+    request.set_allow_shrink(true); EXPECT_TRUE(valid(request, false));
+    EXPECT_TRUE(helperFailure(request).mutation_outcome_unknown());
+    request.set_action(R::CREATE); EXPECT_FALSE(valid(request, false));
+    request.Clear(); request.set_action(R::DELETE_SCHEDULE); request.set_volume_id(kVolume);
+    EXPECT_TRUE(valid(request, false)); EXPECT_TRUE(mutation(request));
+    request.set_catch_up(true); EXPECT_FALSE(valid(request, false));
+}
+}

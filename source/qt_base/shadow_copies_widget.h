@@ -9,6 +9,8 @@ class QCheckBox;
 class QTimeEdit;
 class QPushButton;
 class QLabel;
+class QDoubleSpinBox;
+class QComboBox;
 namespace qt_base {
 class ShadowCopiesWidget final : public QWidget {
     Q_OBJECT
@@ -33,6 +35,12 @@ private:
     bool local_ = false, busy_ = false, mutation_ = false;
     QTreeWidget* volumes_ = nullptr;
     QTreeWidget* snapshots_ = nullptr;
+    QCheckBox* catch_up_ = nullptr;
+    QDoubleSpinBox* limit_ = nullptr;
+    QComboBox* limit_unit_ = nullptr;
+    QPushButton* save_limit_ = nullptr;
+    QPushButton* delete_schedule_ = nullptr;
+    QLabel* schedule_info_ = nullptr;
     QCheckBox* enabled_ = nullptr;
     QTimeEdit* time_ = nullptr;
     QPushButton* refresh_ = nullptr;

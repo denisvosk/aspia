@@ -5,13 +5,16 @@ package proto.system_info;
 
 // IDs are canonical brace GUIDs, never filesystem paths or command fragments.
 message ShadowCopiesRequest {
-    enum Action { LIST = 0; CREATE = 1; SET_SCHEDULE = 2; OPEN_LOCAL = 3; }
+    enum Action { LIST = 0; CREATE = 1; SET_SCHEDULE = 2; OPEN_LOCAL = 3; SET_LIMIT = 4; DELETE_SCHEDULE = 5; }
     Action action = 1;
     string volume_id = 2;
     string snapshot_id = 3;
     bool enabled = 4;
     uint32 hour = 5; // Daily, Host local time; 0..23.
     uint32 minute = 6; // 0..59.
+    uint64 maximum_bytes = 7; // Explicit limit, >= 1 GiB. Never zero/unlimited.
+    bool allow_shrink = 8; // User acknowledged possible loss of existing snapshots.
+    bool catch_up = 9;
 }
 message ShadowCopyVolume {
     string id = 1;
@@ -37,6 +40,13 @@ message ShadowCopyVolume {
     bool schedule_last_result_known = 21;
     uint32 native_error = 22;
     string error_code = 23;
+    bool limit_editable = 24;
+    uint64 capacity_bytes = 25;
+    string storage_volume_id = 26;
+    string next_run_local = 27;
+    string last_run_local = 28;
+    bool catch_up = 29;
+    uint32 support_error = 30;
 }
 message ShadowCopyEntry {
     string id = 1;

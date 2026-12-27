@@ -2,6 +2,8 @@
 #include "qt_base/shadow_copies_widget.h"
 #include "common/shadow_copies_policy.h"
 #include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -61,11 +63,21 @@ ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* paren
     const int widths[] = {120, 160, 65, 100, 100, 100, 145, 180};
     for (int i = 0; i < 8; ++i) volumes_->setColumnWidth(i, widths[i]);
     auto* lower = new QWidget(split); auto* lower_layout = new QVBoxLayout(lower); lower_layout->setContentsMargins(0, 4, 0, 0);
+    auto* storage = new QHBoxLayout;
+    limit_ = new QDoubleSpinBox(this); limit_->setDecimals(2); limit_->setRange(1, 1048576); limit_->setValue(20);
+    limit_unit_ = new QComboBox(this); limit_unit_->addItems({tr("GB"), tr("% of volume")});
+    save_limit_ = new QPushButton(tr("Save storage limit"), this);
+    storage->addWidget(new QLabel(tr("Storage limit:"), this)); storage->addWidget(limit_); storage->addWidget(limit_unit_);
+    storage->addWidget(save_limit_); storage->addStretch(); lower_layout->addLayout(storage);
     auto* schedule = new QHBoxLayout;
     enabled_ = new QCheckBox(tr("Daily at"), this); time_ = new QTimeEdit(QTime(12, 0), this); time_->setDisplayFormat(QStringLiteral("HH:mm"));
     apply_ = new QPushButton(tr("Apply schedule"), this);
     schedule->addWidget(enabled_); schedule->addWidget(time_); schedule->addWidget(new QLabel(tr("Host local time"), this));
-    schedule->addWidget(apply_); schedule->addStretch(); lower_layout->addLayout(schedule);
+    catch_up_ = new QCheckBox(tr("Run after a missed start"), this);
+    delete_schedule_ = new QPushButton(tr("Delete schedule"), this);
+    schedule->addWidget(catch_up_); schedule->addWidget(apply_); schedule->addWidget(delete_schedule_);
+    schedule->addStretch(); lower_layout->addLayout(schedule);
+    schedule_info_ = new QLabel(this); schedule_info_->setWordWrap(true); schedule_info_->setTextFormat(Qt::PlainText); lower_layout->addWidget(schedule_info_);
     summary_ = new QLabel(this); summary_->setWordWrap(true); summary_->setTextFormat(Qt::PlainText); lower_layout->addWidget(summary_);
     snapshots_ = new QTreeWidget(lower);
     snapshots_->setHeaderLabels({tr("Created"), tr("Type"), tr("Snapshot ID")});
@@ -82,7 +94,29 @@ ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* paren
     connect(apply_, &QPushButton::clicked, this, [this]() {
         const auto* volume = selectedVolume(); if (!volume) return;
         Request request; request.set_action(Request::SET_SCHEDULE); request.set_volume_id(volume->id());
-        request.set_enabled(enabled_->isChecked()); request.set_hour(time_->time().hour()); request.set_minute(time_->time().minute()); send(request);
+        request.set_catch_up(catch_up_->isChecked()); request.set_enabled(enabled_->isChecked()); request.set_hour(time_->time().hour()); request.set_minute(time_->time().minute()); send(request);
+    });
+    connect(limit_unit_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int unit) {
+        limit_->setRange(unit ? 1 : 1, unit ? 100 : 1048576); limit_->setValue(unit ? 10 : 20);
+    });
+    connect(save_limit_, &QPushButton::clicked, this, [this]() {
+        const auto* volume = selectedVolume(); if (!volume || !volume->limit_editable()) return;
+        const uint64_t amount = static_cast<uint64_t>(limit_unit_->currentIndex() ?
+            double(volume->capacity_bytes()) * limit_->value() / 100.0 : limit_->value() * 1073741824.0);
+        if (amount < (uint64_t(1) << 30)) {
+            QMessageBox::information(this, tr("Storage limit"), tr("The minimum limit is 1 GB.")); return;
+        }
+        const bool shrinking = volume->unlimited() || (volume->maximum_bytes() && amount < volume->maximum_bytes());
+        QString message = tr("Set the shared shadow-copy storage limit to %1?").arg(bytes(amount));
+        if (shrinking) message += QLatin1Char('\n') + tr("Reducing the limit can permanently delete existing Windows and other software snapshots.");
+        if (QMessageBox::warning(this, tr("Storage limit"), message, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+        Request request; request.set_action(Request::SET_LIMIT); request.set_volume_id(volume->id());
+        request.set_maximum_bytes(amount); request.set_allow_shrink(shrinking); send(request);
+    });
+    connect(delete_schedule_, &QPushButton::clicked, this, [this]() {
+        const auto* volume = selectedVolume(); if (!volume || !volume->schedule_present()) return;
+        if (QMessageBox::question(this, tr("Delete schedule"), tr("Delete this volume's Aspia schedule? Existing snapshots will be kept.")) != QMessageBox::Yes) return;
+        Request request; request.set_action(Request::DELETE_SCHEDULE); request.set_volume_id(volume->id()); send(request);
     });
     connect(create_, &QPushButton::clicked, this, [this]() {
         const auto* volume = selectedVolume(); if (!volume) return;
@@ -124,6 +158,8 @@ void ShadowCopiesWidget::receive(const Request& request, const Report& report, c
         if (success) rebuild(report);
         QString text = error.isEmpty() ? errorText(report) : error;
         if (success && request.action() == Request::CREATE && report.operation_completed()) text = tr("Shadow copy created");
+        if (success && request.action() == Request::SET_LIMIT && report.operation_completed()) text = tr("Storage limit saved");
+        if (success && request.action() == Request::DELETE_SCHEDULE && report.operation_completed()) text = tr("Schedule deleted; snapshots kept");
         if (success && request.action() == Request::SET_SCHEDULE && report.operation_completed()) text = tr("Schedule saved");
         if (success && report.operation_completed() && report.status() == Report::PARTIAL) text += QStringLiteral(". ") + tr("Refresh returned partial data");
         if (!error.isEmpty() && report.mutation_outcome_unknown()) text += QLatin1Char('\n') + tr("The result is unknown. Refresh before repeating the operation.");
@@ -161,8 +197,9 @@ void ShadowCopiesWidget::rebuild(const Report& report) {
             schedule, support});
         item->setData(0, Qt::UserRole, QString::fromStdString(volume.id())); item->setToolTip(0, QString::fromStdString(volume.id()));
         item->setToolTip(1, item->text(1).toHtmlEscaped());
+        if (volume.support_error()) item->setToolTip(7, tr("Creation capability check failed: 0x%1").arg(volume.support_error(), 8, 16, QLatin1Char('0')));
         if (volume.native_error()) item->setToolTip(6, tr("Schedule could not be read (0x%1)").arg(volume.native_error(), 8, 16, QLatin1Char('0')));
-        if (volume.schedule_last_result_known()) item->setToolTip(7, tr("Last Aspia task result: 0x%1").arg(volume.schedule_last_result(), 8, 16, QLatin1Char('0')));
+        if (volume.schedule_last_result_known()) item->setToolTip(6, tr("Last Aspia task result: 0x%1").arg(volume.schedule_last_result(), 8, 16, QLatin1Char('0')));
         if (QString::fromStdString(volume.id()) == current) restore = item;
     }
     volumes_->sortItems(0, Qt::AscendingOrder);
@@ -173,6 +210,14 @@ void ShadowCopiesWidget::showVolume() {
     snapshots_->clear(); const auto* volume = selectedVolume();
     enabled_->setChecked(volume && volume->schedule_known() && volume->schedule_enabled());
     time_->setTime(volume && volume->schedule_present() ? QTime(volume->hour(), volume->minute()) : QTime(12, 0));
+    catch_up_->setChecked(volume && volume->catch_up());
+    limit_unit_->setCurrentIndex(0);
+    limit_->setValue(volume && volume->maximum_bytes() ? double(volume->maximum_bytes()) / 1073741824.0 : 20);
+    schedule_info_->setText(!volume || !volume->schedule_present() ? tr("No Aspia task for this volume. Windows and other software may have separate schedules.") :
+        tr("Next: %1 | Last: %2 | Result: %3 (Host local time)")
+        .arg(volume->next_run_local().empty() ? tr("Unknown") : QString::fromStdString(volume->next_run_local()))
+        .arg(volume->last_run_local().empty() ? tr("Never") : QString::fromStdString(volume->last_run_local()))
+        .arg(volume->schedule_last_result_known() ? QStringLiteral("0x%1").arg(volume->schedule_last_result(), 8, 16, QLatin1Char('0')) : tr("Unknown")));
     if (!volume) { summary_->clear(); updateControls(); return; }
     summary_->setText(volume->snapshots_known() ? tr("Copies: %1").arg(volume->snapshot_count()) : tr("Snapshot list is incomplete"));
     for (const auto& snapshot : report_.snapshots()) {
@@ -190,8 +235,12 @@ void ShadowCopiesWidget::updateControls() {
     refresh_->setEnabled(!busy_); volumes_->setEnabled(!busy_); snapshots_->setEnabled(!busy_);
     create_->setEnabled(!busy_ && volume && volume->support_known() && volume->supported());
     const bool schedule = !busy_ && volume && volume->schedule_known() &&
-        ((volume->support_known() && volume->supported()) || volume->schedule_present());
+        (volume->file_system() == "NTFS" || volume->schedule_present());
     enabled_->setEnabled(schedule); time_->setEnabled(schedule && enabled_->isChecked());
+    catch_up_->setEnabled(schedule && enabled_->isChecked());
+    delete_schedule_->setEnabled(schedule && volume->schedule_present());
+    const bool storage = !busy_ && volume && volume->limit_editable() && volume->file_system() == "NTFS";
+    limit_->setEnabled(storage); limit_unit_->setEnabled(storage && volume->capacity_bytes()); save_limit_->setEnabled(storage);
     apply_->setEnabled(schedule); browse_->setEnabled(local_ && !busy_ && snapshot && snapshot->local_browse_supported());
 }
 }

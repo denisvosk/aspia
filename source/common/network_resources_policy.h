@@ -28,6 +28,17 @@ inline std::string fileServerIdentity(std::string value) {
     while(!value.empty()&&value.back()=='.')value.pop_back();
     return value;
 }
+// A UNC path must contain a server and share; reject device namespaces and IPC pipes.
+inline std::string uncServer(std::string_view path) {
+    if(path.size()>2048 || path.substr(0,2)!="\\\\" || path.find('\0')!=std::string_view::npos)return {};
+    const auto slash=path.find('\\',2);if(slash==std::string_view::npos||slash+1>=path.size())return {};
+    const auto server=fileServerIdentity(std::string(path.substr(2,slash-2)));
+    const auto end=path.find('\\',slash+1);
+    std::string share(path.substr(slash+1,end==std::string_view::npos?end:end-slash-1));
+    std::transform(share.begin(),share.end(),share.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+    if(server.empty()||share.empty()||share=="ipc$"||share=="pipe"||share=="."||share=="..")return {};
+    return server;
+}
 inline bool localFilesystemPath(std::string_view value) {
     if(value.empty()||value.size()>2048||value.find('\0')!=std::string_view::npos)return false;
     if(value.rfind("\\\\?\\",0)==0) {

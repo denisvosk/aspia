@@ -2,6 +2,7 @@
 #include "qt_base/shadow_copies_widget.h"
 #include <QApplication>
 #include <QLabel>
+#include <QCheckBox>
 #include <QPushButton>
 #include <QTreeWidget>
 #include <gtest/gtest.h>
@@ -59,6 +60,28 @@ TEST(ShadowCopiesWidget, AuthorizationDenialStillClearsRemoteAndLocalLists) {
         for (auto* tree : widget.findChildren<QTreeWidget*>()) EXPECT_EQ(tree->topLevelItemCount(), 0);
         EXPECT_FALSE(button(&widget, QStringLiteral("Open in Explorer"))->isEnabled());
     }
+}
+TEST(ShadowCopiesWidget, ScheduleDoesNotDependOnCreationProbeAndRepeatedSavesReuseVolume) {
+    auto report = snapshotList(); auto* volume = report.mutable_volumes(0);
+    volume->set_file_system("NTFS"); volume->set_schedule_known(true);
+    volume->set_support_known(true); volume->set_supported(false);
+    volume->set_limit_editable(true); volume->set_capacity_bytes(uint64_t(100) << 30);
+    int saves = 0;
+    ShadowCopiesWidget widget(false, [&](const Request& request, auto callback) {
+        if (request.action() == Request::SET_SCHEDULE) {
+            ++saves; EXPECT_EQ(request.volume_id(), kVolume);
+            volume->set_schedule_present(true); volume->set_schedule_enabled(request.enabled());
+            volume->set_hour(request.hour()); volume->set_minute(request.minute());
+        }
+        callback(report, {});
+    });
+    widget.refresh();
+    EXPECT_FALSE(button(&widget, QStringLiteral("Create now"))->isEnabled());
+    EXPECT_TRUE(button(&widget, QStringLiteral("Save storage limit"))->isEnabled());
+    auto* apply = button(&widget, QStringLiteral("Apply schedule")); ASSERT_TRUE(apply->isEnabled());
+    for(auto* checkbox : widget.findChildren<QCheckBox*>()) if(checkbox->text() == QStringLiteral("Daily at")) checkbox->setChecked(true);
+    apply->click(); apply->click(); EXPECT_EQ(saves, 2);
+    EXPECT_TRUE(button(&widget, QStringLiteral("Delete schedule"))->isEnabled());
 }
 } // namespace
 } // namespace qt_base

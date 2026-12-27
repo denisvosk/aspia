@@ -3465,6 +3465,27 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
         <source>Export account matrix</source>
         <translation>Экспорт сводки учёток</translation>
     </message>
+
+    <message><source>% of volume</source><translation>% объёма тома</translation></message>
+    <message><source>Save storage limit</source><translation>Сохранить лимит</translation></message>
+    <message><source>Storage limit:</source><translation>Лимит хранилища:</translation></message>
+    <message><source>Run after a missed start</source><translation>Выполнить пропущенный запуск</translation></message>
+    <message><source>Delete schedule</source><translation>Удалить расписание</translation></message>
+    <message><source>Storage limit</source><translation>Лимит хранилища</translation></message>
+    <message><source>The minimum limit is 1 GB.</source><translation>Минимальный лимит — 1 ГБ.</translation></message>
+    <message><source>Set the shared shadow-copy storage limit to %1?</source><translation>Установить общий лимит хранилища теневых копий: %1?</translation></message>
+    <message><source>Reducing the limit can permanently delete existing Windows and other software snapshots.</source><translation>Уменьшение лимита может безвозвратно удалить существующие копии Windows и других программ.</translation></message>
+    <message><source>Delete this volume's Aspia schedule? Existing snapshots will be kept.</source><translation>Удалить расписание Aspia для этого тома? Существующие копии сохранятся.</translation></message>
+    <message><source>Storage limit saved</source><translation>Лимит хранилища сохранён</translation></message>
+    <message><source>Schedule deleted; snapshots kept</source><translation>Расписание удалено; копии сохранены</translation></message>
+    <message><source>Creation capability check failed: 0x%1</source><translation>Ошибка проверки возможности создания: 0x%1</translation></message>
+    <message><source>No Aspia task for this volume. Windows and other software may have separate schedules.</source><translation>Задания Aspia для этого тома нет. У Windows и других программ могут быть свои расписания.</translation></message>
+    <message><source>Next: %1 | Last: %2 | Result: %3 (Host local time)</source><translation>Следующий: %1 · Последний: %2 · Результат: %3 (местное время компьютера)</translation></message>
+    <message><source>Never</source><translation>Не запускалось</translation></message>
+    <message><source>Program</source><translation>Программа</translation></message>
+    <message><source>PID</source><translation>PID</translation></message>
+    <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
+    <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
 </context>
 <context>
     <name>MonitoringWidget</name>
@@ -3994,6 +4015,28 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
     <message><source>Unavailable</source><translation>Недоступно</translation></message>
     <message><source>Updated</source><translation>Обновлено</translation></message>
+
+    <message><source>% of volume</source><translation>% объёма тома</translation></message>
+    <message><source>Save storage limit</source><translation>Сохранить лимит</translation></message>
+    <message><source>Storage limit:</source><translation>Лимит хранилища:</translation></message>
+    <message><source>Run after a missed start</source><translation>Выполнить пропущенный запуск</translation></message>
+    <message><source>Delete schedule</source><translation>Удалить расписание</translation></message>
+    <message><source>Storage limit</source><translation>Лимит хранилища</translation></message>
+    <message><source>The minimum limit is 1 GB.</source><translation>Минимальный лимит — 1 ГБ.</translation></message>
+    <message><source>Set the shared shadow-copy storage limit to %1?</source><translation>Установить общий лимит хранилища теневых копий: %1?</translation></message>
+    <message><source>Reducing the limit can permanently delete existing Windows and other software snapshots.</source><translation>Уменьшение лимита может безвозвратно удалить существующие копии Windows и других программ.</translation></message>
+    <message><source>Delete this volume's Aspia schedule? Existing snapshots will be kept.</source><translation>Удалить расписание Aspia для этого тома? Существующие копии сохранятся.</translation></message>
+    <message><source>Storage limit saved</source><translation>Лимит хранилища сохранён</translation></message>
+    <message><source>Schedule deleted; snapshots kept</source><translation>Расписание удалено; копии сохранены</translation></message>
+    <message><source>Creation capability check failed: 0x%1</source><translation>Ошибка проверки возможности создания: 0x%1</translation></message>
+    <message><source>No Aspia task for this volume. Windows and other software may have separate schedules.</source><translation>Задания Aspia для этого тома нет. У Windows и других программ могут быть свои расписания.</translation></message>
+    <message><source>Next: %1 | Last: %2 | Result: %3 (Host local time)</source><translation>Следующий: %1 · Последний: %2 · Результат: %3 (местное время компьютера)</translation></message>
+    <message><source>Never</source><translation>Не запускалось</translation></message>
+    <message><source>Windows user</source><translation>Пользователь Windows</translation></message>
+    <message><source>Program</source><translation>Программа</translation></message>
+    <message><source>PID</source><translation>PID</translation></message>
+    <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
+    <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
 </context>
 <context>
     <name>ShadowCopiesWidget</name>
@@ -4052,5 +4095,27 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
     <message><source>Unavailable</source><translation>Недоступно</translation></message>
     <message><source>Updated</source><translation>Обновлено</translation></message>
+
+    <message><source>% of volume</source><translation>% объёма тома</translation></message>
+    <message><source>Save storage limit</source><translation>Сохранить лимит</translation></message>
+    <message><source>Storage limit:</source><translation>Лимит хранилища:</translation></message>
+    <message><source>Run after a missed start</source><translation>Выполнить пропущенный запуск</translation></message>
+    <message><source>Delete schedule</source><translation>Удалить расписание</translation></message>
+    <message><source>Storage limit</source><translation>Лимит хранилища</translation></message>
+    <message><source>The minimum limit is 1 GB.</source><translation>Минимальный лимит — 1 ГБ.</translation></message>
+    <message><source>Set the shared shadow-copy storage limit to %1?</source><translation>Установить общий лимит хранилища теневых копий: %1?</translation></message>
+    <message><source>Reducing the limit can permanently delete existing Windows and other software snapshots.</source><translation>Уменьшение лимита может безвозвратно удалить существующие копии Windows и других программ.</translation></message>
+    <message><source>Delete this volume's Aspia schedule? Existing snapshots will be kept.</source><translation>Удалить расписание Aspia для этого тома? Существующие копии сохранятся.</translation></message>
+    <message><source>Storage limit saved</source><translation>Лимит хранилища сохранён</translation></message>
+    <message><source>Schedule deleted; snapshots kept</source><translation>Расписание удалено; копии сохранены</translation></message>
+    <message><source>Creation capability check failed: 0x%1</source><translation>Ошибка проверки возможности создания: 0x%1</translation></message>
+    <message><source>No Aspia task for this volume. Windows and other software may have separate schedules.</source><translation>Задания Aspia для этого тома нет. У Windows и других программ могут быть свои расписания.</translation></message>
+    <message><source>Next: %1 | Last: %2 | Result: %3 (Host local time)</source><translation>Следующий: %1 · Последний: %2 · Результат: %3 (местное время компьютера)</translation></message>
+    <message><source>Never</source><translation>Не запускалось</translation></message>
+    <message><source>Windows user</source><translation>Пользователь Windows</translation></message>
+    <message><source>Program</source><translation>Программа</translation></message>
+    <message><source>PID</source><translation>PID</translation></message>
+    <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
+    <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
 </context>
 </TS>

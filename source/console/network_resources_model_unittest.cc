@@ -158,3 +158,13 @@ TEST(NetworkResources,AccountMatrixCsvIsExcelFriendlyAndEscapesAllData){
 
 }
 }
+
+TEST(NetworkResourcePolicy, UncServersExcludeDeviceNamespacesAndPipes) {
+    using common::network_resources::uncServer;
+    EXPECT_EQ(uncServer("\\\\Server2008\\Share\\File.docx"), "server2008");
+    EXPECT_EQ(uncServer("\\\\192.168.84.11\\Share\\"), "192.168.84.11");
+    EXPECT_TRUE(uncServer("C:\\Users\\file.docx").empty());
+    EXPECT_TRUE(uncServer("\\\\?\\C:\\file.docx").empty());
+    EXPECT_TRUE(uncServer("\\\\server\\IPC$\\pipe").empty());
+    EXPECT_TRUE(uncServer("\\\\server").empty());
+}

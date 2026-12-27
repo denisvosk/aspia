@@ -13,6 +13,10 @@
 #include <chrono>
 #include <cwctype>
 #include <map>
+#include <memory>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <set>
 #include <string>
 #include <vector>
@@ -41,95 +45,137 @@ std::wstring clientName(std::wstring value) {
     std::transform(value.begin(),value.end(),value.begin(),towlower);
     return value;
 }
-NetworkOpenFile convert(const FILE_INFO_3& row) {
-    NetworkOpenFile file;
-    file.set_id(row.fi3_id);file.set_backend(2);
-    file.set_path(utf8(row.fi3_pathname));file.set_user(utf8(row.fi3_username));
-    file.set_locks(row.fi3_num_locks);
-    return file;
-}
-bool same(const NetworkOpenFile& a,const NetworkOpenFile& b) {
-    return a.id()&&a.id()==b.id()&&a.backend()==b.backend()&&a.path()==b.path()&&a.user()==b.user();
-}
-// user_name supports a \\client qualifier on Windows 7/Server 2008 R2 and later.
-// Never infer the originating computer solely from its account name.
-bool enumerateFiles(const wchar_t* client,std::vector<NetworkOpenFile>* files,DWORD* error=nullptr) {
-    DWORD_PTR resume=0;bool complete=true;
-    if(error)*error=NERR_Success;
-    for(unsigned page=0;page<64;++page) {
-        NetBuffer buffer;DWORD count=0,total=0;
-        auto status=NetFileEnum(nullptr,nullptr,const_cast<wchar_t*>(client),3,&buffer.p,
-            64*1024,&count,&total,&resume);
-        if(status!=NERR_Success&&status!=ERROR_MORE_DATA){if(error)*error=status;return false;}
-        const auto* rows=reinterpret_cast<const FILE_INFO_3*>(buffer.p);
-        for(DWORD i=0;i<count;++i) {
-            if(files->size()>=kMaxFiles){if(error)*error=ERROR_MORE_DATA;return false;}
-            auto file=convert(rows[i]);
-            if(file.path().empty()||file.user().empty()||!file.id()){complete=false;continue;}
-            // NetFileEnum also returns IPC pipes/devices: this feature shows filesystem handles only.
-            if(common::network_resources::localFilesystemPath(file.path()))files->push_back(std::move(file));
-        }
-        if(status==NERR_Success){if(!complete&&error)*error=ERROR_INVALID_DATA;return complete;}
-        if(!count){if(error)*error=ERROR_INVALID_DATA;return false;}
-    }
-    if(error)*error=ERROR_MORE_DATA;return false;
-}
-bool enumerateClients(std::set<std::wstring>* clients) {
-    DWORD resume=0;
-    for(unsigned page=0;page<16;++page) {
-        NetBuffer buffer;DWORD count=0,total=0;
-        auto status=NetSessionEnum(nullptr,nullptr,nullptr,10,&buffer.p,64*1024,&count,&total,&resume);
-        if(status!=NERR_Success&&status!=ERROR_MORE_DATA)return false;
-        auto* rows=reinterpret_cast<SESSION_INFO_10*>(buffer.p);
-        for(DWORD i=0;i<count;++i) {
-            if(!rows[i].sesi10_cname||wcsnlen(rows[i].sesi10_cname,512)>511)continue;
-            clients->insert(clientName(rows[i].sesi10_cname));
-            if(clients->size()>kMaxClients)return false;
-        }
-        if(status==NERR_Success)return true;
-        if(!count)return false;
-    }
-    return false;
-}
 void markPartial(NetworkResourcesReport* report,const char* note) {
     report->set_status(NetworkResourcesReport::PARTIAL); report->add_notes(note);
 }
-void collectFiles(NetworkResourcesReport* report,const NetworkResourcesRequest& request) {
-    std::vector<NetworkOpenFile> all;
-    const bool files_complete=enumerateFiles(nullptr,&all);
-    report->set_files_available(files_complete||!all.empty());
-    if(!files_complete)markPartial(report,"Open-file enumeration unavailable or limited to 4096 handles");
-    std::set<std::wstring> clients;
-    const bool clients_complete=enumerateClients(&clients);
-    if(!clients_complete)markPartial(report,"Client attribution incomplete; unresolved files cannot be closed remotely");
-    std::map<uint64_t,std::vector<size_t>> indices;
-    for(size_t i=0;i<all.size();++i)indices[all[i].id()].push_back(i);
-    std::set<uint64_t> ambiguous;
-    size_t visited=0;
-    for(const auto& client:clients) {
-        if(++visited>kMaxClients)break;
-        std::vector<NetworkOpenFile> matched;
-        const auto qualifier=L"\\\\"+client;
-        if(!enumerateFiles(qualifier.c_str(),&matched))
-            markPartial(report,"Some client file lists were unavailable or truncated");
-        for(const auto& file:matched) {
-            const auto found=indices.find(file.id()); if(found==indices.end())continue;
-            for(auto index:found->second) {
-                auto& target=all[index];if(!same(target,file))continue;
-                const auto name=utf8(client.c_str());
-                if(target.client_known()&&target.client()!=name)ambiguous.insert(target.id());
-                target.set_client(name);target.set_client_known(!name.empty());
+// A disposable helper inspects local file handles. No SMB server enumeration,
+// no file content reads and no closing handles owned by applications.
+struct NativeHandleEntry {
+    PVOID object; ULONG_PTR pid, handle; ULONG access;
+    USHORT trace, type; ULONG attributes, reserved;
+};
+struct NativeHandles { ULONG_PTR count, reserved; NativeHandleEntry entries[1]; };
+struct NativeString { USHORT length, maximum; PWSTR buffer; };
+using QuerySystem = LONG (NTAPI*)(ULONG, PVOID, ULONG, PULONG);
+using QueryObject = LONG (NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+struct FileScan {
+    std::mutex mutex;
+    std::vector<NetworkOpenFile> files;
+    std::atomic_bool stop{false}, done{false};
+    bool available=false, partial=false;
+};
+std::string networkPath(std::wstring path) {
+    if(path.rfind(L"\\\\?\\UNC\\",0)==0)path=L"\\\\"+path.substr(8);
+    else if(path.rfind(L"\\Device\\Mup\\",0)==0)path=L"\\\\"+path.substr(12);
+    else if(path.rfind(L"\\Device\\LanmanRedirector\\",0)==0) {
+        path=path.substr(25);
+        if(!path.empty()&&path[0]==L';') {const auto slash=path.find(L'\\');if(slash==std::wstring::npos)return {};path=path.substr(slash+1);}
+        path=L"\\\\"+path;
+    }
+    const auto value=utf8(path.c_str());
+    return common::network_resources::uncServer(value).empty()?std::string():value;
+}
+std::string processUser(HANDLE process) {
+    Handle token;if(!OpenProcessToken(process,TOKEN_QUERY,&token.p))return {};
+    DWORD size=0;GetTokenInformation(token.p,TokenUser,nullptr,0,&size);
+    if(!size||size>65536)return {};
+    std::vector<BYTE> bytes(size);if(!GetTokenInformation(token.p,TokenUser,bytes.data(),size,&size))return {};
+    wchar_t user[512]{},domain[512]{};DWORD u=512,d=512;SID_NAME_USE kind{};
+    if(!LookupAccountSidW(nullptr,reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid,user,&u,domain,&d,&kind))return {};
+    return utf8((std::wstring(domain)+L"\\"+user).c_str());
+}
+void scanLocalFiles(const std::shared_ptr<FileScan>& scan,const std::string& computer) {
+    struct Done {std::shared_ptr<FileScan> scan;~Done(){scan->done=true;}} done{scan};
+    try {
+        const auto library=GetModuleHandleW(L"ntdll.dll");
+        const auto query=reinterpret_cast<QuerySystem>(GetProcAddress(library,"NtQuerySystemInformation"));
+        const auto object_query=reinterpret_cast<QueryObject>(GetProcAddress(library,"NtQueryObject"));
+        if(!query||!object_query)return;
+        Handle token;
+        if(OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&token.p)) {
+            TOKEN_PRIVILEGES privileges{};privileges.PrivilegeCount=1;
+            if(LookupPrivilegeValueW(nullptr,SE_DEBUG_NAME,&privileges.Privileges[0].Luid)) {
+                privileges.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+                AdjustTokenPrivileges(token.p,FALSE,&privileges,0,nullptr,nullptr);
             }
         }
-    }
-    for(auto& file:all)if(ambiguous.count(file.id())){file.clear_client();file.set_client_known(false);}
-    std::sort(all.begin(),all.end(),[](const auto& a,const auto& b){return a.id()<b.id();});
-    const size_t begin=(std::min)(size_t(request.cursor()),all.size());
-    const size_t limit=std::clamp<size_t>(request.limit()?request.limit():128,1,128);
-    const size_t end=(std::min)(begin+limit,all.size());
-    for(size_t i=begin;i<end;++i)*report->add_files()=all[i];
-    report->set_next_cursor(static_cast<uint32_t>(end));report->set_more(end<all.size());
-    if(request.cursor())report->add_notes("Live list: files may change between pages; refresh for current state");
+        Handle reference;reference.p=CreateFileW(L"NUL",0,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);
+        if(reference.p==INVALID_HANDLE_VALUE)return;
+        std::vector<BYTE> bytes(1024*1024); ULONG needed=0; LONG status=0;
+        for(unsigned tries=0;tries<8;++tries) {
+            status=query(64,bytes.data(),static_cast<ULONG>(bytes.size()),&needed);
+            if(status>=0)break;
+            if(static_cast<ULONG>(status)!=0xc0000004 || needed>64*1024*1024)return;
+            bytes.resize((std::max)(bytes.size()*2,size_t(needed)+65536));
+            if(bytes.size()>64*1024*1024)return;
+        }
+        if(status<0||bytes.size()<offsetof(NativeHandles,entries))return;
+        const auto* handles=reinterpret_cast<const NativeHandles*>(bytes.data());
+        if(handles->count>(bytes.size()-offsetof(NativeHandles,entries))/sizeof(NativeHandleEntry))return;
+        USHORT file_type=0;
+        for(size_t i=0;i<handles->count;++i)if(handles->entries[i].pid==GetCurrentProcessId()&&
+            handles->entries[i].handle==reinterpret_cast<ULONG_PTR>(reference.p)){file_type=handles->entries[i].type;break;}
+        if(!file_type)return;
+        {std::lock_guard<std::mutex> lock(scan->mutex);scan->available=true;}
+        std::map<DWORD,std::vector<const NativeHandleEntry*>> processes;
+        for(size_t i=0;i<handles->count;++i) {
+            const auto& row=handles->entries[i];
+            if(row.type==file_type&&row.pid>4&&row.pid<=MAXDWORD&&row.pid!=GetCurrentProcessId())processes[static_cast<DWORD>(row.pid)].push_back(&row);
+        }
+        size_t examined=0;
+        for(const auto& group:processes) {
+            if(scan->stop)break;
+            Handle process;process.p=OpenProcess(PROCESS_DUP_HANDLE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,group.first);
+            if(!process.p){std::lock_guard<std::mutex> lock(scan->mutex);scan->partial=true;continue;}
+            wchar_t executable[2048]{};DWORD length=2048;std::string program;
+            if(QueryFullProcessImageNameW(process.p,0,executable,&length)) {
+                const auto* name=wcsrchr(executable,L'\\');program=utf8(name?name+1:executable);
+            }
+            const auto owner=processUser(process.p);DWORD session=0;ProcessIdToSessionId(group.first,&session);
+            for(const auto* row:group.second) {
+                if(scan->stop)return;
+                if(++examined>100000){std::lock_guard<std::mutex> lock(scan->mutex);scan->partial=true;return;}
+                Handle copy;
+                if(!DuplicateHandle(process.p,reinterpret_cast<HANDLE>(row->handle),GetCurrentProcess(),&copy.p,0,FALSE,DUPLICATE_SAME_ACCESS))continue;
+                if(GetFileType(copy.p)!=FILE_TYPE_DISK)continue;
+                // ObjectNameInformation queries the opened name, not file contents.
+                // Some drivers can block here: only this disposable worker is affected.
+                std::vector<BYTE> name_buffer(8192);ULONG name_size=0;
+                LONG result=object_query(copy.p,1,name_buffer.data(),static_cast<ULONG>(name_buffer.size()),&name_size);
+                if(result<0&&name_size>name_buffer.size()&&name_size<=65536){name_buffer.resize(name_size);result=object_query(copy.p,1,name_buffer.data(),name_size,&name_size);}
+                if(result<0||name_buffer.size()<sizeof(NativeString))continue;
+                const auto* name=reinterpret_cast<const NativeString*>(name_buffer.data());
+                const auto begin=reinterpret_cast<uintptr_t>(name_buffer.data()), ptr=reinterpret_cast<uintptr_t>(name->buffer);
+                if(!name->length||name->length%2||ptr<begin||ptr>begin+name_buffer.size()||name->length>begin+name_buffer.size()-ptr)continue;
+                const auto path=networkPath(std::wstring(name->buffer,name->length/sizeof(wchar_t)));
+                if(path.empty())continue;
+                NetworkOpenFile file;file.set_backend(3);file.set_id((uint64_t(group.first)<<32)^uint64_t(row->handle));
+                file.set_path(path);file.set_client(computer);file.set_client_known(true);file.set_user(owner);
+                file.set_process_id(group.first);file.set_process_name(program);file.set_session_id(session);
+                file.set_server(common::network_resources::uncServer(path));
+                std::lock_guard<std::mutex> lock(scan->mutex);
+                if(scan->files.size()>=kMaxFiles){scan->partial=true;return;}
+                scan->files.push_back(std::move(file));
+            }
+        }
+    } catch(...) {std::lock_guard<std::mutex> lock(scan->mutex);scan->partial=true;}
+}
+void collectFiles(NetworkResourcesReport* report,const NetworkResourcesRequest& request) {
+    const auto scan=std::make_shared<FileScan>();
+    std::thread worker(scanLocalFiles,scan,report->computer_name());
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);
+    while(!scan->done&&std::chrono::steady_clock::now()<deadline)Sleep(20);
+    scan->stop=true;
+    if(scan->done)worker.join();else worker.detach(); // Shared state outlives a blocked worker; helper exit ends it.
+    std::lock_guard<std::mutex> lock(scan->mutex);
+    report->set_files_available(scan->available);report->set_local_handles(true);
+    if(!scan->done||scan->partial||!scan->available)markPartial(report,"Local handle scan incomplete: protected processes, driver timeout or scan limit");
+    std::sort(scan->files.begin(),scan->files.end(),[](const auto& a,const auto& b){return a.id()<b.id();});
+    const size_t begin=(std::min)(size_t(request.cursor()),scan->files.size());
+    const size_t end=(std::min)(begin+std::clamp<size_t>(request.limit()?request.limit():128,1,128),scan->files.size());
+    for(size_t i=begin;i<end;++i)*report->add_files()=scan->files[i];
+    report->set_next_cursor(static_cast<uint32_t>(end));report->set_more(end<scan->files.size());
+    report->add_notes("Local open network handles, including folders. A document can remain visible after its application closes the handle. Network account attribution is separate.");
 }
 std::wstring sessionText(DWORD session,WTS_INFO_CLASS type) {
     wchar_t* text=nullptr;DWORD bytes=0;
@@ -194,7 +240,7 @@ void userAccounts(NetworkResourcesReport* report,DWORD session,const std::wstrin
             const auto* c=credentials[i];
             if(c->Type!=CRED_TYPE_DOMAIN_PASSWORD||!c->TargetName||!c->UserName)continue;
             const auto identity=common::network_resources::fileServerIdentity(utf8(c->TargetName));
-            if(identity.empty()||!file_servers.count(identity))continue;
+            if(identity.empty())continue;
             const auto target=wide(identity);
             addAccount(report,target,L"",c->UserName,windows_user,session,NetworkAccount::SAVED);
         }
@@ -221,39 +267,15 @@ void collectAccounts(NetworkResourcesReport* report,const NetworkResourcesReques
     WTSFreeMemory(sessions);
     if(!users)report->add_notes("No logged-on Windows user: saved user credentials cannot be enumerated");
     if(users>=32||report->accounts_size()>=int(kMaxAccounts))markPartial(report,"Network-account list reached its bounded limit");
-    report->add_notes("Saved accounts are limited to selected file servers or known disk-share mappings; implicit SSO, DFS and WebDAV connections may not be listed");
+    report->add_notes("Saved Windows file-server account names from logged-on sessions; passwords are never collected. Saved accounts do not prove an active connection.");
 }
-void closeFile(NetworkResourcesReport* report,const NetworkOpenFile& expected) {
-    report->set_status(NetworkResourcesReport::STALE);
-    if(expected.backend()!=2||!expected.id()||expected.id()>MAXDWORD||!expected.client_known()||
-       !common::network_resources::localFilesystemPath(expected.path())||expected.user().empty()||
-       expected.user().size()>kMaxText||expected.client().empty()||expected.client().size()>255||
-       expected.client().find_first_of("\\/\r\n\0",0,5)!=std::string::npos)return;
-    NetBuffer buffer;
-    const DWORD id=static_cast<DWORD>(expected.id());
-    auto read_status=NetFileGetInfo(nullptr,id,3,&buffer.p);
-    const auto failureStatus=[](DWORD status){return status==ERROR_ACCESS_DENIED?NetworkResourcesReport::ACCESS_DENIED:
-        (status==NERR_FileIdNotFound||status==ERROR_FILE_NOT_FOUND)?NetworkResourcesReport::STALE:NetworkResourcesReport::UNAVAILABLE;};
-    if(read_status!=NERR_Success){report->set_status(failureStatus(read_status));return;}
-    const auto actual=convert(*reinterpret_cast<const FILE_INFO_3*>(buffer.p));
-    if(!same(actual,expected))return;
-    const auto qualifier=L"\\\\"+wide(expected.client());
-    std::vector<NetworkOpenFile> current;
-    DWORD enum_error=0;
-    if(!enumerateFiles(qualifier.c_str(),&current,&enum_error)){report->set_status(failureStatus(enum_error));return;}
-    const auto found=std::find_if(current.begin(),current.end(),[&](const auto& file){return same(file,expected);});
-    if(found==current.end())return;
-    // Re-read immediately before close: enumerating a client's handles can take time.
-    // NetFileClose has no atomic compare-and-close operation, so never auto-retry.
-    NetBuffer fresh;
-    read_status=NetFileGetInfo(nullptr,id,3,&fresh.p);
-    if(read_status!=NERR_Success){report->set_status(failureStatus(read_status));return;}
-    if(!same(convert(*reinterpret_cast<const FILE_INFO_3*>(fresh.p)),expected))return;
-    const auto status=NetFileClose(nullptr,id);
-    report->set_status(status==NERR_Success?NetworkResourcesReport::SUCCESS:failureStatus(status));
-    report->add_notes(status==NERR_Success?"Selected SMB file handle closed; the application was not terminated":
-        "Windows could not close the selected file handle");
+
 }
+bool networkResourcesPathSelfTest() {
+    return networkPath(L"\\Device\\Mup\\server2008\\share\\report.docx") == "\\\\server2008\\share\\report.docx" &&
+        networkPath(L"\\Device\\LanmanRedirector\\;Z:0000000000001234\\server2008\\share\\x") == "\\\\server2008\\share\\x" &&
+        networkPath(L"\\Device\\HarddiskVolume2\\Users\\x").empty() &&
+        networkPath(L"\\Device\\Mup\\server2008\\IPC$\\pipe").empty();
 }
 proto::system_info::NetworkResourcesReport collectWindowsNetworkResources(const proto::system_info::NetworkResourcesRequest& request) {
     NetworkResourcesReport result;result.set_status(NetworkResourcesReport::SUCCESS);
@@ -262,9 +284,9 @@ proto::system_info::NetworkResourcesReport collectWindowsNetworkResources(const 
     if(GetComputerNameW(name,&count))result.set_computer_name(utf8(name));
     if(request.file_servers_size()>64){result.set_status(NetworkResourcesReport::UNAVAILABLE);return result;}
     for(const auto& server:request.file_servers())if(server.size()>255){result.set_status(NetworkResourcesReport::UNAVAILABLE);return result;}
-    if(request.action()==NetworkResourcesRequest::CLOSE_FILE)closeFile(&result,request.close_file());
+    if(request.action()==NetworkResourcesRequest::CLOSE_FILE)result.set_status(NetworkResourcesReport::STALE); // Retired operation: never close an application/server handle.
     else if(request.action()==NetworkResourcesRequest::SNAPSHOT&&request.cursor()<=kMaxFiles) {
-        collectFiles(&result,request);if(!request.cursor())collectAccounts(&result,request);
+        if(!request.cursor())collectAccounts(&result,request);collectFiles(&result,request);
     } else result.set_status(NetworkResourcesReport::UNAVAILABLE);
     if(result.ByteSizeLong()>512*1024) {result.clear_accounts();result.clear_files();result.set_more(false);
         result.set_status(NetworkResourcesReport::UNAVAILABLE);result.add_notes("Response exceeded the bounded size");}

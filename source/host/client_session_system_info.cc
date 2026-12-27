@@ -214,7 +214,7 @@ void ClientSessionSystemInfo::onNetworkResourcesRequest(const proto::system_info
         response.mutable_network_resources()->Swap(&report);
         sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
     };
-    if (query.action() != Request::SNAPSHOT && query.action() != Request::CLOSE_FILE) {
+    if (query.action() != Request::SNAPSHOT) {
         Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
     }
     if (network_inflight_ || std::chrono::steady_clock::now() - last_network_request_ < std::chrono::seconds(1)) {
@@ -224,13 +224,7 @@ void ClientSessionSystemInfo::onNetworkResourcesRequest(const proto::system_info
     last_network_request_ = std::chrono::steady_clock::now();
     authorizeAdministrativeAccess([this, query, send](bool allowed) {
         if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
-        if (query.action() == Request::CLOSE_FILE)
-            LOG(LS_INFO) << "Administrative SMB close requested; Host user=" << userName()
-                         << " Router user=" << routerOperatorName() << " session=" << id() << " file_id=" << query.close_file().id();
         if (network_resources_.collect(query, [this, query, send](Report report) mutable {
-            if (query.action() == Request::CLOSE_FILE)
-                LOG(LS_INFO) << "Administrative SMB close finished; Host user=" << userName()
-                             << " Router user=" << routerOperatorName() << " file_id=" << query.close_file().id() << " status=" << report.status();
             authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
                 if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
                 send(std::move(report));

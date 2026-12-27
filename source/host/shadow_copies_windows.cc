@@ -167,6 +167,11 @@ struct Scheduler {
         if (!repeat_interval.str().empty() || !repeat_duration.str().empty()) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         return S_OK;
     }
+    static std::string taskDate(DATE value) {
+        SYSTEMTIME time{}; if (value <= 0 || !VariantTimeToSystemTime(value, &time)) return {};
+        wchar_t text[32]{}; swprintf_s(text, L"%04u-%02u-%02u %02u:%02u:%02u", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
+        return utf8(text);
+    }
     void read(ShadowCopyVolume* volume) {
         ComPtr<IRegisteredTask> task; ComPtr<ITaskDefinition> definition; unsigned hour = 0, minute = 0;
         const HRESULT hr = ownTask(volume->id(), &task, &definition, &hour, &minute);
@@ -177,6 +182,12 @@ struct Scheduler {
         if (FAILED(task->get_Enabled(&enabled))) { volume->set_schedule_known(false); return; }
         volume->set_schedule_present(true); volume->set_schedule_enabled(enabled != VARIANT_FALSE);
         volume->set_hour(hour); volume->set_minute(minute);
+        DATE date = 0;
+        if (SUCCEEDED(task->get_NextRunTime(&date))) volume->set_next_run_local(taskDate(date));
+        if (SUCCEEDED(task->get_LastRunTime(&date))) volume->set_last_run_local(taskDate(date));
+        ComPtr<ITaskSettings> settings; VARIANT_BOOL catch_up = VARIANT_FALSE;
+        if (SUCCEEDED(definition->get_Settings(settings.GetAddressOf())) && SUCCEEDED(settings->get_StartWhenAvailable(&catch_up)))
+            volume->set_catch_up(catch_up != VARIANT_FALSE);
         LONG result = 0;
         if (SUCCEEDED(task->get_LastTaskResult(&result))) { volume->set_schedule_last_result_known(true); volume->set_schedule_last_result(static_cast<uint32_t>(result)); }
     }
@@ -185,6 +196,8 @@ struct Scheduler {
         ComPtr<IRegisteredTask> previous; ComPtr<ITaskDefinition> old_definition; unsigned hour = 0, minute = 0;
         HRESULT hr = ownTask(id, &previous, &old_definition, &hour, &minute);
         if (FAILED(hr)) return hr;
+        if (request.action() == ShadowCopiesRequest::DELETE_SCHEDULE)
+            return hr == S_FALSE ? S_OK : folder->DeleteTask(Bstr(wide(id)), 0);
         // Disabling touches only our verified task. It never deletes snapshots or Windows tasks.
         if (!request.enabled()) return hr == S_FALSE ? S_OK : previous->put_Enabled(VARIANT_FALSE);
         ComPtr<ITaskDefinition> task; SHADOW_TRY(service->NewTask(0, task.GetAddressOf()));
@@ -197,7 +210,7 @@ struct Scheduler {
         SHADOW_TRY(principal->put_RunLevel(TASK_RUNLEVEL_HIGHEST));
         ComPtr<ITaskSettings> settings; SHADOW_TRY(task->get_Settings(settings.GetAddressOf()));
         SHADOW_TRY(settings->put_Enabled(VARIANT_TRUE)); SHADOW_TRY(settings->put_MultipleInstances(TASK_INSTANCES_IGNORE_NEW));
-        SHADOW_TRY(settings->put_ExecutionTimeLimit(Bstr(L"PT3M"))); SHADOW_TRY(settings->put_StartWhenAvailable(VARIANT_FALSE));
+        SHADOW_TRY(settings->put_ExecutionTimeLimit(Bstr(L"PT3M"))); SHADOW_TRY(settings->put_StartWhenAvailable(request.catch_up() ? VARIANT_TRUE : VARIANT_FALSE));
         SHADOW_TRY(settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE)); SHADOW_TRY(settings->put_StopIfGoingOnBatteries(VARIANT_FALSE));
         ComPtr<ITriggerCollection> triggers; ComPtr<ITrigger> trigger; ComPtr<IDailyTrigger> daily;
         SHADOW_TRY(task->get_Triggers(triggers.GetAddressOf())); SHADOW_TRY(triggers->Create(TASK_TRIGGER_DAILY, trigger.GetAddressOf()));
@@ -296,7 +309,27 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
     } else if (GetLastError() != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(GetLastError());
     if (count >= 256) return fail("browse_link_limit", HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES));
     GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return fail("browse_unique_link", E_FAIL);
-    const auto link = folder / wide(guidText(unique));
+    FILETIME utc_file{}, local_file{}; ULARGE_INTEGER stamp{}; stamp.QuadPart = property.m_tsCreationTimestamp;
+    utc_file.dwLowDateTime = stamp.LowPart; utc_file.dwHighDateTime = stamp.HighPart;
+    SYSTEMTIME utc{}, local_time{}; FileTimeToSystemTime(&utc_file, &utc);
+    FileTimeToLocalFileTime(&utc_file, &local_file); FileTimeToSystemTime(&local_file, &local_time);
+    wchar_t paths[32768]{}; DWORD needed = 0; wchar_t drive = L'_';
+    if (GetVolumePathNamesForVolumeNameW(property.m_pwszOriginalVolumeName, paths, 32768, &needed))
+        for (const wchar_t* path = paths; *path; path += wcslen(path) + 1)
+            if (wcslen(path) == 3 && path[1] == L':' && path[2] == L'\\') { drive = path[0]; break; }
+    if (drive != L'_') {
+        wchar_t native[128]{};
+        swprintf_s(native, L"\\\\localhost\\%c$\\@GMT-%04u.%02u.%02u-%02u.%02u.%02u\\", drive,
+            utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
+        const DWORD attributes = GetFileAttributesW(native);
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            report->set_local_explorer_path(utf8(native)); return S_OK;
+        }
+    }
+    wchar_t friendly[64]{};
+    swprintf_s(friendly, L"%c_%04u-%02u-%02u_%02u-%02u-%02u_", drive,
+        local_time.wYear, local_time.wMonth, local_time.wDay, local_time.wHour, local_time.wMinute, local_time.wSecond);
+    const auto link = folder / (std::wstring(friendly) + wide(guidText(unique).substr(1, 8)));
     const auto target = wide(device) + L"\\";
     // The local user's filtered Explorer token must never own this link: owners
     // can rewrite a DACL. Set only this helper thread's default owner to Admins
@@ -326,9 +359,9 @@ void storage(IVssDifferentialSoftwareSnapshotMgmt* management, ShadowCopyVolume*
     const auto path = wide(policy::volumePath(volume->id()));
     ComPtr<IVssEnumMgmtObject> entries;
     HRESULT hr = management->QueryDiffAreasForVolume(const_cast<wchar_t*>(path.c_str()), entries.GetAddressOf());
-    if (hr == VSS_E_OBJECT_NOT_FOUND) { volume->set_storage_known(true); return; }
+    if (hr == VSS_E_OBJECT_NOT_FOUND) { volume->set_storage_known(true); volume->set_limit_editable(true); return; }
     if (FAILED(hr) || !entries) return;
-    uint64_t used = 0, allocated = 0, maximum = 0; bool unlimited = false, complete = false;
+    uint64_t used = 0, allocated = 0, maximum = 0; bool unlimited = false, complete = false; unsigned associations = 0;
     for (unsigned i = 0; i < 128; ++i) {
         VSS_MGMT_OBJECT_PROP object{}; ULONG fetched = 0;
         hr = entries->Next(1, &object, &fetched);
@@ -342,6 +375,7 @@ void storage(IVssDifferentialSoftwareSnapshotMgmt* management, ShadowCopyVolume*
             static_cast<uint64_t>(area.m_llAllocatedDiffSpace) > std::numeric_limits<uint64_t>::max() - allocated ||
             (area.m_llMaximumDiffSpace >= 0 && static_cast<uint64_t>(area.m_llMaximumDiffSpace) > std::numeric_limits<uint64_t>::max() - maximum))) valid = false;
         if (valid) {
+            ++associations; volume->set_storage_volume_id(volumeId(area.m_pwszDiffAreaVolumeName));
             used += static_cast<uint64_t>(area.m_llUsedDiffSpace); allocated += static_cast<uint64_t>(area.m_llAllocatedDiffSpace);
             if (area.m_llMaximumDiffSpace == -1) unlimited = true; else maximum += static_cast<uint64_t>(area.m_llMaximumDiffSpace);
         }
@@ -352,7 +386,26 @@ void storage(IVssDifferentialSoftwareSnapshotMgmt* management, ShadowCopyVolume*
     if (complete) {
         volume->set_storage_known(true); volume->set_used_bytes(used); volume->set_allocated_bytes(allocated);
         volume->set_maximum_bytes(maximum); volume->set_unlimited(unlimited);
+        volume->set_limit_editable(associations <= 1 && (associations == 0 || policy::guid(volume->storage_volume_id())));
     }
+}
+HRESULT changeLimit(const ShadowCopiesRequest& request) {
+    ComPtr<IVssSnapshotMgmt> management; ComPtr<IVssDifferentialSoftwareSnapshotMgmt> differential;
+    HRESULT hr = CoCreateInstance(CLSID_VssSnapshotMgmt, nullptr, CLSCTX_ALL, IID_PPV_ARGS(management.GetAddressOf()));
+    if (FAILED(hr)) return hr;
+    hr = management->GetProviderMgmtInterface(kSystemProvider, __uuidof(IVssDifferentialSoftwareSnapshotMgmt), reinterpret_cast<IUnknown**>(differential.GetAddressOf()));
+    if (FAILED(hr)) return hr;
+    ShadowCopyVolume volume; volume.set_id(policy::canonicalGuid(request.volume_id())); storage(differential.Get(), &volume);
+    if (!volume.storage_known() || !volume.limit_editable()) return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    if ((volume.unlimited() || (volume.maximum_bytes() && request.maximum_bytes() < volume.maximum_bytes())) && !request.allow_shrink())
+        return E_INVALIDARG;
+    const auto source = wide(policy::volumePath(volume.id()));
+    const auto destination = wide(policy::volumePath(volume.storage_volume_id().empty() ? volume.id() : volume.storage_volume_id()));
+    ULARGE_INTEGER total{};
+    if (!GetDiskFreeSpaceExW(destination.c_str(), nullptr, &total, nullptr)) return HRESULT_FROM_WIN32(GetLastError());
+    if (request.maximum_bytes() > total.QuadPart) return E_INVALIDARG;
+    return differential->ChangeDiffAreaMaximumSize(const_cast<wchar_t*>(source.c_str()),
+        const_cast<wchar_t*>(destination.c_str()), static_cast<LONGLONG>(request.maximum_bytes()));
 }
 void listVolumes(Scheduler* scheduler, ShadowCopiesReport* report) {
     // Enumerate with ALL, but probe the same creation context used by Create now.
@@ -377,11 +430,15 @@ void listVolumes(Scheduler* scheduler, ShadowCopiesReport* report) {
         DWORD needed = 0; wchar_t paths[32768]{};
         if (GetVolumePathNamesForVolumeNameW(name, paths, 32768, &needed) && needed <= 32768)
             for (const auto* path = paths; *path; path += wcslen(path) + 1) volume->add_paths(utf8(path));
+        ULARGE_INTEGER total{}, free{};
+        if (GetDiskFreeSpaceExW(name, nullptr, &total, &free)) volume->set_capacity_bytes(total.QuadPart);
         BOOL supported = FALSE;
+        HRESULT support_hr = creation_hr;
         if (SUCCEEDED(creation_hr) && volume->label_known() &&
-            SUCCEEDED(creation->IsVolumeSupported(kSystemProvider, name, &supported))) {
+            SUCCEEDED(support_hr = creation->IsVolumeSupported(kSystemProvider, name, &supported))) {
             volume->set_support_known(true); volume->set_supported(supported != FALSE && _wcsicmp(file_system, L"NTFS") == 0);
         }
+        volume->set_support_error(FAILED(support_hr) ? static_cast<uint32_t>(support_hr) : 0);
         storage(differential.Get(), volume); scheduler->read(volume);
     } while (FindNextVolumeW(search, name, 1024));
     const DWORD last_error = GetLastError(); FindVolumeClose(search);
@@ -481,8 +538,9 @@ ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request
             failure(&report, "volume_unavailable", HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED)); return report;
         }
         if (request.action() == ShadowCopiesRequest::CREATE) hr = createSnapshot(request.volume_id(), &report);
+        else if (request.action() == ShadowCopiesRequest::SET_LIMIT) hr = changeLimit(request);
         else hr = scheduler.change(request);
-        if (FAILED(hr)) { failure(&report, request.action() == ShadowCopiesRequest::CREATE ? "create_failed" : "schedule_failed", hr); return report; }
+        if (FAILED(hr)) { failure(&report, request.action() == ShadowCopiesRequest::CREATE ? "create_failed" : request.action() == ShadowCopiesRequest::SET_LIMIT ? "limit_failed" : "schedule_failed", hr); return report; }
         report.set_operation_completed(true);
     }
     listVolumes(&scheduler, &report);

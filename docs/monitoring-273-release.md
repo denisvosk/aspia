@@ -257,3 +257,30 @@ service probes, mobile monitoring, clipboard/session bridging or website redesig
 - Host/Console: retain the displayed snapshot list after local browse failures, preserve clearing on authorization failure, and report the browse failure stage. Restore Russian translations of the shared shadow-copy window.
 - Console: use explicit Unicode/UTF-8 escapes for network-diagnostics separators and correct the Russian Speed label.
 - Update Host on the computer whose snapshots will be opened; update Console for its UI fixes. Router behavior is unchanged by this patch. Windows 7 Explorer opening remains a manual acceptance step after installing this build.
+
+
+## Checkpoint 4942: shadow storage and workstation network handles
+
+- Host/Console: shadow storage limit in GiB or a percentage of the source volume
+  (converted to an explicit byte ceiling). The current storage association is kept;
+  if none exists, the source volume is used. Reductions require explicit warning
+  acknowledgement and can remove snapshots created by any software. Minimum 1 GiB.
+- Schedule controls are independent of the creation-capability probe. One verified
+  Aspia task per volume, with daily time, optional missed-start catch-up, next/last
+  local run time, last result, and explicit task removal preserving snapshots.
+  Existing external tasks are not modified; disable old custom scripts manually.
+- Local snapshot browsing prefers an existing localhost administrative share with
+  exact UTC @GMT timestamp; fallback link names include drive and local snapshot
+  date/time. No share is enabled and no existing ACL is weakened.
+- Network resources now enumerate outgoing network file/folder handles in local
+  workstation processes. Show UNC server/path, process name/PID and Windows user.
+  Saved file-server login metadata is independent of observed mappings; passwords
+  are not read or sent. No server Host or server administrative access is needed.
+- File-server selection/polling and forced-close commands are removed. A new Console
+  suppresses old server-side file rows from legacy Hosts and requests a Host update.
+- Native handle enumeration is bounded and isolated. A blocked driver yields partial
+  data; protected processes, handle churn, closed or memory-mapped documents can be
+  missing. This is a point-in-time handle observation, not a document inventory or
+  proof of a server-side connection. No content is read and original handles remain open.
+- Update both Host and Console. Validate real UNC files on Windows 7/10 before broad
+  rollout; automated tests do not establish coverage for all applications/providers.

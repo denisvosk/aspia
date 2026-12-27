@@ -33,7 +33,14 @@ inline std::string volumePath(std::string_view id) {
 inline bool valid(const proto::system_info::ShadowCopiesRequest& request, bool local) {
     using R = proto::system_info::ShadowCopiesRequest;
     if (request.ByteSizeLong() > kMaxRequestBytes || request.hour() > 23 || request.minute() > 59) return false;
+    if (request.action() != R::SET_LIMIT && (request.maximum_bytes() || request.allow_shrink())) return false;
+    if (request.action() != R::SET_SCHEDULE && request.catch_up()) return false;
     switch (request.action()) {
+        case R::SET_LIMIT: return guid(request.volume_id()) && request.snapshot_id().empty() &&
+            !request.enabled() && !request.hour() && !request.minute() &&
+            request.maximum_bytes() >= (uint64_t(1) << 30) && request.maximum_bytes() <= (uint64_t(1) << 60);
+        case R::DELETE_SCHEDULE: return guid(request.volume_id()) && request.snapshot_id().empty() &&
+            !request.enabled() && !request.hour() && !request.minute();
         case R::LIST: return request.volume_id().empty() && request.snapshot_id().empty() &&
             !request.enabled() && !request.hour() && !request.minute();
         case R::CREATE: return guid(request.volume_id()) && request.snapshot_id().empty() &&
@@ -46,7 +53,9 @@ inline bool valid(const proto::system_info::ShadowCopiesRequest& request, bool l
 }
 inline bool mutation(const proto::system_info::ShadowCopiesRequest& request) {
     return request.action() == proto::system_info::ShadowCopiesRequest::CREATE ||
-        request.action() == proto::system_info::ShadowCopiesRequest::SET_SCHEDULE;
+        request.action() == proto::system_info::ShadowCopiesRequest::SET_SCHEDULE ||
+        request.action() == proto::system_info::ShadowCopiesRequest::SET_LIMIT ||
+        request.action() == proto::system_info::ShadowCopiesRequest::DELETE_SCHEDULE;
 }
 inline int timeoutSeconds(const proto::system_info::ShadowCopiesRequest& request) {
     return request.action() == proto::system_info::ShadowCopiesRequest::CREATE ? kCreateTimeoutSeconds : kReadTimeoutSeconds;

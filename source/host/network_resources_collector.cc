@@ -17,6 +17,7 @@
 #endif
 namespace host {
 #if defined(OS_WIN)
+bool networkResourcesPathSelfTest();
 proto::system_info::NetworkResourcesReport collectWindowsNetworkResources(const proto::system_info::NetworkResourcesRequest& request);
 namespace {
 std::atomic_bool helper_busy{false};
@@ -179,10 +180,11 @@ int runNetworkResourcesSelfTest() {
 #if defined(OS_WIN)
     using Request=proto::system_info::NetworkResourcesRequest;
     using Report=proto::system_info::NetworkResourcesReport;
+    if(!networkResourcesPathSelfTest())return 5;
     std::atomic_bool alive{true};Request snapshot;snapshot.set_limit(1);
     const auto report=collectInProcess(snapshot,alive);
     if((report.status()!=Report::SUCCESS&&report.status()!=Report::PARTIAL)||
-       report.files_size()>1||report.accounts_size()>512||report.ByteSizeLong()>512*1024)return 1;
+       !report.local_handles()||!report.files_available()||report.files_size()>1||report.accounts_size()>512||report.ByteSizeLong()>512*1024)return 1;
     // These malformed CLOSE_FILE requests are rejected before any native close API.
     // Never create or close a real share, connection, application or file in this probe.
     for(int case_id=0;case_id<4;++case_id) {

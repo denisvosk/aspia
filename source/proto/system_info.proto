@@ -773,6 +773,10 @@ message NetworkOpenFile {
     string client = 5;
     bool client_known = 6;
     uint32 locks = 7;
+    uint32 process_id = 8; // backend 3: local workstation file handle, read-only observation.
+    string process_name = 9;
+    uint32 session_id = 10;
+    string server = 11;
 }
 message NetworkResourcesRequest {
     enum Action { SNAPSHOT = 0; CLOSE_FILE = 1; }
@@ -795,6 +799,7 @@ message NetworkResourcesReport {
     repeated string notes = 8;
     bool accounts_available = 9;
     bool files_available = 10;
+    bool local_handles = 11; // False on legacy server-side collectors.
 }
 
 // Administrative command. The package source always comes from local Host settings.
