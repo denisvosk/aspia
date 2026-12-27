@@ -23,6 +23,7 @@
 #include <QSaveFile>
 #include <QScrollBar>
 #include <QSettings>
+#include <QCheckBox>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
@@ -34,6 +35,7 @@
 namespace console {
 namespace {
 using Report=proto::system_info::NetworkResourcesReport;
+using NetworkObject=proto::system_info::NetworkOpenFile;
 using Query=proto::system_info::NetworkResourcesRequest;
 constexpr int kMaxPages=32;
 constexpr qint64 kGroupBytes=32*1024*1024;
@@ -94,8 +96,8 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     stop_->setEnabled(false);layout->addWidget(controls_);
     auto* split=new QSplitter(Qt::Vertical,this);layout->addWidget(split);
     computers_=new QTreeWidget(split);prepareTree(computers_);
-    computers_->setHeaderLabels({tr("Computer"),tr("ID / address"),tr("Status"),tr("Files found"),tr("Server / account"),tr("Last check")});
-    const int widths[]={210,95,95,100,320,240};for(int i=0;i<6;++i)computers_->setColumnWidth(i,widths[i]);
+    computers_->setHeaderLabels({tr("Computer"),tr("ID / address"),tr("Status"),tr("Files / folders"),tr("Server / account"),tr("Last check")});
+    const int widths[]={210,95,95,145,320,240};for(int i=0;i<6;++i)computers_->setColumnWidth(i,widths[i]);
     new qt_base::FrozenTreeColumn(computers_);
     auto* bottom=new QWidget(split);auto* bottom_layout=new QVBoxLayout(bottom);bottom_layout->setContentsMargins(0,4,0,0);
     auto* filter=new QHBoxLayout;
@@ -104,16 +106,23 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     for(auto* b:{group_scope_,selected_scope_}){b->setCheckable(true);b->setFixedHeight(28);scope->addButton(b);filter->addWidget(b);}
     group_scope_->setChecked(true);
     server_filter_=new QComboBox(bottom);server_filter_->setMinimumWidth(130);server_filter_->addItem(tr("All servers"),QString());filter->addWidget(server_filter_);
+    show_all_=new QCheckBox(tr("Show all"),bottom);
+    show_all_->setToolTip(tr("Include folders, ~$ files and duplicate handles"));
+    filter->addWidget(show_all_);
+    connect(show_all_,&QCheckBox::toggled,this,&NetworkResourcesWidget::rebuild);
     search_=new QLineEdit(bottom);search_->setPlaceholderText(tr("Search file, account or computer"));filter->addWidget(search_,1);
     bottom_layout->addLayout(filter);
     auto* tabs=new QTabWidget(bottom);detail_tabs_=tabs;bottom_layout->addWidget(tabs,1);
-    connect(tabs,&QTabWidget::currentChanged,this,[this](int index){server_filter_->setVisible(index==0);});
+    connect(tabs,&QTabWidget::currentChanged,this,[this](int index){server_filter_->setVisible(index==0);show_all_->setVisible(index==0);});
     files_=new QTreeWidget(tabs);prepareTree(files_);
-    files_->setHeaderLabels({tr("Computer"),tr("ID"),tr("Server"),tr("File / path"),tr("Windows user"),tr("Program"),tr("PID")});
-    for(int i=0;i<7;++i)files_->setColumnWidth(i,i==3?420:i==1?70:180);
+    files_->setHeaderLabels({tr("Computer"),tr("ID"),tr("Server"),tr("Network account"),tr("Full path"),
+        tr("Type"),tr("File name"),tr("Account source"),tr("Windows user"),tr("Program"),tr("PID")});
+    const int file_widths[]={150,50,130,140,440,110,175,125,170,110,65};
+    for(int i=0;i<11;++i)files_->setColumnWidth(i,file_widths[i]);
+    files_->setTextElideMode(Qt::ElideMiddle);
     files_->setContextMenuPolicy(Qt::CustomContextMenu);
     files_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    tabs->addTab(files_,tr("Open files"));
+    tabs->addTab(files_,tr("Open files and folders"));
     accounts_=new QTreeWidget(tabs);prepareTree(accounts_);
     accounts_->setHeaderLabels({tr("Computer"),tr("ID"),tr("Server"),tr("Network account"),tr("State"),tr("Windows user"),tr("Share")});
     for(int i=0;i<7;++i)accounts_->setColumnWidth(i,i==1?70:170);
@@ -122,7 +131,7 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     split->setStretchFactor(0,1);split->setStretchFactor(1,3);
     QSettings settings;
     computers_->header()->restoreState(settings.value("NetworkResources/computers-v1").toByteArray());
-    files_->header()->restoreState(settings.value("NetworkResources/files-v2").toByteArray());
+    files_->header()->restoreState(settings.value("NetworkResources/files-v4").toByteArray());
     accounts_->header()->restoreState(settings.value("NetworkResources/accounts-v1").toByteArray());
     for(auto* tree:{computers_,files_,accounts_}) {
         tree->header()->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -148,7 +157,7 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
 }
 NetworkResourcesWidget::~NetworkResourcesWidget(){stop();QSettings s;
     s.setValue("NetworkResources/computers-v1",computers_->header()->saveState());
-    s.setValue("NetworkResources/files-v2",files_->header()->saveState());s.setValue("NetworkResources/accounts-v1",accounts_->header()->saveState());}
+    s.setValue("NetworkResources/files-v4",files_->header()->saveState());s.setValue("NetworkResources/accounts-v1",accounts_->header()->saveState());}
 QString NetworkResourcesWidget::selectedKey()const {
     const auto* item=computers_->currentItem();
     return item?item->data(0,Qt::UserRole).toString():QString();
@@ -223,14 +232,22 @@ void NetworkResourcesWidget::rebuild(){
     const auto selected=selectedKey();QSignalBlocker block(computers_);
     const int scroll_y=computers_->verticalScrollBar()->value(),scroll_x=computers_->horizontalScrollBar()->value();
     const bool sorted=computers_->isSortingEnabled();computers_->setSortingEnabled(false);computers_->clear();
-    QHash<QString,int> counts;
-    for(auto r=reports_.cbegin();r!=reports_.cend();++r)counts[r.key()]=r.value().files_size();
     for(const auto& t:targets_){auto* item=new NetworkResourceItem(computers_);item->setData(0,Qt::UserRole,t.key);
         item->setText(0,t.name);item->setText(1,t.host_id?QString::number(t.host_id):t.address);item->setText(2,onlineText(t.online_state));
         item->setIcon(0,computerPresenceIcon(t.online_state));
-        item->setText(3,!reports_.contains(t.key)||!reports_[t.key].files_available()?QStringLiteral("--"):QString::number(counts.value(t.key)));
         const auto r=reports_.value(t.key);QStringList accounts;
-        for(const auto& a:r.accounts()){const auto pair=text(a.server())+QStringLiteral(" / ")+text(a.network_user());if(!accounts.contains(pair))accounts.push_back(pair);}
+        const auto view=networkFileView(r,show_all_->isChecked());
+        QString counts=QStringLiteral("%1 / %2").arg(view.files).arg(view.folders);
+        if(view.launches)counts+=tr(" + %1 at launch").arg(view.launches);
+        if(view.unknown)counts+=QStringLiteral(" + %1?").arg(view.unknown);
+        item->setText(3,r.files_available()?counts:QStringLiteral("--"));
+        if(view.unknown)item->setToolTip(3,tr("Unknown type: %1. Older Hosts do not report the type.").arg(view.unknown));
+        for(const auto& a:r.accounts()) {
+            const auto login=networkLogin(a);
+            if(login.isEmpty())continue;
+            const QString pair=text(a.server())+QStringLiteral(" / ")+login;
+            if(!accounts.contains(pair,Qt::CaseInsensitive))accounts.push_back(pair);
+        }
         item->setText(4,accounts.join(QStringLiteral("; ")));item->setToolTip(4,accounts.join('\n'));
         item->setText(5,errors_.contains(t.key)?errors_.value(t.key):r.collected_at()?networkResourceStatus(r.status())+QStringLiteral(" ")+QDateTime::fromSecsSinceEpoch(r.collected_at()).toString("HH:mm:ss"):tr("Not checked"));
         if(t.key==selected)computers_->setCurrentItem(item);
@@ -256,7 +273,7 @@ void NetworkResourcesWidget::showDetails(){
     files_->setSortingEnabled(false);accounts_->setSortingEnabled(false);
     files_->clear();accounts_->clear();const auto selected=selectedKey();const auto filter=search_->text().trimmed();
     const auto server_filter=server_filter_->currentData().toString();const bool selected_only=selected_scope_->isChecked();
-    int unresolved=0, available_servers=0;bool cached_files=false;QSet<QString> notices;
+    int launch_count=0,file_count=0,folder_count=0,unknown_count=0,available_servers=0;bool cached_files=false;QSet<QString> notices;
     for(const auto& source:queryTargets()) {
         if(!reports_.contains(source.key))continue;const auto& report=reports_[source.key];
         if(report.files_available())++available_servers;
@@ -264,35 +281,54 @@ void NetworkResourcesWidget::showDetails(){
             cached_files=true;notices.insert(source.name+QStringLiteral(": ")+errors_.value(source.key));
         }
         if((!selected_only||selected==source.key)&&!errors_.contains(source.key))for(const auto& note:report.notes())notices.insert(text(note));
-        for(const auto& file:report.files()) {
+        const auto view=networkFileView(report,show_all_->isChecked());
+        for(int index:view.rows) {
+            const auto& file=report.files(index);
             if(!report.local_handles() || (!server_filter.isEmpty()&&server_filter!=text(file.server())))continue;
             const auto key=source.key;
             if(selected_only&&key!=selected)continue;
-            const auto* pc=&source;const QString name=source.name;
-            QStringList values{name,source.host_id?QString::number(source.host_id):source.address,text(file.server()),
-                text(file.path()),text(file.user()),text(file.process_name()),QString::number(file.process_id())};
+            const bool is_file=file.object_kind()==NetworkObject::REGULAR_FILE;
+            const bool is_folder=file.object_kind()==NetworkObject::FOLDER;
+            const bool launch=is_folder&&!file.launch_path().empty();
+            const auto account=accountForFile(report,file);
+            const auto origin=account.source==FileAccount::Smb?tr("SMB connection"):
+                account.source==FileAccount::Saved?tr("Saved"):
+                account.source==FileAccount::Mapping?tr("Mapping"):
+                account.source==FileAccount::Ambiguous?tr("Multiple accounts"):tr("Unknown");
+            const QString path=text(launch?file.launch_path():file.path());
+            const QString kind=launch?tr("At launch"):networkAuxiliaryFile(file)?tr("Auxiliary"):
+                is_file?tr("File"):is_folder?tr("Folder"):tr("Unknown");
+            const QString filename=(is_file||launch)?path.section(QLatin1Char('\\'),-1):QString();
+            QStringList values{source.name,source.host_id?QString::number(source.host_id):source.address,text(file.server()),
+                account.name,path,kind,filename,origin,text(file.user()),text(file.process_name()),QString::number(file.process_id())};
             if(!filter.isEmpty()&&!values.join(' ').contains(filter,Qt::CaseInsensitive))continue;
             auto* item=new NetworkResourceItem(files_,values);item->setData(0,Qt::UserRole,key);item->setData(0,Qt::UserRole+1,source.key);
             item->setData(0,Qt::UserRole+2,QByteArray::fromStdString(file.SerializeAsString()));
             const auto row_key=fileRowKey(source.key,file);item->setData(0,Qt::UserRole+3,row_key);
-            if(pc)item->setIcon(0,computerPresenceIcon(pc->online_state));
-            else item->setIcon(0,computerPresenceIcon(-1));
+            item->setIcon(0,computerPresenceIcon(source.online_state));
+            if(launch)++launch_count;else if(is_file)++file_count;else if(is_folder)++folder_count;else ++unknown_count;
             if(row_key==current_file)files_->setCurrentItem(item,0,QItemSelectionModel::NoUpdate);
             if(selected_files.contains(row_key))item->setSelected(true);
-            if(!pc){++unresolved;item->setToolTip(0,tr("No unique match in this group. Technical name/IP is available in the last column."));}
-            item->setToolTip(3,text(file.path()));
+            item->setToolTip(4,path);
+            item->setToolTip(3,origin);
+            if(launch)item->setToolTip(5,tr("Document at launch. The current document may have changed."));
+            item->setToolTip(6,(is_file||launch)?filename:is_folder?tr("Only the folder handle is known. The application may have closed the file after reading it."):tr("Unknown type: %1. Older Hosts do not report the type.").arg(1));
         }
         if(selected_only&&source.key!=selected)continue;
         if(!selected_only&&std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& t){return t.key==source.key;}))continue;
         for(const auto& account:report.accounts()) {
-            QString state=account.state()==proto::system_info::NetworkAccount::SAVED?tr("Saved"):tr("Connected");
-            QStringList values{source.name,source.host_id?QString::number(source.host_id):source.address,text(account.server()),text(account.network_user()),state,text(account.windows_user()),text(account.share())};
+            const auto login=networkLogin(account);
+            if(login.isEmpty())continue;
+            QString state=account.state()==proto::system_info::NetworkAccount::SAVED?tr("Saved"):
+                account.smb_verified()?tr("SMB connection"):tr("Mapping");
+            QStringList values{source.name,source.host_id?QString::number(source.host_id):source.address,text(account.server()),login,state,text(account.windows_user()),text(account.share())};
             if(!filter.isEmpty()&&!values.join(' ').contains(filter,Qt::CaseInsensitive))continue;
             auto* item=new NetworkResourceItem(accounts_,values);item->setData(0,Qt::UserRole,source.key);
             item->setIcon(0,computerPresenceIcon(source.online_state));
         }
     }
-    QString summary=tr("Files: %1. Accounts: %2. Unmatched computers: %3.").arg(files_->topLevelItemCount()).arg(accounts_->topLevelItemCount()).arg(unresolved);
+    QString summary=tr("Files: %1. Folders: %2. Unknown type: %3. Accounts: %4.").arg(file_count).arg(folder_count).arg(unknown_count).arg(accounts_->topLevelItemCount());
+    if(launch_count)summary+=tr(" At launch: %1.").arg(launch_count);
     if(!available_servers)summary+=QStringLiteral(" ")+tr("No local handle data received. Update Host or check collection details.");
     if(cached_files)summary+=QStringLiteral(" ")+tr("Some file lists are cached after a failed refresh.");
     if(selected_only&&errors_.contains(selected))summary+=QStringLiteral(" ")+errors_[selected];
@@ -304,12 +340,13 @@ void NetworkResourcesWidget::fileMenu(const QPoint& position){auto* item=files_-
     if(!item->isSelected()){files_->clearSelection();item->setSelected(true);files_->setCurrentItem(item,0,QItemSelectionModel::NoUpdate);}
     const auto key=item->data(0,Qt::UserRole).toString();
     proto::system_info::NetworkOpenFile file;if(!file.ParseFromString(item->data(0,Qt::UserRole+2).toByteArray().toStdString()))return;
-    const auto copy_text=item->text(0)+QStringLiteral("\n")+text(file.client())+QStringLiteral("\n")+text(file.user())+QStringLiteral("\n")+text(file.path());
+    const QString copy_text=item->text(0)+QStringLiteral("\n")+text(file.client())+QStringLiteral("\n")+text(file.user())+QStringLiteral("\n")+item->text(3)+QStringLiteral("\n")+item->text(4);
     QMenu menu(this);auto* connect_action=menu.addAction(tr("Connect to computer"));connect_action->setEnabled(!key.isEmpty());
-    auto* locate=menu.addAction(tr("Select computer"));locate->setEnabled(!key.isEmpty());auto* copy=menu.addAction(tr("Copy computer, account and path"));
+    auto* locate=menu.addAction(tr("Select computer"));locate->setEnabled(!key.isEmpty());auto* path_only=menu.addAction(tr("Copy full path"));auto* copy=menu.addAction(tr("Copy computer, account and path"));
     auto* chosen=menu.exec(files_->viewport()->mapToGlobal(position));
     if(chosen==connect_action)emit connectRequested(key);
     else if(chosen==locate){selectEndpoint(key);emit endpointSelected(key);}
+    else if(chosen==path_only)QApplication::clipboard()->setText(item->text(4));
     else if(chosen==copy)QApplication::clipboard()->setText(copy_text);
 }
 void NetworkResourcesWidget::exportCsv(){auto* tree=detail_tabs_->currentIndex()==0?files_:accounts_;const auto path=QFileDialog::getSaveFileName(this,tr("Export network resources"),detail_tabs_->currentIndex()==0?QStringLiteral("network-files.csv"):QStringLiteral("network-accounts.csv"),QStringLiteral("CSV (*.csv)"));if(path.isEmpty())return;

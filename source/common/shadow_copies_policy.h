@@ -100,5 +100,27 @@ inline bool snapshotDevice(std::string_view value) {
     if (value.substr(0, prefix.size()) != prefix || value.size() <= prefix.size() || value.size() > prefix.size() + 10) return false;
     return std::all_of(value.begin() + prefix.size(), value.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
+// Only names produced by the GUID-only and dated Aspia browse helpers.
+inline bool browseLinkName(std::string_view value) {
+    if (guid(value)) return true;
+    constexpr std::string_view pattern = "D_0000-00-00_00-00-00_aaaaaaaa";
+    if (value.size() != pattern.size() ||
+        (value[0] != '_' && !(value[0] >= 'A' && value[0] <= 'Z'))) return false;
+    for (size_t i = 1; i < pattern.size(); ++i) {
+        const char ch = value[i];
+        if (pattern[i] == 'a' && ch >= 'a' && ch <= 'f') continue;
+        if (pattern[i] == 'a' || pattern[i] == '0') {
+            if (ch < '0' || ch > '9') return false;
+        } else if (ch != pattern[i]) return false;
+    }
+    return true;
+}
+inline std::string browseLinkDevice(std::string target) {
+    // The substitute name is the actual link destination, not its display text.
+    if (target.compare(0, 4, "\\??\\") != 0) return {};
+    target[1] = '\\';
+    if (target.back() == '\\') target.pop_back();
+    return snapshotDevice(target) ? target : std::string();
+}
 }
 #endif

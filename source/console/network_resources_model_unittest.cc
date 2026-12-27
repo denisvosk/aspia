@@ -5,6 +5,48 @@
 namespace console {
 namespace {
 InventoryTarget endpoint(const char* key,const char* name,const char* ip){InventoryTarget t;t.key=key;t.local_name=name;t.local_addresses=QStringList{QString::fromLatin1(ip)};return t;}
+TEST(NetworkResources,LoginMatchesOwnerSessionServerAndShare){
+    using A=proto::system_info::NetworkAccount;
+    proto::system_info::NetworkResourcesReport r;
+    auto* f=r.add_files();f->set_server("files");f->set_path("\\\\files\\shared\\doc.xlsx");
+    f->set_user("PC\\owner");f->set_session_id(3);
+    auto* a=r.add_accounts();a->set_server("FILES");a->set_session_id(3);a->set_windows_user("pc\\Owner");
+    a->set_network_user("PC\\owner");a->set_state(A::CONNECTED);a->set_share("shared");
+    EXPECT_TRUE(networkLogin(*a).isEmpty());
+    auto* b=r.add_accounts();*b=*a;b->set_state(A::SAVED);b->clear_share();b->set_network_user("files\\User-03");
+    EXPECT_EQ(accountForFile(r,*f).name,QString("User-03"));
+    auto* c=r.add_accounts();*c=*b;c->set_network_user("Domain\\other");c->set_session_id(4);
+    EXPECT_EQ(accountForFile(r,*f).source,FileAccount::Saved);
+    c->set_session_id(3);c->set_windows_user("PC\\other");
+    EXPECT_EQ(accountForFile(r,*f).name,QString("User-03"));
+    c->set_windows_user("PC\\owner");
+    EXPECT_EQ(accountForFile(r,*f).source,FileAccount::Ambiguous);
+    a->set_smb_verified(true);a->set_network_user("Domain\\active");a->set_share("elsewhere");
+    EXPECT_TRUE(accountForFile(r,*f).name.isEmpty());
+    a->set_share("SHARED");
+    EXPECT_EQ(accountForFile(r,*f).name,QString("Domain\\active"));
+    b->set_server("192.0.2.1");b->set_network_user("192.0.2.1\\example");
+    EXPECT_EQ(networkLogin(*b),QString("example"));
+}
+TEST(NetworkResources,SeparateDocumentsFromFolderHandlesAndLaunchHints){
+    using F=proto::system_info::NetworkOpenFile;
+    proto::system_info::NetworkResourcesReport r;
+    auto* f=r.add_files();f->set_object_kind(F::FOLDER);f->set_path("\\\\files\\share\\folder\\");
+    auto* a=r.add_files();*a=*f;a->set_launch_path("\\\\files\\share\\folder\\test.log");
+    auto* b=r.add_files();b->set_object_kind(F::REGULAR_FILE);b->set_path("\\\\files\\share\\~$one.xlsx");
+    auto* c=r.add_files();*c=*b;c->set_path("\\\\files\\share\\one.xlsx");
+    *r.add_files()=*c;
+    auto* d=r.add_files();*d=*c;d->set_process_id(2);
+    r.add_files()->set_path("\\\\files\\share\\legacy");
+    const auto v=networkFileView(r,false);
+    EXPECT_EQ(v.files,2);EXPECT_EQ(v.folders,1);EXPECT_EQ(v.launches,1);EXPECT_EQ(v.unknown,1);
+    EXPECT_EQ(v.rows,QVector<int>({1,3,5,6}));
+    EXPECT_EQ(networkFileView(r,true).rows.size(),7);
+    using common::network_resources::documentArgument;
+    EXPECT_TRUE(documentArgument(a->launch_path()));
+    for(auto invalid:{"\\\\files\\share","\\\\files\\share\\","\\\\files\\share\\..\\x","C:\\doc","\\\\files\\share\\file:stream"})
+        EXPECT_FALSE(documentArgument(invalid));
+}
 TEST(NetworkResources,MatchesOnlyUniqueClientIdentity){
     QVector<InventoryTarget> targets{endpoint("a","PC-ONE.example","192.0.2.10"),endpoint("b","PC-TWO","192.0.2.11")};
     EXPECT_EQ(networkEndpointForClient("\\\\PC-ONE",targets),QString("a"));

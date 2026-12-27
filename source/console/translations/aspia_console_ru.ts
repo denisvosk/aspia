@@ -3176,6 +3176,98 @@ System: %5 (%6)
 <context>
     <name>console::NetworkResourcesWidget</name>
     <message>
+        <source>Show all</source>
+        <translation>Показать всё</translation>
+    </message>
+    <message>
+        <source>Include folders, ~$ files and duplicate handles</source>
+        <translation>Показывать папки, файлы ~$ и повторные дескрипторы</translation>
+    </message>
+    <message>
+        <source>Account source</source>
+        <translation>Источник учётки</translation>
+    </message>
+    <message>
+        <source>SMB connection</source>
+        <translation>Сеанс SMB</translation>
+    </message>
+    <message>
+        <source>Mapping</source>
+        <translation>Подключение</translation>
+    </message>
+    <message>
+        <source>Multiple accounts</source>
+        <translation>Несколько учёток</translation>
+    </message>
+    <message>
+        <source>At launch</source>
+        <translation>При запуске</translation>
+    </message>
+    <message>
+        <source>Auxiliary</source>
+        <translation>Служебный</translation>
+    </message>
+    <message>
+        <source>Document at launch. The current document may have changed.</source>
+        <translation>Файл при запуске. В этом окне уже мог быть открыт другой документ.</translation>
+    </message>
+    <message>
+        <source> At launch: %1.</source>
+        <translation> При запуске: %1.</translation>
+    </message>
+    <message>
+        <source>Copy full path</source>
+        <translation>Копировать полный путь</translation>
+    </message>
+    <message>
+        <source> + %1 at launch</source>
+        <translation> + %1 при запуске</translation>
+    </message>
+    <message>
+        <source>Files / folders</source>
+        <translation>Файлы / папки</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Тип</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Имя файла</translation>
+    </message>
+    <message>
+        <source>Full path</source>
+        <translation>Полный путь</translation>
+    </message>
+    <message>
+        <source>Open files and folders</source>
+        <translation>Открытые файлы и папки</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Файл</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Папка</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <source>Unknown type: %1. Older Hosts do not report the type.</source>
+        <translation>Тип неизвестен: %1. Старые версии Host не передают тип объекта.</translation>
+    </message>
+    <message>
+        <source>Only the folder handle is known. The application may have closed the file after reading it.</source>
+        <translation>Обнаружен дескриптор папки. Программа могла закрыть файл после чтения.</translation>
+    </message>
+    <message>
+        <source>Files: %1. Folders: %2. Unknown type: %3. Accounts: %4.</source>
+        <translation>Файлов: %1. Папок: %2. Тип неизвестен: %3. Сетевых учёток: %4.</translation>
+    </message>
+    <message>
         <source>Refresh list</source>
         <translation>Обновить список</translation>
     </message>

@@ -56,6 +56,7 @@ private:
     QTreeWidget* computers_=nullptr;
     QTreeWidget* files_=nullptr;
     QTreeWidget* accounts_=nullptr;
+    QCheckBox* show_all_=nullptr;
     QLineEdit* search_=nullptr;
     QComboBox* server_filter_=nullptr;
     QPushButton* group_scope_=nullptr;

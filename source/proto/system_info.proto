@@ -764,6 +764,7 @@ message NetworkAccount {
     string windows_user = 4;
     uint32 session_id = 5;
     State state = 6;
+    bool smb_verified = 7; // Exact local SMB connection credential, not the desktop owner.
 }
 message NetworkOpenFile {
     uint64 id = 1;
@@ -777,6 +778,9 @@ message NetworkOpenFile {
     string process_name = 9;
     uint32 session_id = 10;
     string server = 11;
+    enum ObjectKind { KIND_UNKNOWN = 0; REGULAR_FILE = 1; FOLDER = 2; }
+    ObjectKind object_kind = 12; // Unknown on older Hosts or unavailable metadata.
+    string launch_path = 13; // Optional launch-time document associated with a directory; not an open file handle.
 }
 message NetworkResourcesRequest {
     enum Action { SNAPSHOT = 0; CLOSE_FILE = 1; }

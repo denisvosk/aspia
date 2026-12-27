@@ -4,6 +4,20 @@
 #include "console/inventory_report.h"
 #include <QHash>
 namespace console {
+struct FileAccount {
+    QString name;
+    enum Source { None, Mapping, Saved, Smb, Ambiguous } source=None;
+};
+QString networkLogin(const proto::system_info::NetworkAccount& account);
+FileAccount accountForFile(const proto::system_info::NetworkResourcesReport& report,
+                           const proto::system_info::NetworkOpenFile& file);
+// Rows index the original report; switching views never discards handles.
+struct NetworkFileView {
+    QVector<int> rows;
+    int files=0, folders=0, unknown=0, launches=0;
+};
+NetworkFileView networkFileView(const proto::system_info::NetworkResourcesReport& report, bool show_all);
+bool networkAuxiliaryFile(const proto::system_info::NetworkOpenFile& file);
 // Resolve only one exact address/name, never an account-name guess.
 QString networkEndpointForClient(const QString& client, const QVector<InventoryTarget>& targets);
 bool networkFileIdentityMatches(const proto::system_info::NetworkOpenFile& a,

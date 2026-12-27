@@ -6,6 +6,18 @@ namespace {
 constexpr char kVolume[] = "{01234567-89ab-cdef-0123-456789abcdef}";
 using R = proto::system_info::ShadowCopiesRequest;
 }
+TEST(ShadowCopiesPolicy, BrowseLinksOnlyAcceptAspiaNamesAndExactVssTargets) {
+    EXPECT_TRUE(browseLinkName(kVolume));
+    EXPECT_TRUE(browseLinkName("D_2026-12-28_03-08-36_aaebed4d"));
+    EXPECT_FALSE(browseLinkName("D_2026-12-28_03-08-36_xyz12345"));
+    EXPECT_FALSE(browseLinkName("D_2026-12-28_03-08-36_aaebed4d.bak"));
+    EXPECT_FALSE(browseLinkName("archive"));
+    const std::string target="\\??\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy42";
+    EXPECT_EQ(browseLinkDevice(target+"\\"),"\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy42");
+    EXPECT_TRUE(browseLinkDevice(target+"\\subdir").empty());
+    EXPECT_TRUE(browseLinkDevice("\\??\\C:\\").empty());
+    EXPECT_TRUE(browseLinkDevice("\\??\\UNC\\server\\share").empty());
+}
 TEST(ShadowCopiesPolicy, OnlyCanonicalVolumeIdentifiersCanBecomePaths) {
     EXPECT_TRUE(guid(kVolume));
     EXPECT_EQ(volumePath(kVolume), "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\");

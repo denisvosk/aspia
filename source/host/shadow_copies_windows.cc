@@ -11,6 +11,7 @@
 #include "base/win/scoped_object.h"
 #include <Windows.h>
 #include <aclapi.h>
+#include <winioctl.h>
 #include <sddl.h>
 #include <vss.h>
 #include <vswriter.h>
@@ -312,6 +313,139 @@ bool makePrivateDirectory(const std::filesystem::path& path, const std::wstring&
     if (!CreateDirectoryW(path.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     return pinDirectory(path, handles, true, reader);
 }
+bool canBrowsePreviousVersion(wchar_t drive, const wchar_t* path) {
+    const auto available = [path] {
+        const DWORD attributes = GetFileAttributesW(path);
+        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+    };
+    if (available()) return true;
+
+    // The local SMB server may not know about a new VSS snapshot until
+    // Explorer enumerates Previous Versions. Refresh only this drive's share.
+    wchar_t share[32]{};
+    swprintf_s(share, L"\\\\localhost\\%c$\\", drive);
+    base::win::ScopedHandle root(CreateFileW(share, GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    if (!root.isValid()) return false;
+
+    // [MS-SMB2] 3.3.5.15.1: on Windows only the 16-byte size query
+    // refreshes the list. VSS already supplied the exact UTC token.
+    constexpr DWORD enumerateSnapshots = 0x00144064; // FSCTL_SRV_ENUMERATE_SNAPSHOTS
+    DWORD header[4]{}, returned = 0;
+    if (!DeviceIoControl(root.get(), enumerateSnapshots, nullptr, 0,
+                         header, sizeof(header), &returned, nullptr) &&
+        GetLastError() != ERROR_MORE_DATA) return false;
+    return available();
+}
+
+struct BrowseFolder {
+    Handles pinned;
+    std::vector<BYTE> bytes;
+    PSID user = nullptr;
+    std::filesystem::path folder;
+    std::wstring sddl;
+};
+HRESULT prepareFolder(BrowseFolder& context, bool create, ShadowCopiesReport* report) {
+    const auto fail = [report](const char* stage, HRESULT error = E_ACCESSDENIED) {
+        if (report) report->set_error_code(stage);
+        return error;
+    };
+    // Pin ordinary ancestors and keep every namespace handle open until link creation completes.
+    std::filesystem::path program_data;
+    if (!base::BasePaths::commonAppData(&program_data) || !program_data.is_absolute() ||
+        program_data.root_name().native().size() != 2 || GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED) return fail("browse_data_path");
+    auto& pinned = context.pinned; auto ancestor = program_data.root_path();
+    if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
+    for (const auto& component : program_data.lexically_relative(ancestor)) {
+        ancestor /= component; if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
+    }
+    const auto root = program_data / L"AspiaShadowCopies";
+    if (create ? !makePrivateDirectory(root, L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &pinned) : !pinDirectory(root, &pinned, true)) return fail("browse_root_permissions");
+    base::win::ScopedHandle token; DWORD size = 0;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token.recieve())) return HRESULT_FROM_WIN32(GetLastError());
+    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &size);
+    if (!size || size > 65536) return fail("browse_user_token");
+    auto& bytes = context.bytes; bytes.resize(size);
+    if (!GetTokenInformation(token.get(), TokenUser, bytes.data(), size, &size)) return fail("browse_user_token", HRESULT_FROM_WIN32(GetLastError()));
+    PSID user = context.user = reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid;
+    // OPEN_LOCAL is never useful in the service's SYSTEM session and is not accepted remotely.
+    if (IsWellKnownSid(user, WinLocalSystemSid)) return fail("browse_system_session");
+    LPWSTR sid_raw = nullptr;
+    if (!ConvertSidToStringSidW(user, &sid_raw)) return fail("browse_user_sid", HRESULT_FROM_WIN32(GetLastError()));
+    const std::wstring sid(sid_raw); LocalFree(sid_raw);
+    const auto& folder = context.folder = root / sid;
+    const auto& sddl = context.sddl = L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;" + sid + L")";
+    if (create ? !makePrivateDirectory(folder, sddl, &pinned, user) : !pinDirectory(folder, &pinned, true, user)) return fail("browse_user_folder_permissions");
+    return S_OK;
+}
+// Read the substitute name from the link itself. Never traverse the target.
+std::string browseTarget(HANDLE handle, PSID user, ULONGLONG* created) {
+    BY_HANDLE_FILE_INFORMATION info{};
+    constexpr DWORD required = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT;
+    if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & required) != required ||
+        !trustedOwner(handle, true, user)) return {};
+    struct SymlinkData {
+        DWORD tag;
+        WORD length, reserved, offset, bytes, display_offset, display_bytes;
+        DWORD flags;
+        wchar_t path[8192];
+    } data{};
+    constexpr DWORD header = offsetof(SymlinkData, path);
+    static_assert(header == 20);
+    DWORD size = 0;
+    if (!DeviceIoControl(handle, FSCTL_GET_REPARSE_POINT, nullptr, 0, &data,
+            MAXIMUM_REPARSE_DATA_BUFFER_SIZE, &size, nullptr) ||
+        size < header || data.tag != IO_REPARSE_TAG_SYMLINK || data.flags ||
+        data.length != size - 8 || data.offset % 2 || data.bytes % 2 ||
+        data.offset + DWORD(data.bytes) > size - header) return {};
+    *created = (ULONGLONG(info.ftCreationTime.dwHighDateTime) << 32) | info.ftCreationTime.dwLowDateTime;
+    const std::wstring target(data.path + data.offset / 2, data.bytes / 2);
+    return policy::browseLinkDevice(base::utf8FromWide(target));
+}
+using SnapshotTimes = std::map<std::string, ULONGLONG>;
+HRESULT browseNames(const BrowseFolder& context, std::vector<std::wstring>& names) {
+    WIN32_FIND_DATAW entry{};
+    HANDLE search = FindFirstFileW((context.folder / L"*").c_str(), &entry);
+    if (search == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND ? S_OK : HRESULT_FROM_WIN32(error);
+    }
+    struct Close { HANDLE h; ~Close() { FindClose(h); } } close{search};
+    do {
+        if (!wcscmp(entry.cFileName, L".") || !wcscmp(entry.cFileName, L"..")) continue;
+        if (names.size() >= 1024) return HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES);
+        names.emplace_back(entry.cFileName);
+    } while (FindNextFileW(search, &entry));
+    const auto error = GetLastError();
+    if (error != ERROR_NO_MORE_FILES) return HRESULT_FROM_WIN32(error);
+    // Dated names sort before the former {GUID} format.
+    std::sort(names.begin(), names.end());
+    return S_OK;
+}
+void pruneBrowseLinks(const SnapshotTimes& live) {
+    BrowseFolder context;
+    if (FAILED(prepareFolder(context, false, nullptr))) return;
+    std::vector<std::wstring> names;
+    if (FAILED(browseNames(context, names))) return;
+    std::set<std::string> kept;
+    for (const auto& name : names) {
+        if (!policy::browseLinkName(utf8(name.c_str()))) continue;
+        base::win::ScopedHandle link(CreateFileW((context.folder / name).c_str(),
+            DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        if (!link.isValid()) continue;
+        ULONGLONG created = 0;
+        const auto target = browseTarget(link.get(), context.user, &created);
+        if (target.empty() || !created) continue;
+        const auto it = live.find(target);
+        if (it != live.end() && created >= it->second && kept.insert(target).second) continue;
+        // Mark only the inspected link for deletion, never its target. Busy
+        // links or denied deletions can be retried on the next local refresh.
+        FILE_DISPOSITION_INFO disposition{TRUE};
+        SetFileInformationByHandle(link.get(), FileDispositionInfo, &disposition, sizeof(disposition));
+    }
+}
 HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& request, ShadowCopiesReport* report) {
     const auto fail = [report](const char* stage, HRESULT error = E_ACCESSDENIED) {
         report->set_error_code(stage); return error;
@@ -325,41 +459,12 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
     const auto device = utf8(property.m_pwszSnapshotDeviceObject);
     if (volumeId(property.m_pwszOriginalVolumeName) != policy::canonicalGuid(request.volume_id()) ||
         !(property.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_CLIENT_ACCESSIBLE) || !policy::snapshotDevice(device)) return fail("browse_snapshot_not_accessible");
-    // Pin ordinary ancestors and keep every namespace handle open until link creation completes.
-    std::filesystem::path program_data;
-    if (!base::BasePaths::commonAppData(&program_data) || !program_data.is_absolute() ||
-        program_data.root_name().native().size() != 2 || GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED) return fail("browse_data_path");
-    Handles pinned; auto ancestor = program_data.root_path();
-    if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
-    for (const auto& component : program_data.lexically_relative(ancestor)) {
-        ancestor /= component; if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
-    }
-    const auto root = program_data / L"AspiaShadowCopies";
-    if (!makePrivateDirectory(root, L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &pinned)) return fail("browse_root_permissions");
-    base::win::ScopedHandle token; DWORD size = 0;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token.recieve())) return HRESULT_FROM_WIN32(GetLastError());
-    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &size);
-    if (!size || size > 65536) return fail("browse_user_token");
-    std::vector<BYTE> bytes(size);
-    if (!GetTokenInformation(token.get(), TokenUser, bytes.data(), size, &size)) return fail("browse_user_token", HRESULT_FROM_WIN32(GetLastError()));
-    PSID user = reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid;
-    // OPEN_LOCAL is never useful in the service's SYSTEM session and is not accepted remotely.
-    if (IsWellKnownSid(user, WinLocalSystemSid)) return fail("browse_system_session");
-    LPWSTR sid_raw = nullptr;
-    if (!ConvertSidToStringSidW(user, &sid_raw)) return fail("browse_user_sid", HRESULT_FROM_WIN32(GetLastError()));
-    const std::wstring sid(sid_raw); LocalFree(sid_raw);
-    const auto folder = root / sid;
-    const std::wstring sddl = L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;" + sid + L")";
-    if (!makePrivateDirectory(folder, sddl, &pinned, user)) return fail("browse_user_folder_permissions");
-    WIN32_FIND_DATAW entry{};
-    HANDLE search = FindFirstFileW((folder / L"*").c_str(), &entry);
-    unsigned count = 0;
-    if (search != INVALID_HANDLE_VALUE) {
-        do { if (wcscmp(entry.cFileName, L".") && wcscmp(entry.cFileName, L"..")) ++count; } while (count <= 256 && FindNextFileW(search, &entry));
-        FindClose(search);
-    } else if (GetLastError() != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(GetLastError());
-    if (count >= 256) return fail("browse_link_limit", HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES));
-    GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return fail("browse_unique_link", E_FAIL);
+    BrowseFolder context;
+    hr = prepareFolder(context, true, report);
+    if (FAILED(hr)) return hr;
+    const auto& folder = context.folder;
+    const auto& sddl = context.sddl;
+    PSID user = context.user;
     FILETIME utc_file{}, local_file{}; ULARGE_INTEGER stamp{}; stamp.QuadPart = property.m_tsCreationTimestamp;
     utc_file.dwLowDateTime = stamp.LowPart; utc_file.dwHighDateTime = stamp.HighPart;
     SYSTEMTIME utc{}, local_time{}; FileTimeToSystemTime(&utc_file, &utc);
@@ -372,11 +477,26 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
         wchar_t native[128]{};
         swprintf_s(native, L"\\\\localhost\\%c$\\@GMT-%04u.%02u.%02u-%02u.%02u.%02u\\", drive,
             utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
-        const DWORD attributes = GetFileAttributesW(native);
-        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        if (canBrowsePreviousVersion(drive, native)) {
             report->set_local_explorer_path(utf8(native)); return S_OK;
         }
     }
+    std::vector<std::wstring> names;
+    hr = browseNames(context, names);
+    if (FAILED(hr)) return fail("browse_link_list", hr);
+    for (const auto& name : names) {
+        if (!policy::browseLinkName(utf8(name.c_str()))) continue;
+        const auto existing = folder / name;
+        base::win::ScopedHandle handle(CreateFileW(existing.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        ULONGLONG created = 0;
+        if (handle.isValid() && browseTarget(handle.get(), user, &created) == device && created >= stamp.QuadPart) {
+            report->set_local_explorer_path(base::utf8FromWide(existing.native()));
+            return S_OK;
+        }
+    }
+    if (names.size() >= 256) return fail("browse_link_limit", HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES));
+    GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return fail("browse_unique_link", E_FAIL);
     wchar_t friendly[64]{};
     swprintf_s(friendly, L"%c_%04u-%02u-%02u_%02u-%02u-%02u_", drive,
         local_time.wYear, local_time.wMonth, local_time.wDay, local_time.wHour, local_time.wMinute, local_time.wSecond);
@@ -495,10 +615,12 @@ void listVolumes(Scheduler* scheduler, ShadowCopiesReport* report) {
     const DWORD last_error = GetLastError(); FindVolumeClose(search);
     if (!report->truncated() && last_error != ERROR_NO_MORE_FILES) report->set_truncated(true);
 }
-void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
+void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report, bool local_list) {
+    SnapshotTimes live;
+    bool can_prune = local_list && report->status() == ShadowCopiesReport::SUCCESS && !report->truncated();
     ComPtr<IVssEnumObject> entries;
     HRESULT hr = backup->Query(GUID_NULL, VSS_OBJECT_NONE, VSS_OBJECT_SNAPSHOT, entries.GetAddressOf());
-    if (hr == S_FALSE) { for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true); applyOrigins(report, true); return; }
+    if (hr == S_FALSE) { for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true); applyOrigins(report, true); if (can_prune) pruneBrowseLinks(live); return; }
     if (FAILED(hr) || !entries) { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_unavailable"); report->set_native_error(static_cast<uint32_t>(hr)); return; }
     bool complete = false;
     for (int i = 0; i <= policy::kMaxSnapshots; ++i) {
@@ -510,6 +632,9 @@ void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
         auto& snapshot = object.Obj.Snap;
         const auto id = guidText(snapshot.m_SnapshotId), volume_id = volumeId(snapshot.m_pwszOriginalVolumeName);
         if (i == policy::kMaxSnapshots) { VssFreeSnapshotProperties(&snapshot); report->set_truncated(true); break; }
+        const auto target = utf8(snapshot.m_pwszSnapshotDeviceObject);
+        if (id.empty() || volume_id.empty() || !policy::snapshotDevice(target) || snapshot.m_tsCreationTimestamp <= 0 ||
+            !live.emplace(target, snapshot.m_tsCreationTimestamp).second) can_prune = false;
         if (!id.empty() && !volume_id.empty()) {
             auto* entry = report->add_snapshots(); entry->set_id(id); entry->set_volume_id(volume_id);
             constexpr int64_t epoch = 116444736000000000LL;
@@ -525,6 +650,7 @@ void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
     if (complete) for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true);
     else { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_incomplete"); }
     applyOrigins(report, complete);
+    if (complete && can_prune && !report->truncated()) pruneBrowseLinks(live);
 }
 HRESULT createSnapshot(const std::string& id, ShadowCopiesReport* report) {
     ComPtr<IVssBackupComponents> backup;
@@ -609,7 +735,7 @@ ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request
         if (report.operation_completed()) report.set_status(ShadowCopiesReport::PARTIAL);
         return report;
     }
-    listSnapshots(backup.Get(), &report);
+    listSnapshots(backup.Get(), &report, request.action() == ShadowCopiesRequest::LIST);
     if (report.truncated() && report.status() == ShadowCopiesReport::SUCCESS) report.set_status(ShadowCopiesReport::PARTIAL);
     return report;
 }

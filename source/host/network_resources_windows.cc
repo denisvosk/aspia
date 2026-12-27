@@ -7,6 +7,10 @@
 #include "common/network_resources_policy.h"
 #include <Windows.h>
 #include <lm.h>
+#include <shellapi.h>
+#include <wbemidl.h>
+#include <wrl/client.h>
+#include "base/win/scoped_com_initializer.h"
 #include <wtsapi32.h>
 #include <wincred.h>
 #include <algorithm>
@@ -84,6 +88,66 @@ std::string processUser(HANDLE process) {
     if(!LookupAccountSidW(nullptr,reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid,user,&u,domain,&d,&kind))return {};
     return utf8((std::wstring(domain)+L"\\"+user).c_str());
 }
+// Local WMI only. A missing provider (e.g. SMB on Windows 7) is not evidence
+// that the desktop login authenticated the connection.
+struct LocalString {
+    BSTR value;
+    explicit LocalString(const wchar_t* text):value(SysAllocString(text)){}
+    ~LocalString(){SysFreeString(value);}
+};
+std::wstring field(IWbemClassObject* row,const wchar_t* name) {
+    VARIANT value; VariantInit(&value);
+    std::wstring out;
+    if(SUCCEEDED(row->Get(name,0,&value,nullptr,nullptr)) && value.vt==VT_BSTR && value.bstrVal &&
+       SysStringLen(value.bstrVal)<=4096)
+        out.assign(value.bstrVal,SysStringLen(value.bstrVal));
+    VariantClear(&value);
+    return out.find(L'\0')==std::wstring::npos?out:std::wstring();
+}
+template<typename Visit>
+bool localQuery(const wchar_t* space,const std::wstring& query,Visit visit) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWbemLocator> locator;
+    ComPtr<IWbemServices> service;
+    ComPtr<IEnumWbemClassObject> results;
+    LocalString ns(space),lang(L"WQL"),sql(query.c_str());
+    if(!ns.value||!lang.value||!sql.value||
+       FAILED(CoCreateInstance(CLSID_WbemLocator,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(locator.GetAddressOf())))||
+       FAILED(locator->ConnectServer(ns.value,nullptr,nullptr,nullptr,0,nullptr,nullptr,service.GetAddressOf()))||
+       FAILED(CoSetProxyBlanket(service.Get(),RPC_C_AUTHN_WINNT,RPC_C_AUTHZ_NONE,nullptr,
+                RPC_C_AUTHN_LEVEL_CALL,RPC_C_IMP_LEVEL_IMPERSONATE,nullptr,EOAC_NONE))||
+       FAILED(service->ExecQuery(lang.value,sql.value,WBEM_FLAG_FORWARD_ONLY|WBEM_FLAG_RETURN_IMMEDIATELY,
+                nullptr,results.GetAddressOf())))return false;
+    for(size_t i=0;i<=kMaxAccounts;++i) {
+        ComPtr<IWbemClassObject> row;ULONG fetched=0;
+        const HRESULT hr=results->Next(500,1,row.GetAddressOf(),&fetched);
+        if(FAILED(hr)||hr==WBEM_S_TIMEDOUT)return false;
+        if(!fetched)return hr==WBEM_S_FALSE;
+        if(!row||i==kMaxAccounts)return false;
+        visit(row.Get());
+    }
+    return false;
+}
+bool sameText(const std::wstring& a,const std::wstring& b) {
+    return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_EQUAL;
+}
+std::string launchDocument(const std::wstring& command) {
+    if(command.empty())return {};
+    int count=0;
+    auto args=CommandLineToArgvW(command.c_str(),&count);
+    if(!args)return {};
+    const std::string path=count==2?utf8(args[1]):std::string();
+    LocalFree(args);
+    return common::network_resources::documentArgument(path)?path:std::string();
+}
+bool classicNotepad(const wchar_t* executable) {
+    wchar_t windows[MAX_PATH]{};
+    const UINT n=GetWindowsDirectoryW(windows,MAX_PATH);
+    if(!n||n>=MAX_PATH)return false;
+    for(auto suffix:{L"\\notepad.exe",L"\\System32\\notepad.exe",L"\\SysWOW64\\notepad.exe"})
+        if(sameText(executable,std::wstring(windows)+suffix))return true;
+    return false;
+}
 void scanLocalFiles(const std::shared_ptr<FileScan>& scan,const std::string& computer) {
     struct Done {std::shared_ptr<FileScan> scan;~Done(){scan->done=true;}} done{scan};
     try {
@@ -122,6 +186,8 @@ void scanLocalFiles(const std::shared_ptr<FileScan>& scan,const std::string& com
             const auto& row=handles->entries[i];
             if(row.type==file_type&&row.pid>4&&row.pid<=MAXDWORD&&row.pid!=GetCurrentProcessId())processes[static_cast<DWORD>(row.pid)].push_back(&row);
         }
+        base::win::ScopedCOMInitializer com(base::win::ScopedCOMInitializer::kMTA);
+        unsigned launch_queries=0;
         size_t examined=0;
         for(const auto& group:processes) {
             if(scan->stop)break;
@@ -132,6 +198,8 @@ void scanLocalFiles(const std::shared_ptr<FileScan>& scan,const std::string& com
                 const auto* name=wcsrchr(executable,L'\\');program=utf8(name?name+1:executable);
             }
             const auto owner=processUser(process.p);DWORD session=0;ProcessIdToSessionId(group.first,&session);
+            const auto first=scan->files.size();
+            bool saw_file=false;
             for(const auto* row:group.second) {
                 if(scan->stop)return;
                 if(++examined>100000){std::lock_guard<std::mutex> lock(scan->mutex);scan->partial=true;return;}
@@ -153,9 +221,36 @@ void scanLocalFiles(const std::shared_ptr<FileScan>& scan,const std::string& com
                 file.set_path(path);file.set_client(computer);file.set_client_known(true);file.set_user(owner);
                 file.set_process_id(group.first);file.set_process_name(program);file.set_session_id(session);
                 file.set_server(common::network_resources::uncServer(path));
+                // Only classify an existing handle. Never reopen the path or
+                // infer a document from a process's working directory.
+                FILE_STANDARD_INFO info{};
+                if(GetFileInformationByHandleEx(copy.p,FileStandardInfo,&info,sizeof(info)))
+                    file.set_object_kind(info.Directory?NetworkOpenFile::FOLDER:NetworkOpenFile::REGULAR_FILE);
+                if(file.object_kind()==NetworkOpenFile::REGULAR_FILE)saw_file=true;
                 std::lock_guard<std::mutex> lock(scan->mutex);
                 if(scan->files.size()>=kMaxFiles){scan->partial=true;return;}
                 scan->files.push_back(std::move(file));
+            }
+            // Classic Notepad often retains just its working directory. Do not
+            // send arguments or infer a filename from an arbitrary window title.
+            if(saw_file||first==scan->files.size()||scan->stop||!com.isSucceeded()||
+               launch_queries>=8||_stricmp(program.c_str(),"notepad.exe")||!classicNotepad(executable))continue;
+            ++launch_queries;
+            std::string document;
+            if(!localQuery(L"ROOT\\CIMV2",
+                L"SELECT CommandLine FROM Win32_Process WHERE Name='notepad.exe' AND ProcessId="+std::to_wstring(group.first),
+                [&](IWbemClassObject* row){document=launchDocument(field(row,L"CommandLine"));})||document.empty())continue;
+            DWORD exit_code=0;
+            if(!GetExitCodeProcess(process.p,&exit_code)||exit_code!=STILL_ACTIVE)continue;
+            const auto parent=wide(document.substr(0,document.rfind('\\')));
+            std::lock_guard<std::mutex> lock(scan->mutex);
+            if(scan->stop)return;
+            for(size_t i=first;i<scan->files.size();++i) {
+                auto& f=scan->files[i];
+                if(f.object_kind()!=NetworkOpenFile::FOLDER)continue;
+                auto directory=wide(f.path());
+                if(!directory.empty()&&directory.back()==L'\\')directory.pop_back();
+                if(sameText(directory,parent)){f.set_launch_path(document);break;}
             }
         }
     } catch(...) {std::lock_guard<std::mutex> lock(scan->mutex);scan->partial=true;}
@@ -222,9 +317,11 @@ void userAccounts(NetworkResourcesReport* report,DWORD session,const std::wstrin
             if(!evidence.empty())file_servers.insert(evidence);
             if(row.ui2_status!=USE_OK)continue;
             std::wstring user=row.ui2_username?row.ui2_username:L"";
-            if(row.ui2_domainname&&*row.ui2_domainname&&!user.empty())user=std::wstring(row.ui2_domainname)+L"\\"+user;
+            if(row.ui2_domainname&&*row.ui2_domainname&&!user.empty()&&user.find(L'\\')==std::wstring::npos)user=std::wstring(row.ui2_domainname)+L"\\"+user;
             // A missing API account is unknown, never assumed to be the desktop user.
-            if(user.empty())user=L"(unknown)";
+            if(user.empty()||sameText(user,windows_user)||
+               (!report->computer_name().empty() && sameText(user.substr(0,user.find(L'\\')),wide(report->computer_name()))))
+                user=L"(unknown)";
             addAccount(report,server,slash==std::wstring::npos?L"":remote.substr(slash+1),user,windows_user,session,NetworkAccount::CONNECTED);
         }
         report->set_accounts_available(true);
@@ -250,6 +347,31 @@ void userAccounts(NetworkResourcesReport* report,DWORD session,const std::wstrin
     else markPartial(report,"Saved network-account metadata unavailable for one Windows session");
 
 }
+void resolveConnections(NetworkResourcesReport* report) {
+    // NetUseEnum can return the logon identity rather than the SMB credential.
+    // Replace it only with an unambiguous match from the local SMB client.
+    struct Connection {std::wstring server,share,owner,login;};
+    std::vector<Connection> rows;
+    base::win::ScopedCOMInitializer com(base::win::ScopedCOMInitializer::kMTA);
+    if(!com.isSucceeded()||!localQuery(L"ROOT\\Microsoft\\Windows\\SMB",
+       L"SELECT ServerName,ShareName,UserName,Credential FROM MSFT_SmbConnection",
+       [&](IWbemClassObject* row){
+            rows.push_back({field(row,L"ServerName"),field(row,L"ShareName"),
+                            field(row,L"UserName"),field(row,L"Credential")});
+       }))return;
+    for(auto& a:*report->mutable_accounts()) {
+        if(a.state()!=NetworkAccount::CONNECTED||a.share().empty()||a.windows_user().empty())continue;
+        std::wstring login;
+        for(const auto& row:rows) {
+            if(!sameText(row.server,wide(a.server()))||!sameText(row.share,wide(a.share()))||
+               !sameText(row.owner,wide(a.windows_user())))continue;
+            if(row.login.empty()||(!login.empty()&&!sameText(login,row.login))){login.clear();break;}
+            login=row.login;
+        }
+        const auto value=utf8(login.c_str());
+        if(!value.empty()){a.set_network_user(value);a.set_smb_verified(true);}
+    }
+}
 void collectAccounts(NetworkResourcesReport* report,const NetworkResourcesRequest& request) {
     std::set<std::string> servers;
     for(const auto& server:request.file_servers()){const auto value=common::network_resources::fileServerIdentity(server);if(!value.empty())servers.insert(value);}
@@ -265,6 +387,7 @@ void collectAccounts(NetworkResourcesReport* report,const NetworkResourcesReques
         ++users;userAccounts(report,id,user,servers);
     }
     WTSFreeMemory(sessions);
+    if(report->accounts_size())resolveConnections(report);
     if(!users)report->add_notes("No logged-on Windows user: saved user credentials cannot be enumerated");
     if(users>=32||report->accounts_size()>=int(kMaxAccounts))markPartial(report,"Network-account list reached its bounded limit");
     report->add_notes("Saved Windows file-server account names from logged-on sessions; passwords are never collected. Saved accounts do not prove an active connection.");
@@ -272,7 +395,10 @@ void collectAccounts(NetworkResourcesReport* report,const NetworkResourcesReques
 
 }
 bool networkResourcesPathSelfTest() {
-    return networkPath(L"\\Device\\Mup\\server2008\\share\\report.docx") == "\\\\server2008\\share\\report.docx" &&
+    return launchDocument(L"notepad.exe \\\\files\\share\\folder\\one.log")=="\\\\files\\share\\folder\\one.log" &&
+        launchDocument(L"notepad.exe \"\\\\files\\share\\folder\\one two.log\"")=="\\\\files\\share\\folder\\one two.log" &&
+        launchDocument(L"notepad.exe /p \\\\files\\share\\one.log").empty() &&
+        networkPath(L"\\Device\\Mup\\server2008\\share\\report.docx") == "\\\\server2008\\share\\report.docx" &&
         networkPath(L"\\Device\\LanmanRedirector\\;Z:0000000000001234\\server2008\\share\\x") == "\\\\server2008\\share\\x" &&
         networkPath(L"\\Device\\HarddiskVolume2\\Users\\x").empty() &&
         networkPath(L"\\Device\\Mup\\server2008\\IPC$\\pipe").empty();

@@ -39,6 +39,21 @@ inline std::string uncServer(std::string_view path) {
     if(server.empty()||share.empty()||share=="ipc$"||share=="pipe"||share=="."||share=="..")return {};
     return server;
 }
+// Only one absolute UNC document argument, never options or a command line.
+inline bool documentArgument(std::string_view path) {
+    if(uncServer(path).empty()||path.find_first_of("/:<>|?*\"")!=std::string_view::npos)return false;
+    const auto share=path.find('\\',2);
+    if(path.find('\\',share+1)==std::string_view::npos)return false;
+    for(size_t i=2;i<path.size();) {
+        const auto end=path.find('\\',i);
+        const auto part=path.substr(i,end-i);
+        if(part.empty()||part.back()=='.'||part.back()==' '||
+           std::any_of(part.begin(),part.end(),[](unsigned char c){return c<32;}))return false;
+        if(end==std::string_view::npos)return true;
+        i=end+1;
+    }
+    return false;
+}
 inline bool localFilesystemPath(std::string_view value) {
     if(value.empty()||value.size()>2048||value.find('\0')!=std::string_view::npos)return false;
     if(value.rfind("\\\\?\\",0)==0) {

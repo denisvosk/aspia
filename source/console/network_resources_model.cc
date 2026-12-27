@@ -6,6 +6,79 @@
 #include <QCoreApplication>
 #include <algorithm>
 namespace console {
+QString networkLogin(const proto::system_info::NetworkAccount& a) {
+    using Account=proto::system_info::NetworkAccount;
+    const auto server=QString::fromStdString(a.server());
+    const auto owner=QString::fromStdString(a.windows_user());
+    const auto user=QString::fromStdString(a.network_user()).trimmed();
+    if(user.isEmpty()||user==QStringLiteral("(unknown)"))return {};
+    if(a.state()==Account::CONNECTED && !a.smb_verified() && !owner.isEmpty() &&
+       (!user.compare(owner,Qt::CaseInsensitive)||
+        !user.compare(owner.section('\\',-1),Qt::CaseInsensitive)))return {};
+    if(!server.isEmpty()&&user.startsWith(server+QLatin1Char('\\'),Qt::CaseInsensitive))
+        return user.mid(server.size()+1);
+    return user;
+}
+FileAccount accountForFile(const proto::system_info::NetworkResourcesReport& report,
+                           const proto::system_info::NetworkOpenFile& file) {
+    using Account=proto::system_info::NetworkAccount;
+    const auto server=QString::fromStdString(file.server());
+    const auto owner=QString::fromStdString(file.user());
+    const auto path=QString::fromStdString(file.path());
+    const auto share=path.section('\\',3,3);
+    if(server.isEmpty()||owner.isEmpty()||share.isEmpty()||
+       !path.startsWith(QStringLiteral("\\\\")+server+QLatin1Char('\\'),Qt::CaseInsensitive))return {};
+    QStringList logins;
+    FileAccount::Source best=FileAccount::None;
+    for(const auto& a:report.accounts()) {
+        if(a.session_id()!=file.session_id()||server.compare(QString::fromStdString(a.server()),Qt::CaseInsensitive)||
+           owner.compare(QString::fromStdString(a.windows_user()),Qt::CaseInsensitive))continue;
+        auto source=FileAccount::Saved;
+        if(a.state()==Account::CONNECTED) {
+            if(share.compare(QString::fromStdString(a.share()),Qt::CaseInsensitive))continue;
+            source=a.smb_verified()?FileAccount::Smb:FileAccount::Mapping;
+        } else if(a.state()!=Account::SAVED)continue;
+        const auto login=networkLogin(a);
+        if(login.isEmpty()||source<best)continue;
+        if(source>best){best=source;logins.clear();}
+        if(!logins.contains(login,Qt::CaseInsensitive))logins.append(login);
+    }
+    if(logins.size()>1)return {QString(),FileAccount::Ambiguous};
+    return {logins.value(0),best};
+}
+bool networkAuxiliaryFile(const proto::system_info::NetworkOpenFile& file) {
+    if(file.object_kind()==proto::system_info::NetworkOpenFile::FOLDER)return false;
+    const auto& path=file.path();
+    const auto separator=path.rfind('\\');
+    return separator!=std::string::npos && path.compare(separator+1,2,"~$")==0;
+}
+NetworkFileView networkFileView(const proto::system_info::NetworkResourcesReport& report, bool show_all) {
+    using Object=proto::system_info::NetworkOpenFile;
+    NetworkFileView view;
+    QSet<QString> seen;
+    for(int i=0;i<report.files_size();++i) {
+        const auto& file=report.files(i);
+        const bool folder=file.object_kind()==Object::FOLDER;
+        if(!show_all) {
+            if(networkAuxiliaryFile(file))continue;
+            // Group identical handles within a process only; keep distinct PIDs and sessions.
+            auto path=QString::fromStdString(file.launch_path().empty()?file.path():file.launch_path());
+            if(folder && path.endsWith('\\'))path.chop(1);
+            const QString key=QStringLiteral("%1:%2:%3:").arg(file.session_id()).arg(file.process_id())
+                .arg(int(file.object_kind()))+path;
+            if(seen.contains(key))continue;
+            seen.insert(key);
+        }
+        const bool launch=folder&&!file.launch_path().empty();
+        if(launch)++view.launches;
+        else if(folder)++view.folders;
+        else if(file.object_kind()==Object::REGULAR_FILE)++view.files;
+        else ++view.unknown;
+        // A legacy Host has no type metadata. Keep its rows accessible.
+        if(show_all||!folder||launch)view.rows.push_back(i);
+    }
+    return view;
+}
 namespace {
 QString normalized(QString value) {
     value=value.trimmed().toLower();
@@ -99,6 +172,7 @@ NetworkAccountsMatrix networkAccountsMatrix(const QVector<InventoryTarget>& comp
         if (!failed && !unavailable) for (const auto& account : it->accounts()) {
             const auto key = networkEndpointForClient(QString::fromStdString(account.server()), unique_servers);
             if (key.isEmpty()) { unresolved = true; continue; }
+            if (networkLogin(account).isEmpty()) continue;
             QString user = QString::fromStdString(account.network_user()).trimmed();
             // Omit only a qualifier known to identify this exact server. Domain names
             // remain part of the account, including different domains with equal usernames.
