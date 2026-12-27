@@ -20,3 +20,5 @@ Request 13: Supersede request 12 before delivery: use the common validated shado
 Include confirmed Aspia provenance coloring and bounded group-preserving diagnostic caches in this same delivery batch. Limits are explicit one-off changes only.
 
 Request 14: Fix the diagnosed Console link failure: restore NetworkResourcesWidget::selectedKey removed with retired server controls. No feature or matrix expansion; rebuild the corrected x86/x64 delivery with existing gates.
+
+Request 15: Build 2.7.3 x86/x64 with the SMB login, network document path and shadow copy browsing fixes from 7111d8bf. Keep existing verification and packaging gates.
