@@ -10,11 +10,12 @@ namespace console {
 using Report=proto::system_info::MonitoringReport;
 MonitoringController::MonitoringController(QObject* parent):QObject(parent) {
     history_from_=QDateTime::currentSecsSinceEpoch()-86400;
-    connect(&refresh_timer_,&QTimer::timeout,this,[this](){refresh(history_enabled_);});
+    connect(&refresh_timer_,&QTimer::timeout,this,[this](){if(enabled_)refresh(false);});
+    connect(&history_timer_,&QTimer::timeout,this,[this](){if(history_enabled_)refresh(true);});
     archive_=std::make_unique<MonitoringArchive>(
         [this](const QString& scope,const Report& report,qint64 from){restore(scope,report,from);},
         [this](bool available){archive_available_=available;archive_loading_=false;
-            if(pending_refresh_){const bool history=pending_history_;pending_refresh_=pending_history_=false;refresh(history);}
+            continuePending();
         });
 }
 MonitoringController::~MonitoringController(){stop();archive_.reset();}
@@ -36,14 +37,15 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         const auto it=entries_.find(target.key);
         if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target))entries_.erase(it);
     }
-    if(changed)stop();
+    if(changed)cancelAllRequests();
     targets_=std::move(unique);
     if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
 }
 void MonitoringController::setEnabled(bool enabled) {
+    if(enabled_==enabled){if(!enabled)cancelRequests(false);return;}
     enabled_=enabled;
-    if(enabled_){refresh_timer_.start(interval_seconds_*1000);refresh(history_enabled_);}
-    else{refresh_timer_.stop();stop();}
+    if(enabled_){refresh_timer_.start(interval_seconds_*1000);refresh(false);}
+    else{refresh_timer_.stop();cancelRequests(false);}
     emit pollingChanged();
 }
 void MonitoringController::setIntervalSeconds(int seconds) {
@@ -51,21 +53,80 @@ void MonitoringController::setIntervalSeconds(int seconds) {
     if(enabled_)refresh_timer_.start(interval_seconds_*1000);
     emit pollingChanged();
 }
+void MonitoringController::setHistoryEnabled(bool enabled) {
+    if(history_enabled_==enabled){if(!enabled)cancelRequests(true);return;}
+    history_enabled_=enabled;
+    if(history_enabled_){history_timer_.start(history_interval_seconds_*1000);refresh(true);}
+    else{history_timer_.stop();cancelRequests(true);}
+    emit pollingChanged();
+}
+void MonitoringController::setHistoryIntervalSeconds(int seconds) {
+    history_interval_seconds_=std::clamp(seconds,1,3600);
+    if(history_enabled_)history_timer_.start(history_interval_seconds_*1000);
+    emit pollingChanged();
+}
 void MonitoringController::setHistoryFrom(qint64 utc) {
     const qint64 now=QDateTime::currentSecsSinceEpoch();
     history_from_=std::clamp(utc,now-35*86400,now);
 }
 void MonitoringController::refresh(bool history) {
-    if(archive_loading_){pending_refresh_=true;pending_history_=pending_history_||history;return;}
-    if(busy()){pending_refresh_=true;pending_history_=pending_history_||history;return;}
+    if(archive_loading_||busy()) {
+        if(history)pending_history_=true;else pending_live_=true;
+        return;
+    }
+    if(history)pending_history_=false;else pending_live_=false;
     cycle_history_=history;
     for(const auto& target:targets_)pending_.enqueue(target);
     pump();
 }
 void MonitoringController::stop() {
-    pending_refresh_=pending_history_=false;pending_.clear();
-    for(const auto& work:running_)if(work->request){work->request->close();delete work->request;work->request=nullptr;}
-    running_.clear();emit progressChanged(0,0);
+    enabled_=history_enabled_=false;
+    refresh_timer_.stop();history_timer_.stop();cancelAllRequests();emit pollingChanged();
+}
+void MonitoringController::cancelAllRequests() {
+    pending_live_=pending_history_=false;pending_.clear();
+    const auto cancelled=running_;running_.clear();
+    for(const auto& work:cancelled)if(work->request){work->request->close();delete work->request;work->request=nullptr;}
+    emitProgress();
+}
+void MonitoringController::cancelRequests(bool history) {
+    if(history)pending_history_=false;else pending_live_=false;
+    if(cycle_history_==history)pending_.clear();
+    const auto previous=running_;
+    for(const auto& work:previous)if(work->history==history) {
+        // Remove identity before closing: a synchronous close callback or any
+        // queued page/retry must fail the running_.contains(work) check.
+        running_.removeAll(work);
+        if(work->request){work->request->close();delete work->request;work->request=nullptr;}
+        if(history) {
+            auto entry=entries_.find(work->target.key);
+            if(entry!=entries_.end()&&entry->latest.more()) {
+                entry->history_note=tr("History download stopped; received data retained");
+                emit resultChanged(work->target.key);
+            }
+        }
+    }
+    emitProgress();continuePending();
+}
+void MonitoringController::emitProgress() {
+    emit progressChanged(pending_.size(),running_.size());
+    int history_running=0;for(const auto& work:running_)if(work->history)++history_running;
+    emit historyProgressChanged(cycle_history_?pending_.size():0,history_running);
+}
+void MonitoringController::continuePending() {
+    if(archive_loading_)return;
+    if(busy()){pump();return;}
+    // A history response also contains current counters, but each owner keeps
+    // its own timer and cancellation state. Neither mode may restart the other.
+    if(pending_live_&&pending_history_) {
+        // Alternate complete sweeps when both owners keep asking. A one-second
+        // live timer must not starve history for a slow or large computer group.
+        const bool history=!cycle_history_;
+        if(history)pending_history_=false;else pending_live_=false;
+        refresh(history);
+    } else if(pending_live_){pending_live_=false;refresh(false);}
+    else if(pending_history_){pending_history_=false;refresh(true);}
+    else emitProgress();
 }
 Report MonitoringController::latest(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.latest:Report();}
 QVector<MonitoringPoint> MonitoringController::points(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.points:QVector<MonitoringPoint>();}
@@ -139,7 +200,7 @@ void MonitoringController::pump() {
         running_.push_back(work);work->request->begin();
         if(running_.size()<2&&!pending_.isEmpty())QTimer::singleShot(150,this,[this](){pump();});
     }
-    emit progressChanged(pending_.size(),running_.size());
+    emitProgress();
 }
 void MonitoringController::next(const std::shared_ptr<Work>& work) {
     if(!running_.contains(work)||!work->request)return;
@@ -215,13 +276,11 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
     finish(work);
 }
 void MonitoringController::finish(const std::shared_ptr<Work>& work) {
-    if(work->request){work->request->close();work->request->deleteLater();work->request=nullptr;}
     running_.removeAll(work);
-    emit progressChanged(pending_.size(),running_.size());
-    QTimer::singleShot(150,this,[this](){
-        if(!busy()&&pending_refresh_){const bool history=pending_history_;pending_refresh_=pending_history_=false;refresh(history);}
-        else pump();
-    });
+    const auto request=work->request;work->request=nullptr;
+    if(request){request->close();request->deleteLater();}
+    emitProgress();
+    QTimer::singleShot(150,this,[this](){continuePending();});
 }
 void MonitoringController::trimCache() {
     const auto cutoff=QDateTime::currentSecsSinceEpoch()-35*86400;

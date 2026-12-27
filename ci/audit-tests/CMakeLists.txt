@@ -64,13 +64,16 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/console/diagnostic_report_unittest.cc
     ${ROOT}/source/console/network_resources_model.cc
     ${ROOT}/source/console/network_resources_model_unittest.cc
+    ${ROOT}/source/console/network_plot_unittest.cc
     ${ROOT}/source/console/monitoring_model.cc
     ${ROOT}/source/console/monitoring_model_unittest.cc
+    ${ROOT}/source/console/monitoring_report.cc
+    ${ROOT}/source/console/monitoring_report_unittest.cc
     ${ROOT}/source/client/client_config.cc
     ${ROOT}/source/client/router_config.cc
     ${ROOT}/source/base/crypto/secure_memory.cc)
 target_include_directories(audit_inventory_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(audit_inventory_tests PRIVATE protobuf::libprotobuf-lite SQLite::SQLite3 Qt5::Core Qt5::Network OpenSSL::Crypto GTest::gtest_main)
+target_link_libraries(audit_inventory_tests PRIVATE protobuf::libprotobuf-lite SQLite::SQLite3 Qt5::Core Qt5::Gui Qt5::Network OpenSSL::Crypto GTest::gtest_main)
 enable_testing()
 add_test(NAME audit_inventory_tests COMMAND audit_inventory_tests)
 
@@ -199,3 +202,23 @@ add_test(NAME monitor_journal_tests COMMAND monitor_journal_tests)
 add_executable(cleanup_policy_tests ${ROOT}/ci/cleanup-policy-test.cc)
 target_include_directories(cleanup_policy_tests PRIVATE "${ROOT}/source")
 add_test(NAME cleanup_policy_tests COMMAND cleanup_policy_tests)
+
+add_executable(computer_visual_tests ${ROOT}/source/console/computer_visual_unittest.cc)
+target_include_directories(computer_visual_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(computer_visual_tests PRIVATE Qt5::Widgets protobuf::libprotobuf-lite GTest::gtest)
+add_dependencies(computer_visual_tests audit_inventory_tests)
+add_test(NAME computer_visual_tests COMMAND computer_visual_tests)
+set_tests_properties(computer_visual_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(monitoring_controller_tests ${PROTO_SOURCES}
+    ${ROOT}/source/console/monitoring_controller.cc ${ROOT}/source/console/monitoring_controller.h
+    ${ROOT}/source/console/monitoring_request.h ${ROOT}/source/console/monitoring_model.cc
+    ${ROOT}/source/console/monitoring_controller_unittest.cc
+    ${ROOT}/source/client/client_config.cc ${ROOT}/source/client/router_config.cc
+    ${ROOT}/source/base/crypto/secure_memory.cc)
+set_target_properties(monitoring_controller_tests PROPERTIES AUTOMOC ON)
+target_include_directories(monitoring_controller_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}" "${ASIO_INCLUDE_DIR}")
+target_link_libraries(monitoring_controller_tests PRIVATE protobuf::libprotobuf-lite Qt5::Core
+    Qt5::Network OpenSSL::Crypto GTest::gtest)
+add_dependencies(monitoring_controller_tests audit_inventory_tests)
+add_test(NAME monitoring_controller_tests COMMAND monitoring_controller_tests)

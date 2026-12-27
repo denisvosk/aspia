@@ -6,6 +6,8 @@
 #include <QPointer>
 
 class QComboBox;
+class QSpinBox;
+class QPushButton;
 class QLabel;
 class QShowEvent;
 class QHideEvent;
@@ -28,6 +30,9 @@ protected:
     void hideEvent(QHideEvent*) final;
 private:
     void updateDetails();
+    void exportReport(bool html);
+    void setPolling(bool enabled);
+    void updatePollingControls();
     void setPeriod(int days);
     MonitoringController* controller_;
     MonitoringTimeline* timeline_;
@@ -36,9 +41,12 @@ private:
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;
     QPointer<QLabel> status_;
+    QPointer<QPushButton> polling_button_;
+    QPointer<QSpinBox> polling_interval_;
     QVector<InventoryTarget> targets_;
     QString selected_;
-    int period_days_=1;
+    int period_days_=1,history_queued_=0,history_running_=0;
+    bool polling_requested_=true;
 };
 }
 #endif

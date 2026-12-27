@@ -21,13 +21,12 @@
 #include "base/net/address.h"
 #include "base/strings/unicode.h"
 #include "console/computer_group_item.h"
+#include "console/computer_visual.h"
 #include "console/display_units.h"
 
 #include <QCollator>
 #include <QDateTime>
 #include <QCoreApplication>
-#include <QPainter>
-#include <QPainterPath>
 #include "proto/router_peer.pb.h"
 
 namespace console {
@@ -43,7 +42,7 @@ ComputerItem::ComputerItem(proto::address_book::Computer* computer,
     ++computer_id;
 
     setFlags(flags() | Qt::ItemIsUserCheckable);
-    setIcon(0, QIcon(":/img/computer.png"));
+    setIcon(COLUMN_INDEX_NAME, computerPresenceIcon(-1));
     updateItem();
 }
 
@@ -93,40 +92,14 @@ void ComputerItem::updateItem()
     setText(COLUMN_INDEX_MODIFIED, modify_time);
 }
 
-void ComputerItem::setDesktopState(uint32_t state, bool active, qint64 changed_at, qint64 observed_at, bool stale)
+void ComputerItem::setDesktopState(uint32_t state, bool active, qint64 changed_at,
+                                  qint64 observed_at, bool stale, bool input_known)
 {
-    const bool unlocked = state == proto::HostStatus::DESKTOP_UNLOCKED;
-    const bool locked = state == proto::HostStatus::DESKTOP_LOCKED;
-    QPixmap image(48, 48); image.fill(Qt::transparent); image.setDevicePixelRatio(2);
-    QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing);
-    const QColor color = stale ? QColor(125, 133, 142) : locked ? QColor(191, 57, 47) :
-        unlocked && active ? QColor(17, 137, 70) : unlocked ? QColor(36, 115, 172) : QColor(125, 133, 142);
-    painter.setPen(QPen(color.darker(120), 2.2, Qt::SolidLine, Qt::RoundCap));
-    if (unlocked || locked) {
-        // Open shackle is swung visibly to the right, not a tiny gap in a closed arch.
-        QPainterPath shackle;
-        if (locked) {
-            shackle.moveTo(7, 11); shackle.lineTo(7, 7); shackle.cubicTo(7, 1, 17, 1, 17, 7); shackle.lineTo(17, 11);
-        } else {
-            shackle.moveTo(15, 11); shackle.lineTo(15, 6); shackle.cubicTo(15, 1, 22, 1, 22, 6); shackle.lineTo(22, 8);
-        }
-        painter.setBrush(Qt::NoBrush); painter.drawPath(shackle);
-        painter.setBrush(color); painter.drawRoundedRect(QRectF(4, 11, 15, 11), 2, 2);
-        painter.setPen(QPen(Qt::white, 2.1)); painter.drawLine(11, 15, 11, 19);
-    } else {
-        painter.setBrush(Qt::NoBrush); painter.drawEllipse(QRectF(5, 6, 13, 13)); painter.drawLine(7, 17, 16, 8);
-    }
-    painter.end(); setIcon(COLUMN_INDEX_DESKTOP, QIcon(image));
-    const char* label = unlocked ? "Desktop unlocked" : locked ? "Desktop locked" :
-        state == proto::HostStatus::DESKTOP_SIGNED_OUT ? "Signed out" :
-        state == proto::HostStatus::DESKTOP_DISCONNECTED ? "Session disconnected" : "No data";
-    QString tooltip = QCoreApplication::translate("ComputerItem", label);
-    const qint64 now = stale ? observed_at : QDateTime::currentSecsSinceEpoch();
-    const bool known_time = changed_at > 0 && observed_at >= changed_at && now >= changed_at;
-    setText(COLUMN_INDEX_DESKTOP, known_time ? elapsedLabel(now - changed_at) : QString());
-    if (known_time) tooltip += QLatin1Char('\n') + QLocale().toString(QDateTime::fromSecsSinceEpoch(changed_at), QLocale::ShortFormat);
-    if (stale) tooltip += QCoreApplication::translate("ComputerItem", " (stale)");
-    setToolTip(COLUMN_INDEX_DESKTOP, tooltip);
+    const auto presentation = desktopPresentation(state, active, input_known,
+        changed_at, observed_at, stale, QDateTime::currentSecsSinceEpoch());
+    setIcon(COLUMN_INDEX_DESKTOP, presentation.icon);
+    setText(COLUMN_INDEX_DESKTOP, presentation.text);
+    setToolTip(COLUMN_INDEX_DESKTOP, presentation.tooltip);
 }
 
 void ComputerItem::clearMonitoring()
@@ -157,7 +130,7 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
         const bool known_input = !stale && session->input_known();
         inactive = known_input && idle_seconds >= 600;
         setDesktopState(session->desktop_state(), known_input && !inactive,
-            session->state_changed_at(), sample.time_utc(), stale);
+            session->state_changed_at(), sample.time_utc(), stale, known_input);
         setText(COLUMN_INDEX_WINDOWS_USER,QString::fromStdString(session->user_name()));
         const QString elapsed = elapsedLabel(static_cast<qint64>(idle_seconds));
         setText(COLUMN_INDEX_IDLE, !known_input ? unknown : inactive ?
@@ -241,61 +214,60 @@ ComputerGroupItem* ComputerItem::parentComputerGroupItem()
 //--------------------------------------------------------------------------------------------------
 bool ComputerItem::operator<(const QTreeWidgetItem& other) const
 {
-    switch (treeWidget()->sortColumn())
+    const auto* other_item = dynamic_cast<const ComputerItem*>(&other);
+    if (!other_item) return QTreeWidgetItem::operator<(other);
+
+    const int column = treeWidget() ? treeWidget()->sortColumn() : COLUMN_INDEX_NAME;
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.setNumericMode(true);
+    int comparison = 0;
+    switch (column)
     {
-        case COLUMN_INDEX_NAME:
-        {
-            QString this_computer_name = text(COLUMN_INDEX_NAME);
-            QString other_computer_name = other.text(COLUMN_INDEX_NAME);
-
-            QCollator collator;
-            collator.setCaseSensitivity(Qt::CaseInsensitive);
-            collator.setNumericMode(true);
-
-            return collator.compare(this_computer_name, other_computer_name) < 0;
-        }
-        break;
-
         case COLUMN_INDEX_IDLE:
         case COLUMN_INDEX_CPU:
         case COLUMN_INDEX_RAM:
         case COLUMN_INDEX_RX:
         case COLUMN_INDEX_TX:
-            return data(treeWidget()->sortColumn(),Qt::UserRole).toULongLong() <
-                other.data(treeWidget()->sortColumn(),Qt::UserRole).toULongLong();
-
-        case COLUMN_INDEX_HOST_VERSION:
         {
-            QCollator collator;
-            collator.setNumericMode(true);
-            return collator.compare(text(COLUMN_INDEX_HOST_VERSION),
-                                    other.text(COLUMN_INDEX_HOST_VERSION)) < 0;
+            const auto left = data(column, Qt::UserRole);
+            const auto right = other.data(column, Qt::UserRole);
+            if (left.isValid() != right.isValid()) return left.isValid();
+            if (left.toULongLong() != right.toULongLong())
+                return left.toULongLong() < right.toULongLong();
+            break;
         }
-
         case COLUMN_INDEX_MARKED:
-            return checkState(COLUMN_INDEX_MARKED) < other.checkState(COLUMN_INDEX_MARKED);
-
+            comparison = static_cast<int>(checkState(column)) - static_cast<int>(other.checkState(column));
+            break;
         case COLUMN_INDEX_CREATED:
-        {
-            const ComputerItem* other_item = dynamic_cast<const ComputerItem*>(&other);
-            if (other_item)
+            if (computer_->create_time() != other_item->computer_->create_time())
                 return computer_->create_time() < other_item->computer_->create_time();
-        }
-        break;
-
+            break;
         case COLUMN_INDEX_MODIFIED:
-        {
-            const ComputerItem* other_item = dynamic_cast<const ComputerItem*>(&other);
-            if (other_item)
+            if (computer_->modify_time() != other_item->computer_->modify_time())
                 return computer_->modify_time() < other_item->computer_->modify_time();
-        }
-        break;
-
+            break;
         default:
+            comparison = collator.compare(text(column), other.text(column));
             break;
     }
+    if (comparison) return comparison < 0;
 
-    return QTreeWidgetItem::operator<(other);
+    // A stable identity tie-break keeps equal live readings and duplicate display
+    // names from jumping around when rows are refreshed or rebuilt.
+    comparison = collator.compare(text(COLUMN_INDEX_NAME), other.text(COLUMN_INDEX_NAME));
+    if (comparison) return comparison < 0;
+    comparison = collator.compare(QString::fromStdString(computer_->address()),
+                                  QString::fromStdString(other_item->computer_->address()));
+    if (comparison) return comparison < 0;
+    if (computer_->port() != other_item->computer_->port())
+        return computer_->port() < other_item->computer_->port();
+    comparison = QString::compare(text(COLUMN_INDEX_NAME), other.text(COLUMN_INDEX_NAME));
+    if (comparison) return comparison < 0;
+    if (computer_->create_time() != other_item->computer_->create_time())
+        return computer_->create_time() < other_item->computer_->create_time();
+    return computer_id_ < other_item->computer_id_;
 }
 
 } // namespace console

@@ -1,0 +1,4 @@
+Console review fixes: stable rows and sorting, shared status icons, stopped history polling,
+statistics HTML/CSV and server-account matrix reports, batch file close refresh,
+linear network tracks with visual thresholds and resizable detailed graph.
+Build Console x86 and x64 only; keep current Host, Router and Client packages.

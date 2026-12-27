@@ -54,5 +54,107 @@ TEST(NetworkResources,FilesystemHandlesExcludePipesAndDevices){
     EXPECT_FALSE(localFilesystemPath("C:relative.txt"));
 }
 
+TEST(NetworkResources,ConfirmedClosePreservesEnumerationAndAccounts){
+    using Report=proto::system_info::NetworkResourcesReport;
+    Report report;report.set_status(Report::PARTIAL);report.set_files_available(true);
+    report.set_accounts_available(true);report.set_collected_at(1234);report.add_notes("Some records unavailable");
+    auto* account=report.add_accounts();account->set_server("files01");account->set_network_user("alice");
+    auto* file=report.add_files();file->set_id(71);file->set_backend(2);file->set_path("C:\\Share\\report.xlsx");
+    file->set_user("alice");file->set_client("pc-one");file->set_client_known(true);file->set_locks(1);
+    auto closed=*file;closed.set_locks(0); // The lock count may change while the identity remains stable.
+    auto* other=report.add_files();*other=closed;other->set_id(72);other->set_path("C:\\Share\\other.xlsx");
+    EXPECT_TRUE(networkRemoveClosedFile(&report,closed));
+    ASSERT_EQ(report.files_size(),1);EXPECT_EQ(report.files(0).id(),72U);
+    EXPECT_EQ(report.accounts_size(),1);EXPECT_EQ(report.collected_at(),1234);
+    EXPECT_EQ(report.status(),Report::PARTIAL);EXPECT_EQ(report.notes_size(),1);
+    EXPECT_TRUE(report.accounts_available());EXPECT_TRUE(report.files_available());
+    EXPECT_FALSE(networkRemoveClosedFile(&report,closed));
+}
+
+TEST(NetworkResources,ConfirmedCloseDoesNotRemoveReusedOrUnresolvedHandle){
+    proto::system_info::NetworkResourcesReport report;
+    auto* file=report.add_files();file->set_id(71);file->set_backend(2);file->set_path("C:\\Share\\report.xlsx");
+    file->set_user("alice");file->set_client("pc-one");file->set_client_known(true);
+    auto original=*file;
+    file->set_user("bob");
+    EXPECT_FALSE(networkRemoveClosedFile(&report,original));
+    ASSERT_EQ(report.files_size(),1);EXPECT_EQ(report.files(0).user(),"bob");
+    original=*file;original.set_client_known(false);
+    EXPECT_FALSE(networkRemoveClosedFile(&report,original));
+    EXPECT_EQ(report.files_size(),1);
+}
+
+void addAccount(proto::system_info::NetworkResourcesReport& report,const char* server,const char* user){
+    auto* account=report.add_accounts();account->set_server(server);account->set_network_user(user);
+}
+
+TEST(NetworkResources,AccountMatrixUsesServerIdentitiesAndKeepsDomainDistinctions){
+    auto pc=endpoint("pc","PC-ONE","192.0.2.10");pc.name="Reception";pc.host_id=42;
+    auto one=endpoint("server-one","FILES01.example","192.0.2.20");one.name="Documents";one.host_id=5;
+    auto two=endpoint("server-two","FILES02","192.0.2.21");two.name="Archives";
+    proto::system_info::NetworkResourcesReport report;report.set_status(report.SUCCESS);report.set_accounts_available(true);
+    addAccount(report,"FILES01","FILES01\\alice");
+    addAccount(report,"192.0.2.20","192.0.2.20\\ALICE");
+    addAccount(report,"files01.example.","alice");
+    addAccount(report,"files01","DOMAIN-A\\alice");
+    addAccount(report,"files01","DOMAIN-B\\alice");
+    addAccount(report,"files02","bob");
+    const auto matrix=networkAccountsMatrix({pc},{one,two,one},{{pc.key,report}},{});
+    ASSERT_EQ(matrix.headers.size(),6);ASSERT_EQ(matrix.rows.size(),1);
+    EXPECT_TRUE(matrix.headers[4].contains("Documents"));EXPECT_TRUE(matrix.headers[4].contains("FILES01.example"));
+    EXPECT_EQ(matrix.rows[0][0],QString("Reception"));EXPECT_EQ(matrix.rows[0][1],QString("42"));
+    EXPECT_EQ(matrix.rows[0][2],QString("PC-ONE"));EXPECT_EQ(matrix.rows[0][3],QString("192.0.2.10"));
+    EXPECT_EQ(matrix.rows[0][4],QString("alice; DOMAIN-A\\alice; DOMAIN-B\\alice"));
+    EXPECT_EQ(matrix.rows[0][5],QString("bob"));
+}
+
+TEST(NetworkResources,AccountMatrixKeepsEveryComputerAndDistinguishesMissingData){
+    auto server=endpoint("server","FILES01","192.0.2.20");
+    QVector<InventoryTarget> pcs;
+    for(const char* key:{"complete","missing","failed","partial","unavailable","denied"}){
+        InventoryTarget pc;pc.key=key;pc.name=key;pcs.push_back(pc);
+    }
+    proto::system_info::NetworkResourcesReport complete;complete.set_status(complete.SUCCESS);complete.set_accounts_available(true);
+    auto partial=complete;partial.set_status(partial.PARTIAL);
+    auto unavailable=complete;unavailable.set_accounts_available(false);
+    auto denied=complete;denied.set_status(denied.ACCESS_DENIED);addAccount(denied,"FILES01","old-secret-user");
+    const auto matrix=networkAccountsMatrix(pcs,{server},
+        {{"complete",complete},{"partial",partial},{"unavailable",unavailable},{"denied",denied}},{{"failed","Timeout"}});
+    ASSERT_EQ(matrix.rows.size(),6);
+    EXPECT_EQ(matrix.rows[0][4],QString("No account observed"));
+    EXPECT_EQ(matrix.rows[1][4],QString("No data"));
+    EXPECT_EQ(matrix.rows[2][4],QString("Collection failed"));
+    EXPECT_EQ(matrix.rows[3][4],QString("Not found in partial data"));
+    EXPECT_EQ(matrix.rows[4][4],QString("No data"));
+    EXPECT_EQ(matrix.rows[5][4],QString("Collection failed"));
+}
+
+TEST(NetworkResources,AccountMatrixDoesNotGuessAmbiguousServerOrFriendlyAlias){
+    InventoryTarget pc;pc.key="pc";
+    auto one=endpoint("one","FILES.example","192.0.2.20");one.name="Documents";
+    auto two=endpoint("two","FILES.other","192.0.2.21");two.name="Documents";
+    proto::system_info::NetworkResourcesReport report;report.set_status(report.SUCCESS);report.set_accounts_available(true);
+    addAccount(report,"FILES","alice");addAccount(report,"Documents","bob");
+    const auto matrix=networkAccountsMatrix({pc},{one,two},{{pc.key,report}},{});
+    ASSERT_EQ(matrix.rows.size(),1);
+    EXPECT_EQ(matrix.rows[0][4],QString("Not found in partial data"));
+    EXPECT_EQ(matrix.rows[0][5],QString("Not found in partial data"));
+    EXPECT_NE(matrix.headers[4],matrix.headers[5]);
+}
+
+TEST(NetworkResources,AccountMatrixCsvIsExcelFriendlyAndEscapesAllData){
+    InventoryTarget pc;pc.key="pc";pc.name="=SUM(A1:A2)";pc.local_name="+PC";pc.local_addresses=QStringList{"@IP"};
+    auto server=endpoint("server","FILES01","192.0.2.20");server.name="-Server";
+    proto::system_info::NetworkResourcesReport report;report.set_status(report.SUCCESS);report.set_accounts_available(true);
+    addAccount(report,"FILES01","@command;\"quoted\"\nline");
+    const auto bytes=networkAccountsMatrixCsv(networkAccountsMatrix({pc},{server},{{pc.key,report}},{}));
+    EXPECT_TRUE(bytes.startsWith("\xEF\xBB\xBF"));
+    EXPECT_TRUE(bytes.contains("\"'=SUM(A1:A2)\""));
+    EXPECT_TRUE(bytes.contains("\"'+PC\""));EXPECT_TRUE(bytes.contains("\"'@IP\""));
+    EXPECT_TRUE(bytes.contains("\"'-Server (FILES01 / 192.0.2.20)\""));
+    EXPECT_TRUE(bytes.contains("\"'@command;\"\"quoted\"\"\nline\""));
+    EXPECT_TRUE(bytes.endsWith("\r\n"));
+}
+
 }
 }

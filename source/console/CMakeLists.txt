@@ -27,6 +27,8 @@ list(APPEND SOURCE_CONSOLE
     monitoring_request.h
     monitoring_model.cc
     monitoring_model.h
+    monitoring_report.cc
+    monitoring_report.h
     monitoring_widget.cc
     monitoring_widget.h
     address_book_dialog.cc
@@ -74,6 +76,8 @@ list(APPEND SOURCE_CONSOLE
     computer_group_tree.h
     computer_item.cc
     computer_item.h
+    computer_visual.h
+    network_plot.h
     computer_mime_data.h
     computer_tree.cc
     computer_tree.h
@@ -218,8 +222,11 @@ add_executable(aspia_diagnostic_report_tests diagnostic_report.cc diagnostic_rep
 target_link_libraries(aspia_diagnostic_report_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
 add_test(NAME aspia_diagnostic_report_tests COMMAND aspia_diagnostic_report_tests)
 
-add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc)
-target_link_libraries(aspia_monitoring_model_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
+add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc
+    monitoring_report.cc monitoring_report_unittest.cc inventory_report.cc
+    ../client/client_config.cc ../client/router_config.cc)
+target_link_libraries(aspia_monitoring_model_tests PRIVATE aspia_proto aspia_base
+    Qt5::Core GTest::gtest_main ${THIRD_PARTY_LIBS})
 add_test(NAME aspia_monitoring_model_tests COMMAND aspia_monitoring_model_tests)
 
 add_executable(aspia_network_resources_tests network_resources_model.cc network_resources_model_unittest.cc
@@ -227,3 +234,18 @@ add_executable(aspia_network_resources_tests network_resources_model.cc network_
 target_link_libraries(aspia_network_resources_tests PRIVATE aspia_proto aspia_base
     Qt5::Core Qt5::Network GTest::gtest_main ${THIRD_PARTY_LIBS})
 add_test(NAME aspia_network_resources_tests COMMAND aspia_network_resources_tests)
+
+add_executable(aspia_computer_visual_tests computer_visual_unittest.cc network_plot_unittest.cc)
+target_link_libraries(aspia_computer_visual_tests PRIVATE aspia_proto Qt5::Widgets GTest::gtest)
+add_test(NAME aspia_computer_visual_tests COMMAND aspia_computer_visual_tests)
+if(NOT WIN32)
+    set_tests_properties(aspia_computer_visual_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+add_executable(aspia_monitoring_controller_tests monitoring_controller.cc monitoring_controller.h
+    monitoring_request.h monitoring_model.cc monitoring_controller_unittest.cc
+    ../client/client_config.cc ../client/router_config.cc)
+set_target_properties(aspia_monitoring_controller_tests PROPERTIES AUTOMOC ON)
+target_link_libraries(aspia_monitoring_controller_tests PRIVATE aspia_proto aspia_base
+    Qt5::Core Qt5::Network GTest::gtest ${THIRD_PARTY_LIBS})
+add_test(NAME aspia_monitoring_controller_tests COMMAND aspia_monitoring_controller_tests)

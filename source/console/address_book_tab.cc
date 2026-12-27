@@ -32,6 +32,7 @@
 #include "console/computer_factory.h"
 #include "console/computer_group_dialog.h"
 #include "console/computer_item.h"
+#include "console/computer_visual.h"
 #include "console/open_address_book_dialog.h"
 #include "console/settings.h"
 #include "console/diagnostic_widget.h"
@@ -55,10 +56,39 @@
 #include <QSpinBox>
 #include <QPushButton>
 #include <QLabel>
+#include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QScrollBar>
 
 namespace console {
 
 namespace {
+
+// Updating a sorted column can move its row immediately. Keep every batch in a
+// fixed order, then restore the operator's chosen sort once all rows are ready.
+class ScopedComputerSortPause final
+{
+public:
+    explicit ScopedComputerSortPause(QTreeWidget* tree)
+        : tree_(tree), enabled_(tree->isSortingEnabled()),
+          column_(tree->header()->sortIndicatorSection()),
+          order_(tree->header()->sortIndicatorOrder())
+    {
+        if (enabled_) tree_->setSortingEnabled(false);
+    }
+    ~ScopedComputerSortPause()
+    {
+        if (enabled_) {
+            tree_->header()->setSortIndicator(column_, order_);
+            tree_->setSortingEnabled(true);
+        }
+    }
+private:
+    QTreeWidget* tree_;
+    bool enabled_;
+    int column_;
+    Qt::SortOrder order_;
+};
 
 //--------------------------------------------------------------------------------------------------
 void cleanupComputer(proto::address_book::Computer* computer)
@@ -136,7 +166,7 @@ AddressBookTab::AddressBookTab(const QString& file_path,
 
     Settings settings;
     // Restore after the final splitter children have been installed.
-    ui.tree_computer->setIconSize(QSize(24, 24));
+    ui.tree_computer->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
     auto* frozen_name = new qt_base::FrozenTreeColumn(ui.tree_computer);
     frozen_name->setDragHandler([this](QTreeWidgetItem* item, Qt::DropActions actions) {
         ui.tree_computer->startDragForItem(item, actions);
@@ -840,6 +870,7 @@ void AddressBookTab::startOnlineChecker()
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::stopOnlineChecker()
 {
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     if (online_checker_)
     {
         LOG(LS_INFO) << "Destory online checker";
@@ -850,7 +881,7 @@ void AddressBookTab::stopOnlineChecker()
     {
         ComputerItem* computer_item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
 
-        computer_item->setIcon(ComputerItem::COLUMN_INDEX_NAME, QIcon(":/img/computer.png"));
+        computer_item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(-1));
         computer_item->setText(ComputerItem::COLUMN_INDEX_STATUS, QString());
         computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
         // Keep the last observed name when a poll ends or the peer goes offline.
@@ -1112,6 +1143,7 @@ void AddressBookTab::keyPressEvent(QKeyEvent* event)
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
 {
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     ComputerItem* item = nullptr;
 
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i)
@@ -1131,22 +1163,8 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
         return;
     }
 
-    QIcon icon;
-    QString status;
-
-    if (online)
-    {
-        icon = QIcon(":/img/computer-online.png");
-        status = tr("Online");
-    }
-    else
-    {
-        icon = QIcon(":/img/computer-offline.png");
-        status = tr("Offline");
-    }
-
-    item->setIcon(ComputerItem::COLUMN_INDEX_NAME, icon);
-    item->setText(ComputerItem::COLUMN_INDEX_STATUS, status);
+    item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(online ? 1 : 0));
+    item->setText(ComputerItem::COLUMN_INDEX_STATUS, online ? tr("Online") : tr("Offline"));
     client::Config endpoint_config; endpoint_config.router_config = routerConfig();
     endpoint_config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
     endpoint_config.port = static_cast<uint16_t>(item->computer()->port());
@@ -1171,6 +1189,7 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
 void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostStatus& details)
 {
     if (details.status() != proto::HostStatus::STATUS_ONLINE) return;
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i)
     {
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
@@ -1258,7 +1277,7 @@ void AddressBookTab::ensureDiagnostics()
         if (index <= 0) return;
         auto* page = diagnostic_tabs_->widget(index);
         if (page == diagnostics_) diagnostics_->pause();
-        if (page == statistics_ && monitoring_) monitoring_->stop();
+        if (page == statistics_ && monitoring_) monitoring_->setHistoryEnabled(false);
         if (page == network_resources_) network_resources_->stop();
         diagnostic_tabs_->removeTab(index);
         page->hide();
@@ -1342,6 +1361,7 @@ int AddressBookTab::activeToolIndex() const
 void AddressBookTab::updateMonitoring(const QString& key)
 {
     if (!monitoring_) return;
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     const auto now = QDateTime::currentSecsSinceEpoch();
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
@@ -1487,6 +1507,7 @@ void AddressBookTab::updateEndpointIdentity(const QString& key, const QString& n
 
 void AddressBookTab::updateDiagnosticIcons()
 {
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     if (!diagnostics_) return;
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
         auto* item = dynamic_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
@@ -1598,6 +1619,19 @@ void AddressBookTab::restoreState(const QByteArray& state)
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
 {
+    auto* previous_current = currentComputer();
+    const auto* current_computer = previous_current ? previous_current->computer() : nullptr;
+    const int current_column = qMax(0, ui.tree_computer->currentColumn());
+    QSet<const proto::address_book::Computer*> selected;
+    for (auto* row : ui.tree_computer->selectedItems())
+        if (auto* item = dynamic_cast<ComputerItem*>(row)) selected.insert(item->computer());
+    auto* first = ui.tree_computer->topLevelItemCount() ?
+        static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(0)) : nullptr;
+    const bool same_group = first && first->parentComputerGroupItem() == computer_group;
+    const int vertical = ui.tree_computer->verticalScrollBar()->value();
+    const int horizontal = ui.tree_computer->horizontalScrollBar()->value();
+    const QSignalBlocker blocker(ui.tree_computer);
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
     if (online_checker_)
     {
         LOG(LS_INFO) << "Destroy online checker";
@@ -1610,6 +1644,14 @@ void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
     ui.tree_computer->addTopLevelItems(computer_group->ComputerList());
     refreshToolTargets();
     updateDiagnosticIcons();
+    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+        auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+        if (item->computer() == current_computer)
+            ui.tree_computer->setCurrentItem(item, current_column, QItemSelectionModel::NoUpdate);
+        item->setSelected(selected.contains(item->computer()));
+    }
+    if (same_group) ui.tree_computer->verticalScrollBar()->setValue(vertical);
+    ui.tree_computer->horizontalScrollBar()->setValue(horizontal);
 }
 
 //--------------------------------------------------------------------------------------------------

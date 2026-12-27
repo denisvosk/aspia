@@ -34,14 +34,19 @@ signals:
 private:
     struct Work {InventoryTarget target;uint32_t cursor=0;int pages=0;
         proto::system_info::NetworkResourcesReport report;QPointer<NetworkResourcesRequest> request;};
+    struct CloseWork {InventoryTarget server;proto::system_info::NetworkOpenFile file;};
     void refresh();
     void pump();
     void next(const std::shared_ptr<Work>& work);
     void rebuild();
     void showDetails();
     void fileMenu(const QPoint& position);
-    void closeFile(const QString& server_key,const proto::system_info::NetworkOpenFile& file);
+    void closeSelectedFiles();
+    void nextClose();
+    void finishClose();
+    bool canClose(const CloseWork& work)const;
     void exportCsv();
+    void exportAccountsMatrix();
     void chooseServers();
     QVector<InventoryTarget> queryTargets() const;
     QString selectedKey()const;
@@ -53,6 +58,12 @@ private:
     QQueue<InventoryTarget> pending_;
     QVector<std::shared_ptr<Work>> running_;
     QPointer<NetworkResourcesRequest> close_request_;
+    QQueue<CloseWork> pending_closes_;
+    QSet<QString> closed_servers_;
+    QString close_summary_;
+    QStringList close_errors_;
+    int closed_count_=0,close_failed_=0;
+    bool closing_=false;
     bool collecting_=false;
     QWidget* controls_=nullptr;
     QTabWidget* detail_tabs_=nullptr;

@@ -1,8 +1,16 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_widget.h"
 #include "console/monitoring_controller.h"
+#include "console/monitoring_report.h"
+#include "console/computer_visual.h"
+#include "console/network_plot.h"
+#include <QFileDialog>
+#include <QSaveFile>
+#include <QMessageBox>
 #include <QAbstractScrollArea>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QCollator>
 #include <QButtonGroup>
 #include <QDateTime>
 #include <QHBoxLayout>
@@ -17,6 +25,7 @@
 #include <QHash>
 #include <QFont>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QToolTip>
@@ -24,6 +33,7 @@
 #include <QWheelEvent>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QSettings>
 #include <QHideEvent>
 #include <algorithm>
 #include <cmath>
@@ -54,6 +64,16 @@ QString markerText(Event::Kind kind) {
     case Event::REMOTE_START:return MonitoringWidget::tr("Remote session started");
     case Event::REMOTE_END:return MonitoringWidget::tr("Remote session ended");default:return MonitoringWidget::tr("Event");}
 }
+QString networkTooltip(const NetworkPlotSegment& sample,double threshold) {
+    if(!sample.known)return MonitoringWidget::tr("Network data unavailable at this time.");
+    auto bytes=[](double value){return quint64(std::min<long double>(value,std::numeric_limits<quint64>::max()));};
+    QString result=MonitoringWidget::tr("Received: %1/s - Sent: %2/s")
+        .arg(monitoringBytes(bytes(sample.rx)),monitoringBytes(bytes(sample.tx)));
+    if(threshold>0&&((sample.rx>0&&sample.rx<threshold)||(sample.tx>0&&sample.tx<threshold)))
+        result+=QLatin1Char('\n')+MonitoringWidget::tr("Values below %1/s are hidden by the display filter.")
+            .arg(monitoringBytes(quint64(threshold)));
+    return result;
+}
 }
 class MonitoringTimeline final:public QAbstractScrollArea {
 public:
@@ -68,11 +88,16 @@ public:
     std::function<void(QString)> activated;
     void setEndpointStatus(const QString& key,int online){online_[key]=online;viewport()->update();}
     std::function<void()> rangeChanged;
-    void setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);scale_dirty_=true;updateScroll();viewport()->update();}
+    void setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
+        if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& t){return t.key==selected_;}))selected_.clear();
+        sortTargets();scale_dirty_=true;updateScroll();viewport()->update();}
+    void setThreshold(double threshold){threshold_=std::max(0.,threshold);viewport()->update();}
+    const QVector<InventoryTarget>& targets()const{return targets_;}
     void select(const QString& key){selected_=key;viewport()->update();}
     void setPeriod(int days){period_=days;span_=days*86400.;jumpNow();}
     void setSpan(double seconds){span_=std::clamp(seconds,900.,double(period_)*86400.);jumpNow();}
     void jumpNow(){follow_now_=true;scale_dirty_=true;const auto now=QDateTime::currentSecsSinceEpoch();range_from_=now-qint64(period_)*86400;start_=now-span_*.96;updateScroll();viewport()->update();if(rangeChanged)rangeChanged();}
+    void pause(){follow_now_=false;}
     qint64 start()const{return qint64(start_);}
     qint64 end()const{return qint64(start_+span_);}
     void refresh(){scale_dirty_=true;if(follow_now_){const auto now=QDateTime::currentSecsSinceEpoch();range_from_=now-qint64(period_)*86400;start_=now-span_*.96;}updateScroll();viewport()->update();}
@@ -84,6 +109,10 @@ protected:
         painter.fillRect(0,0,width,kHeader,QColor(242,245,248));painter.setPen(QColor(45,55,65));
         painter.drawText(QRect(8,0,kName-16,kHeader),Qt::AlignVCenter,MonitoringWidget::tr("Computer"));
         painter.drawText(QRect(kName-kIdWidth-kStateWidth,0,kIdWidth,kHeader),Qt::AlignVCenter,QStringLiteral("ID"));
+        const int arrow_x=sort_column_?kName-kStateWidth-12:kName-kIdWidth-kStateWidth-16;
+        const int arrow_y=kHeader/2;painter.setBrush(QColor(65,90,110));painter.setPen(Qt::NoPen);
+        painter.drawPolygon(sort_order_==Qt::AscendingOrder?QPolygon({QPoint(arrow_x-3,arrow_y+2),QPoint(arrow_x+3,arrow_y+2),QPoint(arrow_x,arrow_y-2)}):
+            QPolygon({QPoint(arrow_x-3,arrow_y-2),QPoint(arrow_x+3,arrow_y-2),QPoint(arrow_x,arrow_y+2)}));
         painter.save();painter.setClipRect(QRect(kName,0,graph,height));
         double tick=300;const double steps[]={300,900,1800,3600,10800,21600,43200,86400,172800,604800};
         for(double step:steps){tick=step;if(span_/step<=double(graph)/105.)break;}
@@ -99,10 +128,10 @@ protected:
         // Shared scale covers the whole group, so scrolling vertically does not
         // change the apparent traffic of otherwise identical computers.
         if(scale_dirty_) {
-            max_rate_=1024;
-            for(int row=0;row<targets_.size();++row)for(const auto& point:controller_->points(targets_[row].key))
-                if(point.utc>=start_&&point.utc-point.duration_ms/1000.<=start_+span_&&point.network_known&&point.duration_ms)
-                    max_rate_=std::max(max_rate_,1000.*double(std::max(point.rx_bytes,point.tx_bytes))/point.duration_ms);
+            max_rate_=0;network_segments_.clear();
+            for(const auto& target:targets_){auto segments=networkPlotSegments(controller_->points(target.key),start_,start_+span_);
+                max_rate_=std::max(max_rate_,networkPlotMaximum(segments));network_segments_.insert(target.key,std::move(segments));}
+            max_rate_=networkPlotNiceMaximum(max_rate_);
             scale_dirty_=false;
         }
         const double max_rate=max_rate_;
@@ -112,22 +141,17 @@ protected:
             painter.fillRect(0,y,width,kRow,target.key==selected_?QColor(226,239,252):(row%2?QColor(249,250,252):QColor(Qt::white)));
             painter.setPen(QColor(220,224,230));painter.drawLine(0,y+kRow-1,width,y+kRow-1);
             painter.setPen(QColor(30,35,40));
-            const int name_width=kName-kIdWidth-kStateWidth-12;
-            painter.drawText(QRect(7,y,name_width,kRow),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
+            const int name_width=kName-kIdWidth-kStateWidth-34;
+            computerPresenceIcon(online_.value(target.key,target.online_state)).paint(&painter,
+                QRect(7,y+(kRow-kComputerIconSize)/2,kComputerIconSize,kComputerIconSize));
+            painter.drawText(QRect(29,y,name_width,kRow),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
             const auto report=controller_->latest(target.key);
             painter.setPen(QColor(65,72,80));
             painter.drawText(QRect(kName-kIdWidth-kStateWidth,y,kIdWidth-4,kRow),Qt::AlignVCenter,
                 painter.fontMetrics().elidedText(target.address,Qt::ElideRight,kIdWidth-4));
-            int online=online_.value(target.key,-1);
-            if(online!=0&&report.status()==proto::system_info::MonitoringReport::SUCCESS &&
-               report.current().time_utc()>0&&QDateTime::currentSecsSinceEpoch()>=report.current().time_utc()&&
-               QDateTime::currentSecsSinceEpoch()-report.current().time_utc()<60)online=1;
-            painter.setPen(Qt::NoPen);painter.setBrush(online==1?QColor(32,132,71):online==0?QColor(175,65,65):QColor(150,157,166));
-            painter.drawEllipse(QRect(kName-18,y+11,9,9));
             painter.save();painter.setClipRect(QRect(kName,y,graph,kRow-1),Qt::IntersectClip);
             // Pale hatch distinguishes missing observations from observed inactivity.
             painter.fillRect(QRect(kName,y+2,graph,4),QBrush(QColor(228,231,235),Qt::BDiagPattern));
-            QVector<double> rx(graph,0),tx(graph,0);
             bool any=false;
             for(const auto& point:controller_->points(target.key)) {
                 const double duration=point.duration_ms/1000.;if(duration<=0)continue;
@@ -145,15 +169,10 @@ protected:
                         painter.fillRect(QRect(x(t),y+2,std::max(1,x(until)-x(t)),4),QColor(35,137,68));
                     }
                 }
-                if(point.network_known) {
-                    const int a=std::clamp(x(begin)-kName,0,graph-1),b=std::clamp(x(point.utc)-kName,a,graph-1);
-                    for(int px=a;px<=b;++px){rx[px]=std::max(rx[px],1000.*double(point.rx_bytes)/point.duration_ms);tx[px]=std::max(tx[px],1000.*double(point.tx_bytes)/point.duration_ms);}
-                }
             }
-            painter.setPen(QColor(224,143,36));
-            for(int px=0;px<graph;++px)if(rx[px]>0)painter.drawLine(kName+px,y+24,kName+px,y+24-int(16*std::log1p(rx[px]/1024.)/std::log1p(max_rate/1024.)));
-            painter.setPen(QColor(151,80,12));
-            for(int px=0;px<graph;++px)if(tx[px]>0)painter.drawPoint(kName+px,y+24-int(16*std::log1p(tx[px]/1024.)/std::log1p(max_rate/1024.)));
+            const QRectF network_plot(kName,y+8,graph,16);
+            drawNetworkPlot(painter,network_plot,networkPlotProfile(network_segments_.value(target.key),
+                network_plot,start_,start_+span_,max_rate,threshold_));
             const auto markers=controller_->markers(target.key);
             auto remote=[&](qint64 from,qint64 to,unsigned role,bool exact) {
                 if(to<start_||from>start_+span_||to<from)return;
@@ -192,11 +211,17 @@ protected:
     void contextMenuEvent(QContextMenuEvent* e)override {
         const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
         if(e->pos().y()<kHeader||row<0||row>=targets_.size())return;
+        const auto key=targets_[row].key;
         QMenu menu(this);auto* connect=menu.addAction(MonitoringWidget::tr("Connect to computer"));
-        if(menu.exec(e->globalPos())==connect&&activated)activated(targets_[row].key);
+        if(menu.exec(e->globalPos())==connect&&activated)activated(key);
     }
     void mousePressEvent(QMouseEvent* e)override {
         if(e->button()!=Qt::LeftButton)return;
+        if(e->pos().y()<kHeader&&e->pos().x()<kName) {
+            const int column=e->pos().x()<kName-kIdWidth-kStateWidth?0:1;
+            sort_order_=column==sort_column_&&sort_order_==Qt::AscendingOrder?Qt::DescendingOrder:Qt::AscendingOrder;
+            sort_column_=column;sortTargets();viewport()->update();e->accept();return;
+        }
         const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
         if(e->pos().y()>=kHeader&&row>=0&&row<targets_.size()) {
             selected_=targets_[row].key;if(selected)selected(selected_);viewport()->update();
@@ -211,14 +236,9 @@ protected:
         const auto utc=qint64(start_+(e->pos().x()-kName)*span_/std::max(1,viewport()->width()-kName));
         QString tip=QDateTime::fromSecsSinceEpoch(utc).toLocalTime().toString(QStringLiteral("dd.MM.yyyy hh:mm:ss"));
         for(const auto& marker:controller_->markers(targets_[row].key))if(std::abs(x(marker.utc)-e->pos().x())<=4){tip+=QLatin1Char('\n')+markerText(marker.event.kind());break;}
-        for(const auto& point:controller_->points(targets_[row].key)) {
-            if(point.duration_ms&&utc<=point.utc&&utc>=point.utc-point.duration_ms/1000 && point.network_known) {
-                const auto rate=[&](quint64 bytes){return quint64(std::min<long double>(
-                    std::numeric_limits<quint64>::max(),1000.L*bytes/point.duration_ms));};
-                tip+=QLatin1Char('\n')+MonitoringWidget::tr("Received: %1/s - Sent: %2/s")
-                    .arg(monitoringBytes(rate(point.rx_bytes)),monitoringBytes(rate(point.tx_bytes)));break;
-            }
-        }
+        NetworkPlotSegment sample;
+        for(const auto& segment:network_segments_.value(targets_[row].key))if(utc>=segment.from&&utc<segment.to){sample=segment;break;}
+        tip+=QLatin1Char('\n')+networkTooltip(sample,threshold_);
         QToolTip::showText(e->globalPos(),tip,viewport());
     }
     void mouseReleaseEvent(QMouseEvent*)override{drag_=false;viewport()->unsetCursor();}
@@ -233,53 +253,117 @@ protected:
         else QAbstractScrollArea::wheelEvent(e);
     }
 private:
+    void sortTargets() {
+        QCollator collator;collator.setCaseSensitivity(Qt::CaseInsensitive);collator.setNumericMode(true);
+        std::sort(targets_.begin(),targets_.end(),[&](const InventoryTarget& a,const InventoryTarget& b) {
+            int order=collator.compare(sort_column_?a.address:a.name,sort_column_?b.address:b.name);
+            if(!order)order=collator.compare(sort_column_?a.name:a.address,sort_column_?b.name:b.address);
+            if(!order)order=QString::compare(a.key,b.key,Qt::CaseSensitive);
+            return sort_order_==Qt::AscendingOrder?order<0:order>0;
+        });
+    }
+    int sort_column_=0;Qt::SortOrder sort_order_=Qt::AscendingOrder;
     int x(double utc)const{return kName+int(std::clamp((utc-start_)*std::max(1,viewport()->width()-kName)/span_,-32760.,32760.));}
     void clampStart(){const double end=QDateTime::currentSecsSinceEpoch()+span_*.04;start_=std::clamp(start_,double(range_from_),std::max(double(range_from_),end-span_));}
     void updateScroll(){clampStart();setting_=true;verticalScrollBar()->setRange(0,std::max(0,targets_.size()*kRow-viewport()->height()+kHeader));verticalScrollBar()->setPageStep(std::max(1,viewport()->height()-kHeader));horizontalScrollBar()->setRange(0,std::max(0,int(QDateTime::currentSecsSinceEpoch()+span_*.04-span_-range_from_)));horizontalScrollBar()->setPageStep(int(span_));horizontalScrollBar()->setSingleStep(std::max(1,int(span_/20)));horizontalScrollBar()->setValue(int(start_-range_from_));setting_=false;}
     MonitoringController* controller_;QVector<InventoryTarget> targets_;QString selected_;QHash<QString,int> online_;
+    QHash<QString,QVector<NetworkPlotSegment>> network_segments_;double threshold_=10240;
     double start_=0,span_=86400,drag_start_=0,max_rate_=1024;bool scale_dirty_=true;qint64 range_from_=0;int period_=1,drag_x_=0;bool setting_=false,drag_=false,follow_now_=true;
 };
 namespace {
 class NetworkDetail final:public QWidget {
 public:
-    explicit NetworkDetail(QWidget* parent):QWidget(parent){setMinimumHeight(120);setMaximumHeight(160);}
-    void setData(QVector<MonitoringPoint> points,qint64 from,qint64 to){points_=std::move(points);from_=from;to_=to;update();}
+    explicit NetworkDetail(QWidget* parent):QWidget(parent){setMouseTracking(true);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);}
+    QSize minimumSizeHint()const override{return QSize(220,fontMetrics().height()*6);}
+    QSize sizeHint()const override{return QSize(600,fontMetrics().height()*12);}
+    void setThreshold(double threshold){threshold_=std::max(0.,threshold);update();}
+    void setData(QVector<MonitoringPoint> points,qint64 from,qint64 to){
+        from_=from;to_=to;segments_=networkPlotSegments(points,from,to);
+        maximum_=networkPlotNiceMaximum(networkPlotMaximum(segments_));update();
+    }
 protected:
     void paintEvent(QPaintEvent*)override {
         QPainter p(this);p.fillRect(rect(),QColor(249,250,252));
-        const QRect plot(90,25,std::max(1,width()-110),std::max(1,height()-48));
-        double maximum=1024;
-        for(const auto& item:points_)if(item.network_known&&item.duration_ms&&item.utc>=from_&&item.utc<=to_)
-            maximum=std::max(maximum,1000.*double(std::max(item.rx_bytes,item.tx_bytes))/item.duration_ms);
-        p.setPen(QColor(75,82,90));p.drawText(QRect(8,0,width()-16,23),Qt::AlignVCenter,
-            MonitoringWidget::tr("Received / sent - all network traffic"));
-        for(int n=0;n<3;++n){const int y=plot.top()+n*plot.height()/2;p.setPen(QColor(220,225,232));p.drawLine(plot.left(),y,plot.right(),y);
-            p.setPen(QColor(80,88,98));p.drawText(QRect(0,y-9,84,18),Qt::AlignRight|Qt::AlignVCenter,monitoringBytes(quint64(maximum*(2-n)/2))+QStringLiteral("/s"));}
-        if(to_<=from_)return;
-        p.save();p.setClipRect(plot);
-        for(const auto& item:points_)if(item.network_known&&item.duration_ms&&item.utc>=from_&&item.utc-item.duration_ms/1000<=to_) {
-            const auto x=[&](double t){return plot.left()+int((t-from_)*plot.width()/double(to_-from_));};
-            const double rx=1000.*double(item.rx_bytes)/item.duration_ms,tx=1000.*double(item.tx_bytes)/item.duration_ms;
-            const int left=x(item.utc-item.duration_ms/1000.),right=x(item.utc);
-            p.fillRect(QRect(left,plot.bottom()-int(rx/maximum*plot.height()),std::max(1,right-left),int(rx/maximum*plot.height())),QColor(229,145,35,180));
-            p.setPen(QColor(145,75,15));p.drawLine(left,plot.bottom()-int(tx/maximum*plot.height()),right,plot.bottom()-int(tx/maximum*plot.height()));
+        const QRectF plot=plotRect();const int text_height=fontMetrics().height();
+        p.setPen(QColor(75,82,90));p.drawText(QRect(8,0,width()-16,text_height+6),Qt::AlignVCenter,
+            threshold_>0?MonitoringWidget::tr("Received / sent - display filter applied"):
+                MonitoringWidget::tr("Received / sent - all network traffic"));
+        const int divisions=std::clamp(int(plot.height()/std::max(1,text_height*2)),2,10);
+        const double step=networkPlotNiceMaximum(maximum_/divisions);
+        auto draw_tick=[&](double rate){
+            const double y=plot.bottom()-rate/maximum_*plot.height();p.setPen(QColor(220,225,232));
+            p.drawLine(QPointF(plot.left(),y),QPointF(plot.right(),y));p.setPen(QColor(80,88,98));
+            p.drawText(QRectF(0,y-text_height/2.,plot.left()-8,text_height),Qt::AlignRight|Qt::AlignVCenter,
+                monitoringBytes(quint64(rate))+QStringLiteral("/s"));
+        };
+        // The ceiling is always labelled, even when the nice step does not divide
+        // it exactly. Skip its near neighbour instead of overlapping both labels.
+        draw_tick(maximum_);double previous_y=plot.top();
+        for(double rate=std::floor(maximum_/step)*step;rate>=0;rate-=step){
+            if(rate>=maximum_)continue;
+            const double y=plot.bottom()-rate/maximum_*plot.height();
+            if(y-previous_y<text_height+4)continue;
+            draw_tick(rate);previous_y=y;
         }
-        p.restore();p.setPen(QColor(80,88,98));
-        p.drawText(QRect(plot.left(),plot.bottom()+3,130,20),Qt::AlignLeft,QDateTime::fromSecsSinceEpoch(from_).toLocalTime().toString(QStringLiteral("dd.MM hh:mm")));
-        p.drawText(QRect(plot.right()-130,plot.bottom()+3,130,20),Qt::AlignRight,QDateTime::fromSecsSinceEpoch(to_).toLocalTime().toString(QStringLiteral("dd.MM hh:mm")));
+        if(to_<=from_)return;
+        drawNetworkPlot(p,plot,networkPlotProfile(segments_,plot,from_,to_,maximum_,threshold_));
+        const double steps[]={1,5,10,15,30,60,300,900,1800,3600,10800,21600,43200,86400,172800,604800};
+        const int label_width=fontMetrics().horizontalAdvance(QStringLiteral("27.12 23:59"))+24;
+        double tick=steps[sizeof(steps)/sizeof(*steps)-1];
+        for(double value:steps)if((to_-from_)/value<=plot.width()/label_width){tick=value;break;}
+        p.setPen(QColor(80,88,98));
+        for(double time=std::ceil(from_/tick)*tick;time<=to_;time+=tick){
+            const double x=plot.left()+(time-from_)*plot.width()/double(to_-from_);
+            p.setPen(QColor(220,225,232));p.drawLine(QPointF(x,plot.top()),QPointF(x,plot.bottom()));
+            p.setPen(QColor(80,88,98));const double left=std::clamp(x-label_width/2.,plot.left(),std::max(plot.left(),plot.right()-label_width));
+            p.drawText(QRectF(left,plot.bottom()+3,label_width,text_height*2),Qt::AlignHCenter|Qt::AlignTop,
+                QDateTime::fromSecsSinceEpoch(qint64(time)).toLocalTime().toString(QStringLiteral("dd.MM hh:mm")));
+        }
     }
-private:QVector<MonitoringPoint> points_;qint64 from_=0,to_=0;
+    void mouseMoveEvent(QMouseEvent* event)override {
+        const auto plot=plotRect();if(!plot.contains(event->pos())||to_<=from_)return;
+        const double time=from_+(event->pos().x()-plot.left())/plot.width()*(to_-from_);
+        NetworkPlotSegment sample;for(const auto& segment:segments_)if(time>=segment.from&&time<segment.to){sample=segment;break;}
+        QToolTip::showText(event->globalPos(),QDateTime::fromSecsSinceEpoch(qint64(time)).toLocalTime().toString(QStringLiteral("dd.MM.yyyy hh:mm:ss"))+
+            QLatin1Char('\n')+networkTooltip(sample,threshold_),this);
+    }
+private:
+    QRectF plotRect()const {
+        const int text_height=fontMetrics().height();
+        const int left=fontMetrics().horizontalAdvance(monitoringBytes(quint64(maximum_))+QStringLiteral("/s"))+14;
+        return QRectF(left,text_height*1.5+8,std::max(1,width()-left-14),std::max(1.,height()-text_height*3.5-16));
+    }
+    QVector<NetworkPlotSegment> segments_;qint64 from_=0,to_=0;double maximum_=1024,threshold_=0;
 };
 }
 MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* parent):QWidget(parent),controller_(controller) {
     auto* layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(4);
     auto* splitter=new QSplitter(Qt::Vertical,this);timeline_=new MonitoringTimeline(controller,splitter);
     auto* lower=new QWidget(splitter);auto* lower_layout=new QVBoxLayout(lower);lower_layout->setContentsMargins(0,0,0,0);lower_layout->setSpacing(3);
+    auto* network_controls=new QHBoxLayout;
     auto* expand=new QToolButton(lower);expand->setText(tr("Network details"));expand->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    expand->setArrowType(Qt::RightArrow);expand->setCheckable(true);expand->setMinimumHeight(26);lower_layout->addWidget(expand,0,Qt::AlignLeft);
-    network_detail_=new NetworkDetail(lower);network_detail_->hide();lower_layout->addWidget(network_detail_);
+    expand->setArrowType(Qt::RightArrow);expand->setCheckable(true);expand->setMinimumHeight(26);network_controls->addWidget(expand);
+    network_controls->addSpacing(10);network_controls->addWidget(new QLabel(tr("Track threshold:"),lower));
+    auto* threshold=new QComboBox(lower);threshold->addItem(tr("All traffic"),0);threshold->addItem(tr("1 KB/s"),1024);
+    threshold->addItem(tr("10 KB/s"),10240);threshold->addItem(tr("100 KB/s"),102400);
+    const int saved_threshold=QSettings().value(QStringLiteral("Monitoring/track-threshold"),10240).toInt();
+    const int threshold_index=threshold->findData(saved_threshold);threshold->setCurrentIndex(threshold_index<0?2:threshold_index);
+    threshold->setToolTip(tr("Display filter only. Reports and traffic totals include all collected data."));network_controls->addWidget(threshold);
+    auto* apply_threshold=new QCheckBox(tr("Apply threshold to details"),lower);
+    apply_threshold->setChecked(QSettings().value(QStringLiteral("Monitoring/detail-threshold"),false).toBool());
+    network_controls->addWidget(apply_threshold);network_controls->addStretch();lower_layout->addLayout(network_controls);
+    network_detail_=new NetworkDetail(lower);network_detail_->hide();lower_layout->addWidget(network_detail_,1);
+    auto set_threshold=[this,threshold,apply_threshold](){
+        const int value=threshold->currentData().toInt();timeline_->setThreshold(value);
+        static_cast<NetworkDetail*>(network_detail_)->setThreshold(apply_threshold->isChecked()?value:0);
+        QSettings settings;settings.setValue(QStringLiteral("Monitoring/track-threshold"),value);
+        settings.setValue(QStringLiteral("Monitoring/detail-threshold"),apply_threshold->isChecked());
+    };
+    connect(threshold,QOverload<int>::of(&QComboBox::currentIndexChanged),this,set_threshold);
+    connect(apply_threshold,&QCheckBox::toggled,this,set_threshold);set_threshold();
     connect(expand,&QToolButton::toggled,this,[this,expand](bool visible){expand->setArrowType(visible?Qt::DownArrow:Qt::RightArrow);network_detail_->setVisible(visible);});
     auto* summary=new QFrame(lower);summary->setObjectName(QStringLiteral("monitoringSummary"));
+    summary->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
     summary->setStyleSheet(QStringLiteral("QFrame#monitoringSummary { background:#f7f9fc; border:1px solid #d7dfe8; border-radius:4px; }"));
     auto* box=new QVBoxLayout(summary);box->setContentsMargins(14,9,14,9);box->setSpacing(5);
     auto* heading_row=new QHBoxLayout;heading_=new QLabel(summary);QFont heading_font=heading_->font();heading_font.setPointSize(12);heading_font.setBold(true);heading_->setFont(heading_font);
@@ -302,25 +386,96 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     zoom_->addItem(tr("1 hour"),3600);zoom_->addItem(tr("6 hours"),21600);zoom_->addItem(tr("Day"),86400);zoom_->addItem(tr("Week"),604800);zoom_->addItem(tr("Month"),2592000);zoom_->setCurrentIndex(2);controls->addWidget(zoom_);
     auto* now=new QPushButton(tr("Now"),controls_);now->setFixedHeight(28);controls->addWidget(now);
     auto* refresh=new QPushButton(tr("Refresh"),controls_);refresh->setFixedHeight(28);controls->addWidget(refresh);
-    auto* stop=new QPushButton(tr("Stop"),controls_);stop->setFixedHeight(28);controls->addWidget(stop);status_=new QLabel(controls_);controls->addWidget(status_);
+    polling_button_=new QPushButton(tr("Stop"),controls_);polling_button_->setFixedHeight(28);controls->addWidget(polling_button_);
+    controls->addWidget(new QLabel(tr("Every:"),controls_));
+    polling_interval_=new QSpinBox(controls_);polling_interval_->setRange(1,3600);polling_interval_->setSuffix(tr(" s"));
+    polling_interval_->setValue(controller_->historyIntervalSeconds());polling_interval_->setFixedHeight(28);controls->addWidget(polling_interval_);
+    connect(polling_interval_,QOverload<int>::of(&QSpinBox::valueChanged),controller_,&MonitoringController::setHistoryIntervalSeconds);
+    auto* export_button=new QPushButton(tr("Export report"),controls_);export_button->setFixedHeight(28);
+    export_button->setToolTip(tr("Export this group for the full selected day, week or month."));
+    auto* export_menu=new QMenu(export_button);
+    auto* export_html=export_menu->addAction(tr("HTML report"));
+    auto* export_csv=export_menu->addAction(tr("Excel (CSV)"));
+    export_button->setMenu(export_menu);controls->addWidget(export_button);
+    connect(export_html,&QAction::triggered,this,[this](){exportReport(true);});
+    connect(export_csv,&QAction::triggered,this,[this](){exportReport(false);});
+    status_=new QLabel(controls_);controls->addWidget(status_);
     connect(zoom_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](){timeline_->setSpan(zoom_->currentData().toDouble());});
     connect(now,&QPushButton::clicked,this,[this](){timeline_->jumpNow();});
-    connect(refresh,&QPushButton::clicked,this,[this](){controller_->setHistoryFrom(QDateTime::currentSecsSinceEpoch()-qint64(period_days_)*86400);controller_->refresh(true);});
-    connect(stop,&QPushButton::clicked,controller_,&MonitoringController::stop);
+    connect(refresh,&QPushButton::clicked,this,[this](){
+        const bool was_running=controller_->isHistoryEnabled();setPolling(true);if(was_running)controller_->refresh(true);
+    });
+    connect(polling_button_,&QPushButton::clicked,this,[this](){setPolling(!controller_->isHistoryEnabled());});
+    connect(controller_,&MonitoringController::pollingChanged,this,[this](){updatePollingControls();});
     connect(controller_,&MonitoringController::resultChanged,this,[this](const QString&){timeline_->refresh();updateDetails();});
-    connect(controller_,&MonitoringController::progressChanged,this,[this](int queued,int running){if(status_)status_->setText(queued||running?tr("Receiving: %1").arg(queued+running):QString());});
+    connect(controller_,&MonitoringController::historyProgressChanged,this,[this](int queued,int running){
+        history_queued_=queued;history_running_=running;updatePollingControls();
+    });
     timeline_->selected=[this](QString key){selected_=key;updateDetails();emit endpointSelected(key);};
     timeline_->activated=[this](QString key){emit connectRequested(key);};
     timeline_->rangeChanged=[this](){updateDetails();};
-    updateDetails();
+    updateDetails();updatePollingControls();
 }
 QWidget* MonitoringWidget::controlsWidget()const{return controls_;}
-void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);timeline_->setTargets(targets_);updateDetails();}
+void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
+    if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& target){return target.key==selected_;}))selected_.clear();
+    timeline_->setTargets(targets_);timeline_->select(selected_);updateDetails();}
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
 void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);updateDetails();}
-void MonitoringWidget::showEvent(QShowEvent* event){QWidget::showEvent(event);controller_->setHistoryEnabled(true);controller_->setHistoryFrom(QDateTime::currentSecsSinceEpoch()-qint64(period_days_)*86400);controller_->refresh(true);}
-void MonitoringWidget::hideEvent(QHideEvent* event){controller_->setHistoryEnabled(false);QWidget::hideEvent(event);}
-void MonitoringWidget::setPeriod(int days){period_days_=days;if(zoom_){const QSignalBlocker blocker(zoom_);zoom_->setCurrentIndex(days==1?2:days==7?3:4);}timeline_->setPeriod(days);controller_->setHistoryFrom(QDateTime::currentSecsSinceEpoch()-qint64(days)*86400);controller_->refresh(true);updateDetails();}
+void MonitoringWidget::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);setPolling(polling_requested_);
+}
+void MonitoringWidget::hideEvent(QHideEvent* event) {
+    controller_->setHistoryEnabled(false);timeline_->pause();QWidget::hideEvent(event);
+}
+void MonitoringWidget::setPolling(bool enabled) {
+    polling_requested_=enabled;
+    controller_->setHistoryFrom(QDateTime::currentSecsSinceEpoch()-qint64(period_days_)*86400);
+    controller_->setHistoryEnabled(enabled&&isVisible());
+    if(enabled&&isVisible())timeline_->jumpNow();else timeline_->pause();
+    updatePollingControls();
+}
+void MonitoringWidget::updatePollingControls() {
+    const bool running=controller_->isHistoryEnabled();
+    if(polling_button_)polling_button_->setText(running?tr("Stop"):tr("Start"));
+    if(polling_interval_) {
+        const QSignalBlocker blocker(polling_interval_);polling_interval_->setValue(controller_->historyIntervalSeconds());
+    }
+    if(!status_)return;
+    if(!running)status_->setText(tr("Stopped - received history"));
+    else if(history_queued_||history_running_)status_->setText(tr("Source: Hosts - receiving %1").arg(history_queued_+history_running_));
+    else status_->setText(tr("Source: Hosts"));
+    status_->setToolTip(controller_->archiveStatus());
+}
+void MonitoringWidget::setPeriod(int days) {
+    period_days_=days;if(zoom_){const QSignalBlocker blocker(zoom_);zoom_->setCurrentIndex(days==1?2:days==7?3:4);}
+    timeline_->setPeriod(days);controller_->setHistoryFrom(QDateTime::currentSecsSinceEpoch()-qint64(days)*86400);
+    if(controller_->isHistoryEnabled())controller_->refresh(true);else timeline_->pause();updateDetails();
+}
+void MonitoringWidget::exportReport(bool html) {
+    if(targets_.isEmpty())return;
+    const qint64 to=QDateTime::currentSecsSinceEpoch(),from=to-qint64(period_days_)*86400;
+    QVector<MonitoringReportSource> sources;sources.reserve(targets_.size());
+    for(const auto& target:timeline_->targets()) {
+        MonitoringReportSource source;source.name=target.name;source.id=target.address;source.group=target.group;
+        source.points=controller_->points(target.key);source.markers=controller_->markers(target.key);
+        source.current=controller_->latest(target.key).current();source.history_received=controller_->historyReceived(target.key);
+        source.history_gap=controller_->historyGap(target.key);
+        QStringList statuses{controller_->status(target.key),controller_->historyStatus(target.key)};
+        statuses.removeAll(QString());statuses.removeDuplicates();source.status=statuses.join(QStringLiteral("; "));
+        sources.push_back(std::move(source));
+    }
+    const auto report=buildMonitoringReport(sources,from,to);
+    const QString extension=html?QStringLiteral(".html"):QStringLiteral(".csv");
+    QString path=QFileDialog::getSaveFileName(this,tr("Export report"),
+        QStringLiteral("aspia-statistics-")+QDateTime::fromSecsSinceEpoch(to).toString(QStringLiteral("yyyyMMdd-HHmm"))+extension,
+        html?tr("HTML report (*.html)"):tr("Excel CSV (*.csv)"));
+    if(path.isEmpty())return;
+    if(!path.endsWith(extension,Qt::CaseInsensitive))path+=extension;
+    QSaveFile file(path);const QByteArray data=html?monitoringReportHtml(report):monitoringReportCsv(report);
+    if(!file.open(QIODevice::WriteOnly)||file.write(data)!=data.size()||!file.commit())
+        QMessageBox::warning(this,tr("Export report"),tr("Could not save the report: %1").arg(file.errorString()));
+}
 void MonitoringWidget::updateDetails() {
     auto* graph=static_cast<NetworkDetail*>(network_detail_);
     if(selected_.isEmpty()) {

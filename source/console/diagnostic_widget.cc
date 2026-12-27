@@ -4,11 +4,13 @@
 #include "console/diagnostic_request.h"
 #include "console/cleanup_request.h"
 #include "console/capacity_delegate.h"
+#include "console/computer_visual.h"
 #include <QRegularExpression>
 #include "console/diagnostic_report.h"
 #include "common/diagnostic_policy.h"
 #include "qt_base/frozen_tree_column.h"
 #include <QCheckBox>
+#include <QCollator>
 #include <QComboBox>
 #include <QTabWidget>
 #include <QMenu>
@@ -19,6 +21,7 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -39,6 +42,30 @@ namespace {
 constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome };
+constexpr int kSortValueRole = Qt::UserRole + 1;
+class DiagnosticComputerItem final : public QTreeWidgetItem {
+public:
+    DiagnosticComputerItem(QTreeWidget* tree, const QStringList& values)
+        : QTreeWidgetItem(tree, values) {}
+    bool operator<(const QTreeWidgetItem& other) const override {
+        const int column = treeWidget() ? treeWidget()->sortColumn() : Name;
+        QCollator collator; collator.setCaseSensitivity(Qt::CaseInsensitive); collator.setNumericMode(true);
+        const auto left = data(column, kSortValueRole), right = other.data(column, kSortValueRole);
+        if (column == Online || column == Attention || column == Size || column == Free ||
+            column == EventCount || column == Collected) {
+            if (left.isValid() != right.isValid()) return left.isValid();
+            if (left.toULongLong() != right.toULongLong()) return left.toULongLong() < right.toULongLong();
+        } else {
+            const int order = collator.compare(text(column), other.text(column));
+            if (order) return order < 0;
+        }
+        int order = collator.compare(text(Name), other.text(Name));
+        if (order) return order < 0;
+        order = collator.compare(text(Address), other.text(Address));
+        if (order) return order < 0;
+        return data(Name, Qt::UserRole).toString() < other.data(Name, Qt::UserRole).toString();
+    }
+};
 QString diskName(const QJsonObject& check) {
     const QString key = check.value(QStringLiteral("key")).toString();
     if (key.startsWith(QStringLiteral("disk:"))) return key.mid(5).left(2);
@@ -89,6 +116,9 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
         tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Collection status")});
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     computers_->setRootIsDecorated(false); computers_->setUniformRowHeights(true);
+    computers_->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
+    computers_->setSortingEnabled(true);
+    computers_->sortItems(Name, Qt::AscendingOrder);
     const int widths[] = {220, 85, 85, 65, 55, 95, 95, 110, 110, 110, 155, 240};
     for (int i = 0; i < 12; ++i) computers_->setColumnWidth(i, widths[i]);
     computers_->header()->setStretchLastSection(true);
@@ -362,7 +392,14 @@ void DiagnosticWidget::rebuild() {
     QSet<QString> selected;
     for (auto* row : computers_->selectedItems()) selected.insert(row->data(0, Qt::UserRole).toString());
     const QSignalBlocker blocker(computers_);
+    const bool sorting = computers_->isSortingEnabled();
+    const int sort_column = computers_->header()->sortIndicatorSection();
+    const auto sort_order = computers_->header()->sortIndicatorOrder();
+    const int vertical = computers_->verticalScrollBar()->value();
+    const int horizontal = computers_->horizontalScrollBar()->value();
+    computers_->setSortingEnabled(false);
     computers_->setUpdatesEnabled(false); computers_->clear();
+    QTreeWidgetItem* restored_current = nullptr;
     for (const auto& target : targets_) {
         const auto result = results_.value(target.key);
         const auto disk = diagnosticCheck(result, QStringLiteral("system_disk"));
@@ -374,7 +411,7 @@ void DiagnosticWidget::rebuild() {
         if (result.value(QStringLiteral("permission_denied")).toBool()) coverage = tr("Router administrator access required");
         const auto bytes_total = checkBytes(disk, "total");
         const auto online = online_.value(target.key, target.online_state);
-        auto* row = new QTreeWidgetItem(computers_, {target.name, target.address,
+        auto* row = new DiagnosticComputerItem(computers_, {target.name, target.address,
             online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"), QString(),
             bytes_total ? diskName(disk) : tr("No data"), bytes_total ? displayBytes(bytes_total) : tr("No data"),
             bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
@@ -382,8 +419,17 @@ void DiagnosticWidget::rebuild() {
             result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
             timestamp(diagnosticCollectedAt(result)), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
-        row->setIcon(Online, QIcon(online > 0 ? ":/img/computer-online.png" : ":/img/computer-offline.png"));
+        row->setIcon(Name, computerPresenceIcon(online));
+        row->setData(Online, kSortValueRole, online + 1);
+        if (bytes_total) {
+            row->setData(Size, kSortValueRole, QVariant::fromValue<qulonglong>(bytes_total));
+            row->setData(Free, kSortValueRole, QVariant::fromValue<qulonglong>(checkBytes(disk, "value")));
+        }
+        if (!result.isEmpty()) row->setData(EventCount, kSortValueRole, diagnosticEvents(result).size());
+        const auto collected = diagnosticCollectedAt(result);
+        if (collected > 0) row->setData(Collected, kSortValueRole, collected);
         const int severity = diagnosticSeverity(result);
+        if (!result.isEmpty()) row->setData(Attention, kSortValueRole, severity);
         if (severity >= 2) {
             row->setIcon(Attention, style()->standardIcon(severity == 3 ? QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxWarning));
             row->setToolTip(Attention, diagnosticAttentionText(result));
@@ -393,9 +439,15 @@ void DiagnosticWidget::rebuild() {
         if (disk.value(QStringLiteral("state")).toInt() >= 2 && disk.value(QStringLiteral("state")).toInt() <= 3)
             row->setForeground(Free, QColor(QStringLiteral("#c82f2b")));
         if (result.value(QStringLiteral("showing_previous_observations")).toBool()) row->setForeground(Collected, QColor(QStringLiteral("#746654")));
+        if (target.key == current) restored_current = row;
     }
-    if (!current.isEmpty()) selectEndpoint(current);
-    if (!computers_->currentItem() && computers_->topLevelItemCount()) computers_->setCurrentItem(computers_->topLevelItem(0));
+    computers_->header()->setSortIndicator(sort_column, sort_order);
+    computers_->setSortingEnabled(sorting);
+    if (restored_current) computers_->setCurrentItem(restored_current, Name, QItemSelectionModel::NoUpdate);
+    else if (computers_->topLevelItemCount()) computers_->setCurrentItem(computers_->topLevelItem(0), Name,
+        computers_->selectedItems().isEmpty() ? QItemSelectionModel::ClearAndSelect : QItemSelectionModel::NoUpdate);
+    computers_->verticalScrollBar()->setValue(restored_current ? vertical : 0);
+    computers_->horizontalScrollBar()->setValue(horizontal);
     computers_->setUpdatesEnabled(true); showDetails();
 }
 void DiagnosticWidget::showDetails() {
@@ -489,12 +541,16 @@ void DiagnosticWidget::pause() {
 }
 void DiagnosticWidget::setEndpointStatus(const QString& key, int online) {
     online_[key] = online;
+    const bool sorting = computers_->isSortingEnabled();
+    computers_->setSortingEnabled(false);
     for (int i = 0; i < computers_->topLevelItemCount(); ++i) {
         auto* row = computers_->topLevelItem(i);
         if (row->data(0, Qt::UserRole).toString() != key) continue;
         row->setText(Online, online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"));
-        row->setIcon(Online, QIcon(online > 0 ? ":/img/computer-online.png" : ":/img/computer-offline.png"));
+        row->setIcon(Name, computerPresenceIcon(online));
+        row->setData(Online, kSortValueRole, online + 1);
     }
+    computers_->setSortingEnabled(sorting);
 }
 void DiagnosticWidget::computerContextMenu(const QPoint& point) {
     auto* row = computers_->itemAt(point); if (!row) return;

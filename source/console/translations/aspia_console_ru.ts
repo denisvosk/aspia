@@ -2502,6 +2502,30 @@
         <source>Time since the last mouse or keyboard input. Inactive after 10 minutes.</source>
         <translation>Время с последнего ввода мышью или клавиатурой. Нет активности — после 10 минут.</translation>
     </message>
+    <message>
+        <source>Time since the last lock or unlock.</source>
+        <translation>Время после последней блокировки или разблокировки.</translation>
+    </message>
+    <message>
+        <source>Time of the last state change is unknown.</source>
+        <translation>Время последнего изменения неизвестно.</translation>
+    </message>
+    <message>
+        <source>Data is stale.</source>
+        <translation>Данные устарели.</translation>
+    </message>
+    <message>
+        <source>Input activity is unavailable.</source>
+        <translation>Нет данных об активности ввода.</translation>
+    </message>
+    <message>
+        <source>Input within the last 10 minutes.</source>
+        <translation>Ввод за последние 10 минут.</translation>
+    </message>
+    <message>
+        <source>No input for at least 10 minutes.</source>
+        <translation>Нет ввода не менее 10 минут.</translation>
+    </message>
 </context>
 <context>
     <name>console::MonitoringWidget</name>
@@ -2690,6 +2714,98 @@
         <source>Windows starts: %1    Shutdowns: %2    Logons: %3    Locks: %4    Remote connections: %5</source>
         <translation>Запусков Windows: %1    Завершений: %2    Входов: %3    Блокировок: %4    Подключений: %5</translation>
     </message>
+    <message>
+        <source>Export report</source>
+        <translation>Экспорт отчёта</translation>
+    </message>
+    <message>
+        <source>Export this group for the full selected day, week or month.</source>
+        <translation>Выгрузить эту группу за весь выбранный день, неделю или месяц.</translation>
+    </message>
+    <message>
+        <source>HTML report</source>
+        <translation>Отчёт HTML</translation>
+    </message>
+    <message>
+        <source>Excel (CSV)</source>
+        <translation>Excel (CSV)</translation>
+    </message>
+    <message>
+        <source>HTML report (*.html)</source>
+        <translation>Отчёт HTML (*.html)</translation>
+    </message>
+    <message>
+        <source>Excel CSV (*.csv)</source>
+        <translation>Excel CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Could not save the report: %1</source>
+        <translation>Не удалось сохранить отчёт: %1</translation>
+    </message>
+    <message>
+        <source>Every:</source>
+        <translation>Каждые:</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> с</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Запустить</translation>
+    </message>
+    <message>
+        <source>Stopped - received history</source>
+        <translation>Остановлено — полученная история</translation>
+    </message>
+    <message>
+        <source>Source: Hosts - receiving %1</source>
+        <translation>Источник: хосты — загрузка %1</translation>
+    </message>
+    <message>
+        <source>Source: Hosts</source>
+        <translation>Источник: хосты</translation>
+    </message>
+    <message>
+        <source>Network data unavailable at this time.</source>
+        <translation>Нет данных о сети в этот момент.</translation>
+    </message>
+    <message>
+        <source>Values below %1/s are hidden by the display filter.</source>
+        <translation>Значения ниже %1/с скрыты фильтром отображения.</translation>
+    </message>
+    <message>
+        <source>Received / sent - display filter applied</source>
+        <translation>Приём / передача — включён фильтр отображения</translation>
+    </message>
+    <message>
+        <source>Track threshold:</source>
+        <translation>Порог треков:</translation>
+    </message>
+    <message>
+        <source>All traffic</source>
+        <translation>Весь трафик</translation>
+    </message>
+    <message>
+        <source>1 KB/s</source>
+        <translation>1 КБ/с</translation>
+    </message>
+    <message>
+        <source>10 KB/s</source>
+        <translation>10 КБ/с</translation>
+    </message>
+    <message>
+        <source>100 KB/s</source>
+        <translation>100 КБ/с</translation>
+    </message>
+    <message>
+        <source>Display filter only. Reports and traffic totals include all collected data.</source>
+        <translation>Фильтр только для графика. Отчёты и итоги включают весь собранный трафик.</translation>
+    </message>
+    <message>
+        <source>Apply threshold to details</source>
+        <translation>Применять порог к подробному графику</translation>
+    </message>
 </context>
 
 <context>
@@ -2753,6 +2869,10 @@
     <message>
         <source>History contains gaps; totals include received samples only</source>
         <translation>В истории есть пробелы; итоги только по полученным данным</translation>
+    </message>
+    <message>
+        <source>History download stopped; received data retained</source>
+        <translation>Загрузка истории остановлена; полученные данные сохранены</translation>
     </message>
 </context>
 
@@ -3177,6 +3297,96 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
         <source>Export failed</source>
         <translation>Ошибка экспорта</translation>
     </message>
+    <message>
+        <source>Windows computer name</source>
+        <translation>Сетевое имя компьютера</translation>
+    </message>
+    <message>
+        <source>Local IP</source>
+        <translation>Локальный IP</translation>
+    </message>
+    <message>
+        <source>Collection failed</source>
+        <translation>Ошибка сбора</translation>
+    </message>
+    <message>
+        <source>No data</source>
+        <translation>Нет данных</translation>
+    </message>
+    <message>
+        <source>Not found in partial data</source>
+        <translation>Не обнаружена; данные неполные</translation>
+    </message>
+    <message>
+        <source>No account observed</source>
+        <translation>Учётка не обнаружена</translation>
+    </message>
+    <message>
+        <source>Export visible list...</source>
+        <translation>Экспорт текущего списка…</translation>
+    </message>
+    <message>
+        <source>Account matrix for group...</source>
+        <translation>Сводка учёток по группе…</translation>
+    </message>
+    <message>
+        <source>Observed file-server accounts by computer; this is not a permissions audit.</source>
+        <translation>Найденные учётки файловых серверов по компьютерам. Это не проверка прав доступа.</translation>
+    </message>
+    <message>
+        <source>Stopped. A sent close request may already have completed; refresh the list.</source>
+        <translation>Остановлено. Отправленный запрос закрытия мог выполниться — обновите список.</translation>
+    </message>
+    <message>
+        <source>Force close selected files (%1)...</source>
+        <translation>Принудительно закрыть выбранные файлы (%1)…</translation>
+    </message>
+    <message>
+        <source>Server: %1 | Computer: %2 | Account: %3
+%4</source>
+        <translation>Сервер: %1 | Компьютер: %2 | Учётка: %3
+%4</translation>
+    </message>
+    <message>
+        <source>Force close files</source>
+        <translation>Принудительное закрытие файлов</translation>
+    </message>
+    <message>
+        <source>Close %1 selected file handles? Unsaved changes may be lost. Applications may reopen the files.</source>
+        <translation>Закрыть выбранные подключения к файлам (%1)? Несохранённые изменения могут потеряться. Приложения могут открыть файлы снова.</translation>
+    </message>
+    <message>
+        <source>And %1 more. Full list in Details.</source>
+        <translation>И ещё %1. Полный список — в подробностях.</translation>
+    </message>
+    <message>
+        <source>Skipped changed file: %1</source>
+        <translation>Файл изменился, пропущен: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 — %3</source>
+        <translation>%1: %2 — %3</translation>
+    </message>
+    <message>
+        <source>Closed: %1. Not confirmed: %2.</source>
+        <translation>Закрыто: %1. Не подтверждено: %2.</translation>
+    </message>
+    <message>
+        <source>Some file lists are cached after a failed refresh.</source>
+        <translation>Часть списков сохранена с прошлого опроса: обновление не удалось.</translation>
+    </message>
+    <message>
+        <source>Account matrix</source>
+        <translation>Сводка сетевых учёток</translation>
+    </message>
+    <message>
+        <source>Select file servers before exporting the account matrix.</source>
+        <translation>Выберите файловые серверы перед выгрузкой сводки учёток.</translation>
+    </message>
+    <message>
+        <source>Export account matrix</source>
+        <translation>Экспорт сводки учёток</translation>
+    </message>
 </context>
 <context>
     <name>MonitoringWidget</name>
@@ -3215,6 +3425,181 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message>
         <source>%1 s</source>
         <translation>%1 с</translation>
+    </message>
+</context>
+<context>
+    <name>MonitoringReport</name>
+    <message>
+        <source>Day</source>
+        <translation>День</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>Итого</translation>
+    </message>
+    <message>
+        <source>Observed</source>
+        <translation>Наблюдалось</translation>
+    </message>
+    <message>
+        <source>Input activity</source>
+        <translation>Активность ввода</translation>
+    </message>
+    <message>
+        <source>Without input</source>
+        <translation>Без ввода</translation>
+    </message>
+    <message>
+        <source>No input observations</source>
+        <translation>Нет данных об активности</translation>
+    </message>
+    <message>
+        <source>Received</source>
+        <translation>Получено</translation>
+    </message>
+    <message>
+        <source>Sent</source>
+        <translation>Отправлено</translation>
+    </message>
+    <message>
+        <source>Network observed</source>
+        <translation>Наблюдение сети</translation>
+    </message>
+    <message>
+        <source>Windows events</source>
+        <translation>События Windows</translation>
+    </message>
+    <message>
+        <source>Remote connections</source>
+        <translation>Удалённые подключения</translation>
+    </message>
+    <message>
+        <source>Remote time (confirmed)</source>
+        <translation>Время подключений (подтверждено)</translation>
+    </message>
+    <message>
+        <source>History has not been received</source>
+        <translation>История не получена</translation>
+    </message>
+    <message>
+        <source>History is incomplete</source>
+        <translation>История неполная</translation>
+    </message>
+    <message>
+        <source>Overlapping network samples counted once</source>
+        <translation>Перекрывающиеся отсчёты сети учтены один раз</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Группа</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Компьютер</translation>
+    </message>
+    <message>
+        <source>ID / address</source>
+        <translation>ID / адрес</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>Строка</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Дата</translation>
+    </message>
+    <message>
+        <source>From (local time)</source>
+        <translation>С (местное время)</translation>
+    </message>
+    <message>
+        <source>To (exclusive, local time)</source>
+        <translation>До (не включая, местное время)</translation>
+    </message>
+    <message>
+        <source>Observed (s)</source>
+        <translation>Наблюдалось (с)</translation>
+    </message>
+    <message>
+        <source>Input activity (s)</source>
+        <translation>Активность ввода (с)</translation>
+    </message>
+    <message>
+        <source>Without input (s)</source>
+        <translation>Без ввода (с)</translation>
+    </message>
+    <message>
+        <source>No input observations (s)</source>
+        <translation>Нет данных об активности (с)</translation>
+    </message>
+    <message>
+        <source>Network observed (s)</source>
+        <translation>Наблюдение сети (с)</translation>
+    </message>
+    <message>
+        <source>Received (bytes)</source>
+        <translation>Получено (байт)</translation>
+    </message>
+    <message>
+        <source>Sent (bytes)</source>
+        <translation>Отправлено (байт)</translation>
+    </message>
+    <message>
+        <source>Windows starts</source>
+        <translation>Запуски Windows</translation>
+    </message>
+    <message>
+        <source>Shutdowns</source>
+        <translation>Выключения</translation>
+    </message>
+    <message>
+        <source>Logons</source>
+        <translation>Входы</translation>
+    </message>
+    <message>
+        <source>Logoffs</source>
+        <translation>Выходы</translation>
+    </message>
+    <message>
+        <source>Locks</source>
+        <translation>Блокировки</translation>
+    </message>
+    <message>
+        <source>Unlocks</source>
+        <translation>Разблокировки</translation>
+    </message>
+    <message>
+        <source>Remote time confirmed (s)</source>
+        <translation>Подтверждённое время подключений (с)</translation>
+    </message>
+    <message>
+        <source>Data status</source>
+        <translation>Состояние данных</translation>
+    </message>
+    <message>
+        <source>Computer activity report</source>
+        <translation>Отчёт об активности компьютеров</translation>
+    </message>
+    <message>
+        <source>The selected group and full selected period are exported. Daily rows use local calendar days; the end of the range is excluded.</source>
+        <translation>Выгружены выбранная группа и весь выбранный период. Дни указаны по местному времени; конечная граница периода не включается.</translation>
+    </message>
+    <message>
+        <source>Missing observations are not inactivity. Input activity is not a measure of productivity. Traffic includes the local network; boundary samples are apportioned by time.</source>
+        <translation>Пробелы в данных не означают бездействие. Активность ввода не измеряет продуктивность. Трафик включает локальную сеть; пограничные отсчёты распределены по времени.</translation>
+    </message>
+    <message>
+        <source>Event counts cover received records only. Remote time includes confirmed intervals, with simultaneous connections counted once.</source>
+        <translation>Подсчитаны только полученные события. Время удалённой работы учитывает подтверждённые интервалы; одновременные подключения считаются один раз.</translation>
+    </message>
+    <message>
+        <source>No computers in the selected group</source>
+        <translation>В выбранной группе нет компьютеров</translation>
+    </message>
+    <message>
+        <source>Windows events: starts / shutdowns / logons / logoffs / locks / unlocks.</source>
+        <translation>События Windows: запуски / выключения / входы / выходы / блокировки / разблокировки.</translation>
     </message>
 </context>
 </TS>

@@ -230,7 +230,7 @@ proto::address_book::ComputerGroupConfig ComputerGroupItem::defaultConfig()
 //--------------------------------------------------------------------------------------------------
 bool ComputerGroupItem::operator<(const QTreeWidgetItem& other) const
 {
-    switch (treeWidget()->sortColumn())
+    switch (treeWidget() ? treeWidget()->sortColumn() : COLUMN_INDEX_NAME)
     {
         case COLUMN_INDEX_NAME:
         {
@@ -241,7 +241,7 @@ bool ComputerGroupItem::operator<(const QTreeWidgetItem& other) const
             collator.setCaseSensitivity(Qt::CaseInsensitive);
             collator.setNumericMode(true);
 
-            return collator.compare(this_group_name, other_group_name) <= 0;
+            return collator.compare(this_group_name, other_group_name) < 0;
         }
         break;
 

@@ -22,7 +22,10 @@ public:
     void setIntervalSeconds(int seconds);
     int intervalSeconds() const {return interval_seconds_;}
     void setHistoryFrom(qint64 utc);
-    void setHistoryEnabled(bool enabled) {history_enabled_=enabled;}
+    void setHistoryEnabled(bool enabled);
+    bool isHistoryEnabled() const {return history_enabled_;}
+    void setHistoryIntervalSeconds(int seconds);
+    int historyIntervalSeconds() const {return history_interval_seconds_;}
     void refresh(bool history=false);
     void stop();
     proto::system_info::MonitoringReport latest(const QString& key) const;
@@ -38,6 +41,7 @@ signals:
     void resultChanged(const QString& key);
     void pollingChanged();
     void progressChanged(int queued,int running);
+    void historyProgressChanged(int queued,int running);
 private:
     struct Entry {
         proto::system_info::MonitoringReport latest;
@@ -56,6 +60,10 @@ private:
         quint64 previous_cursor=0;
     };
     void pump();
+    void emitProgress();
+    void continuePending();
+    void cancelRequests(bool history);
+    void cancelAllRequests();
     void next(const std::shared_ptr<Work>& work);
     void received(const std::shared_ptr<Work>& work,const proto::system_info::MonitoringReport&,const QString&);
     void finish(const std::shared_ptr<Work>& work);
@@ -66,12 +74,12 @@ private:
     QVector<InventoryTarget> targets_;
     QHash<QString,Entry> entries_,restored_;
     std::unique_ptr<MonitoringArchive> archive_;
-    bool archive_loading_=true,archive_available_=false,pending_refresh_=false,pending_history_=false;
+    bool archive_loading_=true,archive_available_=false,pending_live_=false,pending_history_=false;
     QQueue<InventoryTarget> pending_;
     QVector<std::shared_ptr<Work>> running_;
-    QTimer refresh_timer_;
+    QTimer refresh_timer_,history_timer_;
     bool enabled_=false,history_enabled_=false,cycle_history_=false;
-    int interval_seconds_=30;
+    int interval_seconds_=30,history_interval_seconds_=30;
     qint64 history_from_=0,last_prune_ms_=0;
 };
 }
