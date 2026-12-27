@@ -19,6 +19,31 @@ TEST(NetworkDiagnostics,RateUsesBytesAndMillisecondsAndKeepsUnknownSeparate){
     value.set_status(Transfer::ACCESS_DENIED);EXPECT_FALSE(networkTransferMbps(value));EXPECT_FALSE(networkTransferText(value).contains("0 Mbit"));
     value.set_status(Transfer::SUCCESS);value.set_elapsed_ms(0);EXPECT_FALSE(networkTransferMbps(value));
 }
+TEST(NetworkDiagnostics,MemoryCacheSurvivesGroupSwitchButInvalidatesChangedCredentials){
+    NetworkDiagnosticCache cache;
+    auto a=computer("a","PC A","192.0.2.10"),b=computer("b","PC B","198.51.100.10");
+    a.target.config.username=u"admin";a.target.config.password=u"old";
+    a.report.set_test_started_at(123);a.report.set_status(a.report.SUCCESS);
+    cache.insert(a.target,a.report);cache.validate(b.target);cache.insert(b.target,b.report);
+    a.target.group="Another group";cache.validate(a.target);
+    EXPECT_EQ(cache.value(a.target.key).test_started_at(),123);
+    EXPECT_EQ(networkDiagnosticMap({{a.target,cache.value(a.target.key),{}, {}}}).nodes.size(),1);
+    a.target.config.password=u"new";cache.validate(a.target);
+    EXPECT_EQ(cache.value(a.target.key).test_started_at(),0);
+    cache.insert(a.target,a.report);auto denied=a.report;denied.set_status(denied.ACCESS_DENIED);
+    cache.insert(a.target,denied);EXPECT_EQ(cache.value(a.target.key).adapters_size(),0);
+}
+TEST(NetworkDiagnostics,MemoryCacheDoesNotCrossRouterAccountsAndIsBounded){
+    NetworkDiagnosticCache cache(9000);
+    auto a=computer("a","A","192.0.2.10"),b=computer("b","B","192.0.2.11"),c=computer("c","C","192.0.2.12");
+    a.target.config.router_config=client::RouterConfig();
+    a.target.config.router_config->username=u"admin1";
+    cache.insert(a.target,a.report);a.target.config.router_config->username=u"admin2";cache.validate(a.target);
+    EXPECT_EQ(cache.value(a.target.key).adapters_size(),0);
+    cache.insert(a.target,a.report);cache.insert(b.target,b.report);cache.insert(c.target,c.report);
+    EXPECT_EQ(cache.value(a.target.key).adapters_size(),0);
+    EXPECT_EQ(cache.value(c.target.key).adapters_size(),1);
+}
 TEST(NetworkDiagnostics,RowsUseNumericSortKeysAndDriverLinkUnits){
     auto e=computer("a","PC 12","192.0.2.10");e.target.host_id=42;
     e.report.mutable_download()->set_status(Transfer::SUCCESS);e.report.mutable_download()->set_bytes(10000000);e.report.mutable_download()->set_elapsed_ms(1000);

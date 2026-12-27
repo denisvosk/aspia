@@ -17,6 +17,7 @@
 //
 
 #include "host/client_session_system_info.h"
+#include "common/shadow_copies_policy.h"
 #include "host/monitor_service.h"
 #include "host/update_control.h"
 #include "base/task_runner.h"
@@ -282,7 +283,7 @@ void ClientSessionSystemInfo::onShadowCopiesRequest(const proto::system_info::Sh
         response.mutable_shadow_copies()->Swap(&report);
         sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
     };
-    if (!(query.action() == Request::LIST || query.action() == Request::CREATE || query.action() == Request::SET_SCHEDULE)) {
+    if (!common::shadow_copies::valid(query, false)) {
         Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
     }
     if (shadow_copies_inflight_ || std::chrono::steady_clock::now() - last_shadow_copies_request_ < std::chrono::seconds(1)) {

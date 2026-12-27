@@ -49,12 +49,14 @@ message ShadowCopyVolume {
     uint32 support_error = 30;
 }
 message ShadowCopyEntry {
+    enum Origin { ORIGIN_UNKNOWN = 0; ASPIA = 1; }
     string id = 1;
     string volume_id = 2;
     int64 created_at = 3; // UTC epoch seconds.
     bool client_accessible = 4;
     bool writers_involved = 5;
     bool local_browse_supported = 6;
+    Origin origin = 7; // Persisted Host creation record; never inferred from time/type.
 }
 message ShadowCopiesReport {
     enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3;

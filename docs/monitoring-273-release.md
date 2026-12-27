@@ -259,7 +259,7 @@ service probes, mobile monitoring, clipboard/session bridging or website redesig
 - Update Host on the computer whose snapshots will be opened; update Console for its UI fixes. Router behavior is unchanged by this patch. Windows 7 Explorer opening remains a manual acceptance step after installing this build.
 
 
-## Checkpoint 4942: shadow storage and workstation network handles
+## Checkpoint 4943: shadow storage and workstation network handles
 
 - Host/Console: shadow storage limit in GiB or a percentage of the source volume
   (converted to an explicit byte ceiling). The current storage association is kept;
@@ -284,3 +284,7 @@ service probes, mobile monitoring, clipboard/session bridging or website redesig
   proof of a server-side connection. No content is read and original handles remain open.
 - Update both Host and Console. Validate real UNC files on Windows 7/10 before broad
   rollout; automated tests do not establish coverage for all applications/providers.
+
+- Aspia-created copies are marked blue with an explicit Source column; provenance is persisted by snapshot and volume GUID in protected HKLM metadata. Older unmarked copies stay Unknown.
+- Limits change only through Save storage limit, never through daily creation or schedule edits. Windows changes are read back on refresh.
+- Network parameters, speed samples and the logical map survive group switching in an authentication-scoped bounded memory cache. Ordinary diagnostics keep up to 128 MiB across groups, independently of the 32 MiB collection budget. These caches do not persist across Console restarts.

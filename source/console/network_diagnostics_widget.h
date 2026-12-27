@@ -48,7 +48,7 @@ private:
     void computerMenu(const QString& key,const QPoint& globalPosition);
     void exportReport(bool html);
     QVector<InventoryTarget> targets_;
-    QHash<QString,NetworkDiagnosticReport> reports_;
+    NetworkDiagnosticCache reports_;
     QHash<QString,QString> errors_;
     QQueue<Work> pending_;
     QPointer<NetworkDiagnosticsRequest> active_;

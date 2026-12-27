@@ -85,6 +85,57 @@ HRESULT initializeVss(ComPtr<IVssBackupComponents>* backup, LONG context) {
 bool equal(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
 }
+// VSS has no reliable creator-application field. Record only our successful CREATE
+// results. Shared 64-bit registry view survives Host upgrades and x86/x64 switches.
+constexpr wchar_t kOriginsKey[] = L"SOFTWARE\\Aspia\\ShadowCopyOrigins";
+struct OriginKey {
+    HKEY value = nullptr;
+    ~OriginKey() { if (value) RegCloseKey(value); }
+};
+LSTATUS recordOrigin(const std::string& snapshot, const std::string& volume) {
+    if (!policy::guid(snapshot) || !policy::guid(volume)) return ERROR_INVALID_DATA;
+    Security security;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        L"O:BAG:BAD:P(A;;KA;;;SY)(A;;KA;;;BA)", SDDL_REVISION_1, &security.value, nullptr)) return GetLastError();
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), security.value, FALSE};
+    OriginKey key;
+    LSTATUS result = RegCreateKeyExW(HKEY_LOCAL_MACHINE, kOriginsKey, 0, nullptr, 0,
+        KEY_SET_VALUE | KEY_WOW64_64KEY, &attributes, &key.value, nullptr);
+    if (result != ERROR_SUCCESS) return result;
+    const auto data = wide(policy::canonicalGuid(volume));
+    return RegSetValueExW(key.value, wide(snapshot).c_str(), 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(data.c_str()), static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t)));
+}
+void applyOrigins(ShadowCopiesReport* report, bool complete) {
+    OriginKey key;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kOriginsKey, 0,
+        KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key.value) != ERROR_SUCCESS) return;
+    std::set<std::string> present;
+    for (auto& snapshot : *report->mutable_snapshots()) {
+        present.insert(snapshot.id());
+        wchar_t data[39]{}; DWORD type = 0, size = sizeof(data);
+        if (RegQueryValueExW(key.value, wide(snapshot.id()).c_str(), nullptr, &type,
+            reinterpret_cast<BYTE*>(data), &size) == ERROR_SUCCESS &&
+            type == REG_SZ && size == sizeof(data) && data[38] == 0 &&
+            policy::canonicalGuid(utf8(data)) == snapshot.volume_id())
+            snapshot.set_origin(ShadowCopyEntry::ASPIA);
+    }
+    if (!complete) return; // A partial VSS list must never discard provenance.
+    // Prune only our GUID metadata for copies VSS no longer lists, never snapshots.
+    OriginKey writable;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kOriginsKey, 0,
+        KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY, &writable.value) != ERROR_SUCCESS) return;
+    DWORD index = 0;
+    for (int attempt = 0; attempt < 65536; ++attempt) {
+        wchar_t name[40]{}; DWORD size = 40;
+        const auto result = RegEnumValueW(writable.value, index, name, &size, nullptr, nullptr, nullptr, nullptr);
+        if (result == ERROR_NO_MORE_ITEMS) break;
+        if (result != ERROR_SUCCESS) { if (result == ERROR_MORE_DATA) { ++index; continue; } break; }
+        const auto id = policy::canonicalGuid(utf8(name));
+        if (!id.empty() && !present.count(id) && RegDeleteValueW(writable.value, name) == ERROR_SUCCESS) continue;
+        ++index;
+    }
+}
 // Scheduler runs only the installed Host service; neither peer nor UI supplies a command/path.
 std::wstring installedServicePath() {
     std::filesystem::path folder;
@@ -447,7 +498,7 @@ void listVolumes(Scheduler* scheduler, ShadowCopiesReport* report) {
 void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
     ComPtr<IVssEnumObject> entries;
     HRESULT hr = backup->Query(GUID_NULL, VSS_OBJECT_NONE, VSS_OBJECT_SNAPSHOT, entries.GetAddressOf());
-    if (hr == S_FALSE) { for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true); return; }
+    if (hr == S_FALSE) { for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true); applyOrigins(report, true); return; }
     if (FAILED(hr) || !entries) { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_unavailable"); report->set_native_error(static_cast<uint32_t>(hr)); return; }
     bool complete = false;
     for (int i = 0; i <= policy::kMaxSnapshots; ++i) {
@@ -473,6 +524,7 @@ void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
     }
     if (complete) for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true);
     else { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_incomplete"); }
+    applyOrigins(report, complete);
 }
 HRESULT createSnapshot(const std::string& id, ShadowCopiesReport* report) {
     ComPtr<IVssBackupComponents> backup;
@@ -493,7 +545,16 @@ HRESULT createSnapshot(const std::string& id, ShadowCopiesReport* report) {
         HRESULT state = VSS_S_ASYNC_PENDING;
         hr = operation->QueryStatus(&state, nullptr);
         if (FAILED(hr)) { report->set_mutation_outcome_unknown(true); return hr; }
-        if (state == VSS_S_ASYNC_FINISHED || state == S_OK) { report->set_created_snapshot_id(guidText(snapshot)); return S_OK; }
+        if (state == VSS_S_ASYNC_FINISHED || state == S_OK) {
+            report->set_created_snapshot_id(guidText(snapshot));
+            const auto saved = recordOrigin(report->created_snapshot_id(), id);
+            if (saved != ERROR_SUCCESS) {
+                // Creation itself succeeded: never invite a duplicate CREATE retry.
+                report->set_status(ShadowCopiesReport::PARTIAL);
+                report->set_error_code("origin_record_failed"); report->set_native_error(saved);
+            }
+            return S_OK;
+        }
         if (state != VSS_S_ASYNC_PENDING) return state == VSS_S_ASYNC_CANCELLED ? HRESULT_FROM_WIN32(ERROR_CANCELLED) : FAILED(state) ? state : E_UNEXPECTED;
         operation->Wait(200);
     }

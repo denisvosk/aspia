@@ -57,11 +57,7 @@ QPointer<NetworkDiagnosticsWidget> queue_owner;
 constexpr int kSortRole=Qt::UserRole+1;
 constexpr int kMapKeyRole=1;
 bool sameAuth(const client::Config& a,const client::Config& b){
-    if(a.address_or_id!=b.address_or_id||a.port!=b.port||a.username!=b.username||a.password!=b.password||
-       a.router_config.has_value()!=b.router_config.has_value())return false;
-    if(!a.router_config)return true;
-    const auto& x=*a.router_config;const auto& y=*b.router_config;
-    return x.address==y.address&&x.port==y.port&&x.username==y.username&&x.password==y.password;
+    return networkDiagnosticSameAuth(a,b);
 }
 class DiagnosticItem final : public QTreeWidgetItem {
 public:
@@ -252,11 +248,11 @@ QVector<NetworkDiagnosticEntry> NetworkDiagnosticsWidget::entries()const{
 }
 void NetworkDiagnosticsWidget::setTargets(QVector<InventoryTarget> targets){
     bool changed=targets.size()!=targets_.size();QSet<QString> keys;
-    for(const auto& t:targets){keys.insert(t.key);const auto old=std::find_if(targets_.cbegin(),targets_.cend(),[&t](const auto& x){return x.key==t.key;});
+    for(const auto& t:targets){reports_.validate(t);keys.insert(t.key);const auto old=std::find_if(targets_.cbegin(),targets_.cend(),[&t](const auto& x){return x.key==t.key;});
         if(old==targets_.cend()){changed=true;continue;}if(!sameAuth(t.config,old->config)){reports_.remove(t.key);errors_.remove(t.key);changed=true;}if(t.group!=old->group)changed=true;}
     if(changed)stop();
-    // Keep only the current address-book scope; discarded credentials cannot leave cached results behind.
-    for(auto i=reports_.begin();i!=reports_.end();)if(!keys.contains(i.key()))i=reports_.erase(i);else ++i;
+    // Keep dated observations when switching groups; validate their authentication
+    // scope on re-entry. No tests or parameter reads are started by this operation.
     for(auto i=errors_.begin();i!=errors_.end();)if(!keys.contains(i.key()))i=errors_.erase(i);else ++i;
     targets_=std::move(targets);rebuild();updateControls();
 }
@@ -315,7 +311,7 @@ void NetworkDiagnosticsWidget::pump(){
         if(existing!=targets_.cend()){
             if(report.status()==NetworkDiagnosticReport::ACCESS_DENIED){reports_.remove(work.target.key);errors_[work.target.key]=error.isEmpty()?QCoreApplication::translate("NetworkDiagnostics","Access denied"):error;}
             else if(error.isEmpty()){
-                reports_[work.target.key]=work.query.action()==Query::SNAPSHOT?networkDiagnosticSnapshotMerge(reports_.value(work.target.key),report):report;errors_.remove(work.target.key);
+                reports_.insert(work.target,work.query.action()==Query::SNAPSHOT?networkDiagnosticSnapshotMerge(reports_.value(work.target.key),report):report);errors_.remove(work.target.key);
             }else errors_[work.target.key]=error;
         }
         rebuild();QTimer::singleShot(0,this,[this,generation](){if(generation==generation_)pump();});
@@ -332,7 +328,7 @@ void NetworkDiagnosticsWidget::rebuild(){
         for(int col=0;col<NdColumnCount;++col){item->setData(col,kSortRole,row.sort_values[col]);item->setToolTip(col,tooltip(row.cells[col]));}
         item->setSizeHint(0,QSize(0,std::max(20,computers_->fontMetrics().height()+4)));
         if(target.key==current)computers_->setCurrentItem(item);item->setSelected(selected.contains(target.key));
-        const auto& report=reports_[target.key];
+        const auto report=reports_.value(target.key);
         item->setToolTip(NdPing,tooltip(text(report.server_ping().target())+QStringLiteral(" \u00b7 ")+networkPingText(report.server_ping())));
         item->setToolTip(NdReceive,tooltip(text(report.target().share())+QLatin1Char('\n')+text(report.download().detail())));
         item->setToolTip(NdSend,tooltip(text(report.target().share())+QLatin1Char('\n')+text(report.upload().detail())));

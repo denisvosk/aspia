@@ -5,6 +5,7 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QTreeWidget>
+#include <QBrush>
 #include <gtest/gtest.h>
 
 namespace qt_base {
@@ -82,6 +83,31 @@ TEST(ShadowCopiesWidget, ScheduleDoesNotDependOnCreationProbeAndRepeatedSavesReu
     for(auto* checkbox : widget.findChildren<QCheckBox*>()) if(checkbox->text() == QStringLiteral("Daily at")) checkbox->setChecked(true);
     apply->click(); apply->click(); EXPECT_EQ(saves, 2);
     EXPECT_TRUE(button(&widget, QStringLiteral("Delete schedule"))->isEnabled());
+}
+TEST(ShadowCopiesWidget, OnlyPersistedAspiaOriginsAreBlueIncludingAfterRefresh) {
+    auto report = snapshotList();
+    auto* aspia = report.add_snapshots(); *aspia = report.snapshots(0);
+    aspia->set_id("{33333333-3333-3333-3333-333333333333}");
+    aspia->set_origin(proto::system_info::ShadowCopyEntry::ASPIA);
+    report.mutable_volumes(0)->set_snapshot_count(2);
+    ShadowCopiesWidget widget(false, [&](const Request&, auto callback) { callback(report, {}); });
+    for (int refresh = 0; refresh < 2; ++refresh) {
+        widget.refresh();
+        for (auto* tree : widget.findChildren<QTreeWidget*>()) {
+            if (tree->headerItem()->text(1) != QStringLiteral("Source")) continue;
+            ASSERT_EQ(tree->topLevelItemCount(), 2);
+            for (int i = 0; i < 2; ++i) {
+                const auto* row = tree->topLevelItem(i);
+                if (row->data(0, Qt::UserRole).toString() == QString::fromLatin1(kSnapshot)) {
+                    EXPECT_EQ(row->text(1), QStringLiteral("Unknown"));
+                    EXPECT_EQ(row->foreground(0).style(), Qt::NoBrush);
+                } else {
+                    EXPECT_EQ(row->text(1), QStringLiteral("Aspia"));
+                    EXPECT_GT(row->foreground(0).color().blue(), row->foreground(0).color().red());
+                }
+            }
+        }
+    }
 }
 } // namespace
 } // namespace qt_base

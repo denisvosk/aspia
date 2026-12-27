@@ -40,6 +40,7 @@
 namespace console {
 namespace {
 constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
+constexpr qint64 kCacheBudget = 128 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
     Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome, ColumnCount };
@@ -244,7 +245,7 @@ void DiagnosticWidget::setTargets(QVector<InventoryTarget> targets) {
     if (!targets.isEmpty()) {
         const auto& router = targets.front().config.router_config;
         if (router_auth_initialized_ && !sameRouter(router_auth_, router)) {
-            stop(); results_.clear(); result_sizes_.clear(); cache_bytes_ = 0;
+            stop(); results_.clear(); result_auth_.clear(); result_sizes_.clear(); cache_bytes_ = 0;
             emit resultChanged(QString());
         }
         router_auth_ = router; router_auth_initialized_ = true;
@@ -255,11 +256,16 @@ void DiagnosticWidget::setTargets(QVector<InventoryTarget> targets) {
             targets_[i].group == targets[i].group && sameConnection(targets_[i].config, targets[i].config);
     if (!same) stop();
     for (const auto& target : targets) {
+        const auto cached = result_auth_.constFind(target.key);
+        if (cached != result_auth_.cend() && !sameConnection(cached.value(), target.config)) {
+            cache_bytes_ -= result_sizes_.take(target.key); results_.remove(target.key); result_auth_.remove(target.key);
+            emit resultChanged(target.key);
+        }
         const auto old = std::find_if(targets_.cbegin(), targets_.cend(), [&target](const InventoryTarget& candidate) {
             return candidate.key == target.key;
         });
         if (old != targets_.cend() && !sameConnection(old->config, target.config)) {
-            cache_bytes_ -= result_sizes_.take(target.key); results_.remove(target.key);
+            cache_bytes_ -= result_sizes_.take(target.key); results_.remove(target.key); result_auth_.remove(target.key);
             emit resultChanged(target.key);
         }
     }
@@ -385,15 +391,16 @@ void DiagnosticWidget::finish(const std::shared_ptr<Work>& work) {
     const int new_size = QJsonDocument(result).toJson(QJsonDocument::Compact).size();
     cache_bytes_ -= result_sizes_.take(work->target.key);
     results_.remove(work->target.key);
-    while (cache_bytes_ + new_size > kGroupBudget && !results_.isEmpty()) {
+    while (cache_bytes_ + new_size > kCacheBudget && !results_.isEmpty()) {
         auto oldest = results_.cbegin();
         for (auto i = results_.cbegin(); i != results_.cend(); ++i)
             if (i.value().value(QStringLiteral("attempted_at_utc")).toString().toLongLong() <
                 oldest.value().value(QStringLiteral("attempted_at_utc")).toString().toLongLong()) oldest = i;
-        const QString key = oldest.key(); cache_bytes_ -= result_sizes_.take(key); results_.remove(key);
+        const QString key = oldest.key(); cache_bytes_ -= result_sizes_.take(key); results_.remove(key); result_auth_.remove(key);
         emit resultChanged(key);
     }
     results_.insert(work->target.key, result);
+    result_auth_.insert(work->target.key, work->target.config);
     result_sizes_.insert(work->target.key, new_size); cache_bytes_ += new_size;
     running_.removeAll(work);
     rebuild(); emit resultChanged(work->target.key);

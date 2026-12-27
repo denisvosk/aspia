@@ -1283,6 +1283,11 @@ Windows error %1: %2</source><translation>
     <message><source>PID</source><translation>PID</translation></message>
     <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
     <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
+
+    <message><source>Source</source><translation>Источник</translation></message>
+    <message><source>Created by Aspia, manually or by its schedule.</source><translation>Создано Aspia вручную или по расписанию.</translation></message>
+    <message><source>No Aspia creation record. Includes older copies and copies made by Windows or other software.</source><translation>Отметки Aspia нет. Сюда входят старые копии и копии Windows или других программ.</translation></message>
+    <message><source>Copy created, but its Aspia source label could not be saved.</source><translation>Копия создана, но сохранить отметку источника Aspia не удалось.</translation></message>
 </context>
 <context>
     <name>ShadowCopiesWidget</name>
@@ -1363,6 +1368,11 @@ Windows error %1: %2</source><translation>
     <message><source>PID</source><translation>PID</translation></message>
     <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
     <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
+
+    <message><source>Source</source><translation>Источник</translation></message>
+    <message><source>Created by Aspia, manually or by its schedule.</source><translation>Создано Aspia вручную или по расписанию.</translation></message>
+    <message><source>No Aspia creation record. Includes older copies and copies made by Windows or other software.</source><translation>Отметки Aspia нет. Сюда входят старые копии и копии Windows или других программ.</translation></message>
+    <message><source>Copy created, but its Aspia source label could not be saved.</source><translation>Копия создана, но сохранить отметку источника Aspia не удалось.</translation></message>
 </context>
 <context>
     <name>host::ShadowCopiesDialog</name>

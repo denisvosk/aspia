@@ -64,6 +64,7 @@ private:
     std::optional<client::RouterConfig> router_auth_;
     bool router_auth_initialized_ = false;
     QHash<QString, QJsonObject> results_;
+    QHash<QString, client::Config> result_auth_;
     QHash<QString, int> result_sizes_;
     qint64 cache_bytes_ = 0;
     QQueue<InventoryTarget> pending_;

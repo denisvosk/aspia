@@ -15,3 +15,6 @@ Request 10: Network diagnostics, hardware and volume inventory, guarded Host upd
 Request 11: Fix Windows 7 shadow-copy browse ACL validation, preserve lists after local browse failures, probe snapshot creation support in its own VSS context, restore shared Russian shadow-copy translations, and fix network diagnostic text encoding. One authorized x86/x64 batch with all existing upgrade gates.
 
 Request 12: Shadow-copy storage limits, visible idempotent schedules and dated browse paths; workstation-local network handles and saved login metadata, with server polling and forced close removed. One x86/x64 delivery batch; retain all upgrade gates.
+
+Request 13: Supersede request 12 before delivery: use the common validated shadow-copy action policy at the remote dispatcher so storage-limit and task-removal commands work from Console.
+Include confirmed Aspia provenance coloring and bounded group-preserving diagnostic caches in this same delivery batch. Limits are explicit one-off changes only.

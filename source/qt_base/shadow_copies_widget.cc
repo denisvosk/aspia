@@ -3,6 +3,7 @@
 #include "common/shadow_copies_policy.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QColor>
 #include <QDoubleSpinBox>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -80,9 +81,9 @@ ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* paren
     schedule_info_ = new QLabel(this); schedule_info_->setWordWrap(true); schedule_info_->setTextFormat(Qt::PlainText); lower_layout->addWidget(schedule_info_);
     summary_ = new QLabel(this); summary_->setWordWrap(true); summary_->setTextFormat(Qt::PlainText); lower_layout->addWidget(summary_);
     snapshots_ = new QTreeWidget(lower);
-    snapshots_->setHeaderLabels({tr("Created"), tr("Type"), tr("Snapshot ID")});
+    snapshots_->setHeaderLabels({tr("Created"), tr("Source"), tr("Type"), tr("Snapshot ID")});
     snapshots_->setRootIsDecorated(false); snapshots_->setUniformRowHeights(true);
-    snapshots_->setColumnWidth(0, 190); snapshots_->setColumnWidth(1, 200); lower_layout->addWidget(snapshots_, 1);
+    snapshots_->setColumnWidth(0, 190); snapshots_->setColumnWidth(1, 100); snapshots_->setColumnWidth(2, 200); lower_layout->addWidget(snapshots_, 1);
     split->setStretchFactor(0, 1); split->setStretchFactor(1, 2);
     auto* note = new QLabel(tr("Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies."), this);
     note->setWordWrap(true); layout->addWidget(note);
@@ -162,6 +163,7 @@ void ShadowCopiesWidget::receive(const Request& request, const Report& report, c
         if (success && request.action() == Request::DELETE_SCHEDULE && report.operation_completed()) text = tr("Schedule deleted; snapshots kept");
         if (success && request.action() == Request::SET_SCHEDULE && report.operation_completed()) text = tr("Schedule saved");
         if (success && report.operation_completed() && report.status() == Report::PARTIAL) text += QStringLiteral(". ") + tr("Refresh returned partial data");
+        if (report.error_code() == "origin_record_failed") text += QStringLiteral(". ") + tr("Copy created, but its Aspia source label could not be saved.");
         if (!error.isEmpty() && report.mutation_outcome_unknown()) text += QLatin1Char('\n') + tr("The result is unknown. Refresh before repeating the operation.");
         if (report.truncated()) text += QStringLiteral(". ") + tr("List limit reached");
         status_->setText(text);
@@ -223,8 +225,16 @@ void ShadowCopiesWidget::showVolume() {
     for (const auto& snapshot : report_.snapshots()) {
         if (snapshot.volume_id() != volume->id()) continue;
         auto* item = new QTreeWidgetItem(snapshots_, {snapshot.created_at() > 0 ? QDateTime::fromSecsSinceEpoch(snapshot.created_at()).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) : tr("Unknown"),
+            snapshot.origin() == proto::system_info::ShadowCopyEntry::ASPIA ? QStringLiteral("Aspia") : tr("Unknown"),
             snapshot.writers_involved() ? tr("With application writers") : tr("Without application writers"), QString::fromStdString(snapshot.id())});
         item->setData(0, Qt::UserRole, QString::fromStdString(snapshot.id()));
+        item->setToolTip(1, snapshot.origin() == proto::system_info::ShadowCopyEntry::ASPIA ?
+            tr("Created by Aspia, manually or by its schedule.") :
+            tr("No Aspia creation record. Includes older copies and copies made by Windows or other software."));
+        if (snapshot.origin() == proto::system_info::ShadowCopyEntry::ASPIA) {
+            const QColor blue = palette().color(QPalette::Base).lightness() < 128 ? QColor(100, 180, 255) : QColor(0, 85, 180);
+            for (int column = 0; column < snapshots_->columnCount(); ++column) item->setForeground(column, blue);
+        }
     }
     snapshots_->sortItems(0, Qt::DescendingOrder);
     if (snapshots_->topLevelItemCount()) snapshots_->setCurrentItem(snapshots_->topLevelItem(0));
