@@ -24,16 +24,49 @@ TEST(DiagnosticReport, EscapeEventAndComputerTextInStandaloneHtml) {
     EXPECT_FALSE(html.contains(QStringLiteral("<svg")));
     EXPECT_TRUE(html.contains(QStringLiteral("&lt;script&gt;")));
 }
-TEST(DiagnosticReport, UnknownIsNotHealthyAndHistoricalDetectionIsFlagged) {
+TEST(DiagnosticReport, HistoricalErrorsNeverRaiseComputerAttention) {
     QJsonObject host;
     EXPECT_EQ(diagnosticSeverity(host), 0);
     proto::system_info::DiagnosticsReport r;
     r.add_checks()->set_state(proto::system_info::DiagnosticCheck::UNKNOWN);
+    for (unsigned level = 1; level <= 4; ++level) {
+        auto* event = r.add_events();
+        event->set_record_id(level);
+        event->set_provider("Schannel"); event->set_event_id(36887); event->set_level(level);
+    }
+    for (unsigned id : {1116u, 1118u}) {
+        auto* event = r.add_events();
+        event->set_record_id(id);
+        event->set_provider("Microsoft-Windows-Windows Defender");
+        event->set_event_id(id); event->set_level(2);
+    }
     host.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
     EXPECT_EQ(diagnosticSeverity(host), 0);
-    auto* event = r.add_events(); event->set_provider("Microsoft-Windows-Windows Defender"); event->set_event_id(1116); event->set_level(4);
+    EXPECT_TRUE(diagnosticAttentionText(host).isEmpty());
+    EXPECT_EQ(diagnosticEvents(host).size(), 6); // The journal remains available.
+    r.mutable_checks(0)->set_state(proto::system_info::DiagnosticCheck::OK);
+    host.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
+    EXPECT_EQ(diagnosticSeverity(host), 1);
+}
+TEST(DiagnosticReport, AttentionNamesOnlyHealthWarningsAndClearsAfterRecovery) {
+    proto::system_info::DiagnosticsReport r;
+    auto* check = r.add_checks(); check->set_key("system_disk");
+    check->set_state(proto::system_info::DiagnosticCheck::WARNING);
+    check->set_value(5ULL << 30); check->set_total(100ULL << 30);
+    auto* event = r.add_events(); event->set_message("Historical error text"); event->set_level(1);
+    QJsonObject host{{QStringLiteral("pages"), QJsonArray{diagnosticPage(r)}}};
+    EXPECT_EQ(diagnosticSeverity(host), 2);
+    EXPECT_TRUE(diagnosticAttentionText(host).contains(QStringLiteral("Windows disk")));
+    EXPECT_FALSE(diagnosticAttentionText(host).contains(QStringLiteral("Historical error")));
+    check->set_state(proto::system_info::DiagnosticCheck::CRITICAL);
     host.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
     EXPECT_EQ(diagnosticSeverity(host), 3);
+    host.insert(QStringLiteral("showing_previous_observations"), true);
+    EXPECT_TRUE(diagnosticAttentionText(host).contains(QStringLiteral("Previous observations")));
+    check->set_state(proto::system_info::DiagnosticCheck::OK);
+    host.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
+    EXPECT_EQ(diagnosticSeverity(host), 1);
+    EXPECT_TRUE(diagnosticAttentionText(host).isEmpty());
 }
 TEST(DiagnosticReport, RepeatedDeniedAttemptsAreNotPreviousObservations) {
     proto::system_info::DiagnosticsReport denied;

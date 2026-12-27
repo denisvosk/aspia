@@ -1025,8 +1025,10 @@ void UserSession::onClientSessionFinished()
                 if (client_session->sessionType() == proto::SESSION_TYPE_TEXT_CHAT)
                     onTextChatSessionFinished(client_session->id());
 
-                // Notification of the UI about disconnecting the client.
-                sendDisconnectEvent(client_session->id());
+                // System-information sessions have no matching UI connect event.
+                // Background polling must not create or activate a notifier.
+                if (client_session->sessionType() != proto::SESSION_TYPE_SYSTEM_INFO)
+                    sendDisconnectEvent(client_session->id());
 
                 // End file clipboard routing while its delegate is still alive.
                 if (list == &desktop_clients_)

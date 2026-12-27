@@ -257,7 +257,7 @@ void MainWindow::onStatusChanged(UserSessionAgent::Status status)
 //--------------------------------------------------------------------------------------------------
 void MainWindow::onClientListChanged(const UserSessionAgent::ClientList& clients)
 {
-    if (!notifier_)
+    if (!notifier_ && !clients.empty())
     {
         LOG(LS_INFO) << "Create NotifierWindow";
         notifier_ = new NotifierWindow();
@@ -315,12 +315,13 @@ void MainWindow::onClientListChanged(const UserSessionAgent::ClientList& clients
         notifier_->show();
         notifier_->activateWindow();
     }
-    else
+    else if (notifier_)
     {
         LOG(LS_INFO) << "NotifierWindow already exists";
     }
 
-    notifier_->onClientListChanged(clients);
+    if (notifier_)
+        notifier_->onClientListChanged(clients);
 
     int text_chat_clients = 0;
     for (const auto& client : clients)
@@ -375,6 +376,8 @@ void MainWindow::onClientListChanged(const UserSessionAgent::ClientList& clients
 
             connect(text_chat_widget_, &common::TextChatWidget::sig_textChatClosed, this, [this]()
             {
+                if (!notifier_)
+                    return;
                 std::vector<uint32_t> sessions = notifier_->sessions(proto::SESSION_TYPE_TEXT_CHAT);
                 for (const auto& session : sessions)
                     onKillSession(session);

@@ -2376,6 +2376,8 @@
 </context>
 <context>
     <name>Diagnostics</name>
+    <message><source>Previous observations; latest request failed</source><translation>Предыдущие данные: последний опрос не удался</translation></message>
+    <message><source>Details in Diagnostics</source><translation>Подробнее в диагностике</translation></message>
     <message><source>In Host settings, open Users and edit the account used by this address-book entry. Enable Read administrative diagnostics and event logs, and System information. Enabling diagnostic sources alone does not grant account access.</source><translation>В настройках Host откройте «Пользователи» и измените учётную запись, используемую этой записью адресной книги. Разрешите «Чтение административной диагностики и журналов событий» и «Системная информация». Одного включения источников диагностики недостаточно для доступа пользователя.</translation></message>
     <message><source>  Latest copy (UTC): %1
 </source><translation>  Последняя копия (UTC): %1

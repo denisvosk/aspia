@@ -1507,7 +1507,7 @@ void AddressBookTab::updateDiagnosticIcons()
         }
         item->setIcon(ComputerItem::COLUMN_INDEX_HEALTH, icon);
         item->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH,
-            report.isEmpty() ? tr("Diagnostics have not been collected") : diagnosticDetails(report));
+            report.isEmpty() ? tr("Diagnostics have not been collected") : diagnosticAttentionText(report));
     }
 }
 

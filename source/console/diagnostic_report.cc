@@ -9,6 +9,7 @@
 #include <QMap>
 #include <QSet>
 #include <QRegularExpression>
+#include <QStringList>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <algorithm>
@@ -148,24 +149,31 @@ QJsonObject diagnosticMergeAttempt(const QJsonObject& previous, QJsonObject atte
 }
 int diagnosticSeverity(const QJsonObject& result) {
     int severity = 0;
-    for (const auto& p : result.value(QStringLiteral("pages")).toArray()) {
-        const auto page = p.toObject();
-        for (const auto& c : page.value(QStringLiteral("checks")).toArray()) {
-            const int s = c.toObject().value(QStringLiteral("state")).toInt();
-            if (s >= 1 && s <= 3) severity = qMax(severity, s);
-        }
-        for (const auto& e : page.value(QStringLiteral("events")).toArray()) {
-            const auto event = e.toObject();
-            const int level = event.value(QStringLiteral("level")).toInt();
-            // Historical errors flag review, never assert a currently active infection.
-            if (level >= 1 && level <= 3) severity = qMax(severity, level == 1 ? 3 : 2);
-            const auto advice = common::diagnostics::advice(event.value(QStringLiteral("provider")).toString().toStdString(),
-                static_cast<uint32_t>(event.value(QStringLiteral("event_id")).toInt()));
-            if (advice == common::diagnostics::Advice::ThreatDetected ||
-                advice == common::diagnostics::Advice::ThreatActionFailed) severity = qMax(severity, 3);
-        }
+    // Attention describes the latest health snapshot, not the event history.
+    // Even a recorded antivirus detection does not establish an active threat.
+    for (const auto& check : diagnosticChecks(result)) {
+        const int state = check.value(QStringLiteral("state")).toInt();
+        if (state >= proto::system_info::DiagnosticCheck::OK &&
+            state <= proto::system_info::DiagnosticCheck::CRITICAL)
+            severity = qMax(severity, state);
     }
     return severity;
+}
+QString diagnosticAttentionText(const QJsonObject& result) {
+    QStringList warnings;
+    for (const auto& check : diagnosticChecks(result)) {
+        const int state = check.value(QStringLiteral("state")).toInt();
+        if (state == proto::system_info::DiagnosticCheck::WARNING ||
+            state == proto::system_info::DiagnosticCheck::CRITICAL)
+            warnings.append(QStringLiteral("%1: %2").arg(
+                diagnosticCheckName(check.value(QStringLiteral("key")).toString()),
+                diagnosticCheckValue(check)));
+    }
+    if (warnings.isEmpty()) return {};
+    if (result.value(QStringLiteral("showing_previous_observations")).toBool())
+        warnings.prepend(QCoreApplication::translate("Diagnostics", "Previous observations; latest request failed"));
+    warnings.append(QCoreApplication::translate("Diagnostics", "Details in Diagnostics"));
+    return warnings.join(QLatin1Char('\n'));
 }
 namespace {
 QMap<QString, QString> eventData(const QString& xml) {

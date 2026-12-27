@@ -153,11 +153,10 @@ void UserSessionAgent::onIpcMessageReceived(const base::ByteArray& buffer)
             if (it->id == incoming_message_.disconnect_event().id())
             {
                 clients_.erase(it);
+                window_proxy_->onClientListChanged(clients_);
                 break;
             }
         }
-
-        window_proxy_->onClientListChanged(clients_);
     }
     else if (incoming_message_.has_credentials())
     {

@@ -8,6 +8,9 @@
 #include <QScrollBar>
 #include <QEvent>
 #include <QSignalBlocker>
+#include <QScopedValueRollback>
+#include <QStyledItemDelegate>
+#include <QTimer>
 #include <functional>
 
 namespace qt_base {
@@ -19,7 +22,7 @@ public:
     explicit FrozenTreeColumn(QTreeWidget* owner) : QObject(owner), owner_(owner), frozen_(new View(owner)) {
         frozen_->setModel(owner_->model());
         frozen_->setSelectionModel(owner_->selectionModel());
-        frozen_->setItemDelegate(owner_->itemDelegate());
+        frozen_->setItemDelegate(new RowHeightDelegate(owner_, frozen_));
         frozen_->setFocusPolicy(Qt::StrongFocus);
         frozen_->setFrameShape(QFrame::NoFrame);
         frozen_->setRootIsDecorated(false);
@@ -36,8 +39,15 @@ public:
         frozen_->header()->setContextMenuPolicy(Qt::CustomContextMenu);
         frozen_->setStyleSheet(QStringLiteral("QTreeView { border-right: 1px solid palette(mid); }"));
         owner_->installEventFilter(this); owner_->viewport()->installEventFilter(this); owner_->header()->installEventFilter(this);
-        connect(owner_->verticalScrollBar(), &QScrollBar::valueChanged, frozen_->verticalScrollBar(), &QScrollBar::setValue);
-        connect(frozen_->verticalScrollBar(), &QScrollBar::valueChanged, owner_->verticalScrollBar(), &QScrollBar::setValue);
+        connect(owner_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+            // Keep the view's own scroll/repaint signal delivery enabled.
+            const QScopedValueRollback<bool> guard(updating_, true);
+            frozen_->verticalScrollBar()->setValue(value);
+        });
+        connect(frozen_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+            if (!updating_) owner_->verticalScrollBar()->setValue(value);
+        });
+        connect(owner_->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this]() { scheduleGeometry(); });
         connect(owner_->header(), &QHeaderView::sectionResized, this, [this](int column, int, int width) {
             if (column == 0) { const QSignalBlocker blocker(frozen_->header()); frozen_->setColumnWidth(0, width); }
             updateGeometry();
@@ -47,6 +57,14 @@ public:
         });
         connect(owner_->header(), &QHeaderView::geometriesChanged, this, [this]() { updateGeometry(); });
         connect(owner_->model(), &QAbstractItemModel::columnsInserted, this, [this]() { updateGeometry(); });
+        // Hidden columns can change the owner's row height (status icons, fonts,
+        // custom delegates). Recalculate once after a batch of model changes.
+        connect(owner_->model(), &QAbstractItemModel::dataChanged, this, [this]() { scheduleGeometry(); });
+        connect(owner_->model(), &QAbstractItemModel::rowsInserted, this, [this]() { scheduleGeometry(); });
+        connect(owner_->model(), &QAbstractItemModel::rowsRemoved, this, [this]() { scheduleGeometry(); });
+        connect(owner_->model(), &QAbstractItemModel::modelReset, this, [this]() { scheduleGeometry(); });
+        connect(owner_->model(), &QAbstractItemModel::layoutChanged, this, [this]() { scheduleGeometry(); });
+        connect(owner_, &QAbstractItemView::iconSizeChanged, this, [this]() { scheduleGeometry(); });
         connect(owner_->header(), &QHeaderView::sortIndicatorChanged, this, [this](int column, Qt::SortOrder order) {
             frozen_->header()->setSortIndicatorShown(column == 0);
             if (!column) frozen_->header()->setSortIndicator(0, order);
@@ -79,6 +97,27 @@ protected:
         return QObject::eventFilter(object, event);
     }
 private:
+    class RowHeightDelegate final : public QStyledItemDelegate {
+    public:
+        RowHeightDelegate(QTreeWidget* owner, QObject* parent) : QStyledItemDelegate(parent), owner_(owner) {}
+        void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+            owner_->itemDelegate(index)->paint(painter, option, index);
+        }
+        QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+            // Base-class teardown can still emit header geometry signals after
+            // the QTreeWidget implementation and its delegate have been destroyed.
+            if (!qobject_cast<QTreeWidget*>(owner_) || !owner_->isVisible())
+                return QStyledItemDelegate::sizeHint(option, index);
+            QSize size = owner_->itemDelegate(index)->sizeHint(option, index);
+            // The name-only view cannot infer heights from the other columns.
+            // Use the owner's laid-out row, including its uniform-height policy.
+            const int height = owner_->visualRect(index).height();
+            if (height > 0) size.setHeight(height);
+            return size;
+        }
+    private:
+        QTreeWidget* owner_;
+    };
     class View final : public QTreeView {
     public:
         explicit View(QWidget* parent) : QTreeView(parent) {}
@@ -94,11 +133,23 @@ private:
         for (int row : rows) { if (!result) return nullptr; result = result->child(row); }
         return result;
     }
+    void scheduleGeometry() {
+        if (geometry_pending_) return;
+        geometry_pending_ = true;
+        QTimer::singleShot(0, this, [this]() {
+            updateGeometry();
+            geometry_pending_ = false;
+        });
+    }
     void updateGeometry() {
-        if (updating_) return;
+        if (updating_ || !qobject_cast<QTreeWidget*>(owner_) || !owner_->isVisible()) return;
         updating_ = true;
         frozen_->setFont(owner_->font());
         frozen_->setPalette(owner_->palette());
+        frozen_->setIconSize(owner_->iconSize());
+        frozen_->setUniformRowHeights(owner_->uniformRowHeights());
+        frozen_->setVerticalScrollMode(owner_->verticalScrollMode());
+        frozen_->header()->setFont(owner_->header()->font());
         for (int i = 1; i < owner_->columnCount(); ++i) frozen_->setColumnHidden(i, true);
         if (owner_->header()->visualIndex(0) != 0) owner_->header()->moveSection(owner_->header()->visualIndex(0), 0);
         owner_->header()->setFirstSectionMovable(false);
@@ -107,13 +158,17 @@ private:
         const int frame = owner_->frameWidth();
         const int header = owner_->isHeaderHidden() ? 0 : owner_->header()->height();
         frozen_->setHeaderHidden(!header);
+        frozen_->header()->setFixedHeight(header);
         frozen_->setGeometry(frame, frame, owner_->columnWidth(0), owner_->viewport()->height() + header);
+        frozen_->doItemsLayout();
+        frozen_->verticalScrollBar()->setValue(owner_->verticalScrollBar()->value());
         frozen_->raise();
         updating_ = false;
     }
     QTreeWidget* owner_;
     View* frozen_;
     bool updating_ = false;
+    bool geometry_pending_ = false;
 };
 }
 #endif

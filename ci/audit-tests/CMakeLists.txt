@@ -74,6 +74,12 @@ target_link_libraries(audit_inventory_tests PRIVATE protobuf::libprotobuf-lite S
 enable_testing()
 add_test(NAME audit_inventory_tests COMMAND audit_inventory_tests)
 
+add_executable(frozen_tree_column_tests ${ROOT}/ci/frozen-tree-column-test.cc)
+target_include_directories(frozen_tree_column_tests PRIVATE "${ROOT}/source")
+target_link_libraries(frozen_tree_column_tests PRIVATE Qt5::Widgets)
+add_test(NAME frozen_tree_column_tests COMMAND frozen_tree_column_tests)
+set_tests_properties(frozen_tree_column_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Compile both new UI surfaces, their moc output and the transport plumbing on
 # Linux before spending time on Windows dependencies. Native input/OLE and the
 # Host collector still need the full Windows build and interactive acceptance.

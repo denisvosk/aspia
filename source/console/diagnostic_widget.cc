@@ -386,7 +386,7 @@ void DiagnosticWidget::rebuild() {
         const int severity = diagnosticSeverity(result);
         if (severity >= 2) {
             row->setIcon(Attention, style()->standardIcon(severity == 3 ? QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxWarning));
-            row->setToolTip(Attention, tr("Review current warnings and recorded events. Historical events do not prove a current fault."));
+            row->setToolTip(Attention, diagnosticAttentionText(result));
         }
         row->setToolTip(Free, diagnosticCheckDetail(disk)); row->setToolTip(Antivirus, diagnosticCheckDetail(antivirus));
         row->setToolTip(License, diagnosticCheckDetail(license)); row->setToolTip(Outcome, diagnosticDetails(result));

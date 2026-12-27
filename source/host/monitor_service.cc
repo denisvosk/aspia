@@ -187,14 +187,14 @@ void MonitorService::run(){
         if(directory==INVALID_HANDLE_VALUE) {
             const DWORD error=GetLastError();
             storage_note=QStringLiteral("history.directory:%1").arg(error);
-            LOG(LS_WARNING)<<"Monitoring history directory unavailable: "<<error;
+            LOG(LS_ERROR)<<"Monitoring history directory unavailable: "<<error;
             guards.clear();return;
         }
         guards.values.push_back(directory);
         journal=std::make_unique<common::MonitorJournal>(QString::fromStdWString(folder.wstring()),protect,unprotect);
         if(!journal->open()) {
             storage_note=QStringLiteral("history.journal");journal.reset();
-            LOG(LS_WARNING)<<"Monitoring journal could not be opened";return;
+            LOG(LS_ERROR)<<"Monitoring journal could not be opened";return;
         }
         storage_note.clear();
     };
