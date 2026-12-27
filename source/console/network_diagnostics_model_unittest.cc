@@ -27,6 +27,8 @@ TEST(NetworkDiagnostics,RowsUseNumericSortKeysAndDriverLinkUnits){
     EXPECT_EQ(row.sort_values[NdId].toULongLong(),42U);EXPECT_DOUBLE_EQ(row.sort_values[NdReceive].toDouble(),80.);
     EXPECT_EQ(row.sort_values[NdLink].toULongLong(),1000000000U);EXPECT_FALSE(row.sort_values[NdSend].isValid());
     EXPECT_TRUE(row.cells[NdLink].contains("Gbit/s"));
+    EXPECT_TRUE(row.cells[NdLink].contains(QChar(0x00b7)));
+    EXPECT_FALSE(row.cells[NdLink].contains(QChar(0x00c2)));
 }
 TEST(NetworkDiagnostics,NoPingReplyIsLossRatherThanZeroLatency){
     proto::system_info::NetworkPingResult ping;EXPECT_EQ(networkLossText(ping),QString("Not tested"));

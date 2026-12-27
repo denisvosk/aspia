@@ -11,3 +11,5 @@ Request 8: fix the Windows monitoring log severity build failure, align frozen c
 Request 9: allow atomic monitoring journal replacement under the permanent directory pin; validate restrictive adoption and ACLs, and probe native create/replace/read before the full build.
 
 Request 10: Network diagnostics, hardware and volume inventory, guarded Host update and shadow copies, Router user desktop-session counters, and current-account/cache security fixes. Build Host, Console and Router x86/x64 in one batch; retain all upgrade gates.
+
+Request 11: Fix Windows 7 shadow-copy browse ACL validation, preserve lists after local browse failures, probe snapshot creation support in its own VSS context, restore shared Russian shadow-copy translations, and fix network diagnostic text encoding. One authorized x86/x64 batch with all existing upgrade gates.

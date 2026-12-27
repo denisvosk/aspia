@@ -250,3 +250,14 @@ add_test(NAME monitoring_controller_tests COMMAND monitoring_controller_tests)
 add_executable(network_diagnostics_policy_tests ${ROOT}/ci/network-diagnostics-policy-test.cc)
 target_include_directories(network_diagnostics_policy_tests PRIVATE "${ROOT}/source")
 add_test(NAME network_diagnostics_policy_tests COMMAND network_diagnostics_policy_tests)
+
+add_executable(shadow_copies_widget_tests
+    ${CMAKE_CURRENT_BINARY_DIR}/proto/shadow_copies.pb.cc
+    ${ROOT}/source/qt_base/shadow_copies_widget.cc
+    ${ROOT}/source/qt_base/shadow_copies_widget.h
+    ${ROOT}/source/qt_base/shadow_copies_widget_unittest.cc)
+set_target_properties(shadow_copies_widget_tests PROPERTIES AUTOMOC ON)
+target_include_directories(shadow_copies_widget_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(shadow_copies_widget_tests PRIVATE Qt5::Widgets protobuf::libprotobuf-lite GTest::gtest)
+add_test(NAME shadow_copies_widget_tests COMMAND shadow_copies_widget_tests)
+set_tests_properties(shadow_copies_widget_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

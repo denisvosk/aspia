@@ -1204,6 +1204,8 @@ Windows error %1: %2</source><translation>
 </context>
 <context>
     <name>qt_base::ShadowCopiesWidget</name>
+    <message><source>Could not open the snapshot.</source><translation>Не удалось открыть копию.</translation></message>
+    <message><source>Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies.</source><translation>Показаны также копии Windows и других программ. Место общее для копий тома. Отключение расписания Aspia сохраняет копии.</translation></message>
     <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
     <message><source>Allocated</source><translation>Выделено</translation></message>
     <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>

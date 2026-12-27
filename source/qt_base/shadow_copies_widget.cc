@@ -72,7 +72,7 @@ ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* paren
     snapshots_->setRootIsDecorated(false); snapshots_->setUniformRowHeights(true);
     snapshots_->setColumnWidth(0, 190); snapshots_->setColumnWidth(1, 200); lower_layout->addWidget(snapshots_, 1);
     split->setStretchFactor(0, 1); split->setStretchFactor(1, 2);
-    auto* note = new QLabel(tr("Storage is shared by all copies of a volume. Disabling the schedule keeps existing copies. Windows manages retention."), this);
+    auto* note = new QLabel(tr("Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies."), this);
     note->setWordWrap(true); layout->addWidget(note);
     status_ = new QLabel(this); status_->setTextFormat(Qt::PlainText); status_->setWordWrap(true); layout->addWidget(status_);
     connect(refresh_, &QPushButton::clicked, this, [this]() { refresh(); });
@@ -107,8 +107,15 @@ void ShadowCopiesWidget::send(const Request& request) {
 void ShadowCopiesWidget::receive(const Request& request, const Report& report, const QString& error) {
     busy_ = false; mutation_ = false;
     const bool success = error.isEmpty() && (report.status() == Report::SUCCESS || report.status() == Report::PARTIAL);
-    if (success && request.action() == Request::OPEN_LOCAL) {
-        if (!local_ || report.local_explorer_path().empty() ||
+    if (local_ && request.action() == Request::OPEN_LOCAL &&
+        (success || report.error_code().compare(0, 7, "browse_") == 0)) {
+        // A failure to expose one local copy does not revoke the already-read list.
+        // Authentication/authorization failures still take the clearing path below.
+        if (!success) {
+            QString message = tr("Could not open the snapshot.");
+            if (report.native_error()) message += QStringLiteral(" (0x%1)").arg(report.native_error(), 8, 16, QLatin1Char('0'));
+            status_->setText(message);
+        } else if (report.local_explorer_path().empty() ||
             !QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(report.local_explorer_path()))))
             status_->setText(tr("Could not open the snapshot. Its original file permissions still apply."));
         else status_->setText(tr("Snapshot opened read-only"));

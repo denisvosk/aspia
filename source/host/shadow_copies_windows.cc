@@ -2,6 +2,7 @@
 #include "host/shadow_copies_windows.h"
 #include "build/build_config.h"
 #if defined(OS_WIN)
+#include "host/shadow_copies_acl.h"
 #include "common/shadow_copies_policy.h"
 #include "base/files/base_paths.h"
 #include "base/strings/unicode.h"
@@ -228,19 +229,7 @@ bool trustedOwner(HANDLE handle, bool private_directory, PSID allowed_reader = n
     if (!private_directory) return true;
     SECURITY_DESCRIPTOR_CONTROL control{}; DWORD revision{};
     if (!GetSecurityDescriptorControl(security.value, &control, &revision) || !(control & SE_DACL_PROTECTED)) return false;
-    constexpr DWORD mutation = GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
-        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES | FILE_DELETE_CHILD;
-    bool system = false, administrators = false;
-    for (DWORD i = 0; i < dacl->AceCount; ++i) {
-        void* raw = nullptr; if (!GetAce(dacl, i, &raw)) return false;
-        const auto* header = static_cast<ACE_HEADER*>(raw);
-        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE || (header->AceFlags & INHERIT_ONLY_ACE)) return false;
-        const auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw); PSID sid = const_cast<DWORD*>(&ace->SidStart);
-        if (IsWellKnownSid(sid, WinLocalSystemSid)) system = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
-        else if (IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) administrators = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
-        else if (!allowed_reader || !EqualSid(sid, allowed_reader) || (ace->Mask & mutation)) return false;
-    }
-    return system && administrators;
+    return shadow_copies::trustedPrivateDacl(dacl, allowed_reader);
 }
 bool pinDirectory(const std::filesystem::path& path, Handles* handles, bool private_directory, PSID allowed_reader = nullptr) {
     base::win::ScopedHandle handle(CreateFileW(path.c_str(), FILE_LIST_DIRECTORY | READ_CONTROL | FILE_READ_ATTRIBUTES,
@@ -260,41 +249,44 @@ bool makePrivateDirectory(const std::filesystem::path& path, const std::wstring&
     return pinDirectory(path, handles, true, reader);
 }
 HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& request, ShadowCopiesReport* report) {
+    const auto fail = [report](const char* stage, HRESULT error = E_ACCESSDENIED) {
+        report->set_error_code(stage); return error;
+    };
     GUID id{};
-    if (FAILED(CLSIDFromString(wide(request.snapshot_id()).c_str(), &id))) return E_INVALIDARG;
+    if (FAILED(CLSIDFromString(wide(request.snapshot_id()).c_str(), &id))) return fail("browse_invalid_snapshot", E_INVALIDARG);
     VSS_SNAPSHOT_PROP property{};
     HRESULT hr = backup->GetSnapshotProperties(id, &property);
-    if (FAILED(hr)) return hr;
+    if (FAILED(hr)) return fail("browse_snapshot_properties", hr);
     struct FreeSnapshot { VSS_SNAPSHOT_PROP* value; ~FreeSnapshot() { VssFreeSnapshotProperties(value); } } free{&property};
     const auto device = utf8(property.m_pwszSnapshotDeviceObject);
     if (volumeId(property.m_pwszOriginalVolumeName) != policy::canonicalGuid(request.volume_id()) ||
-        !(property.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_CLIENT_ACCESSIBLE) || !policy::snapshotDevice(device)) return E_ACCESSDENIED;
+        !(property.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_CLIENT_ACCESSIBLE) || !policy::snapshotDevice(device)) return fail("browse_snapshot_not_accessible");
     // Pin ordinary ancestors and keep every namespace handle open until link creation completes.
     std::filesystem::path program_data;
     if (!base::BasePaths::commonAppData(&program_data) || !program_data.is_absolute() ||
-        program_data.root_name().native().size() != 2 || GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED) return E_ACCESSDENIED;
+        program_data.root_name().native().size() != 2 || GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED) return fail("browse_data_path");
     Handles pinned; auto ancestor = program_data.root_path();
-    if (!pinDirectory(ancestor, &pinned, false)) return E_ACCESSDENIED;
+    if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
     for (const auto& component : program_data.lexically_relative(ancestor)) {
-        ancestor /= component; if (!pinDirectory(ancestor, &pinned, false)) return E_ACCESSDENIED;
+        ancestor /= component; if (!pinDirectory(ancestor, &pinned, false)) return fail("browse_ancestor_permissions");
     }
     const auto root = program_data / L"AspiaShadowCopies";
-    if (!makePrivateDirectory(root, L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &pinned)) return E_ACCESSDENIED;
+    if (!makePrivateDirectory(root, L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &pinned)) return fail("browse_root_permissions");
     base::win::ScopedHandle token; DWORD size = 0;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token.recieve())) return HRESULT_FROM_WIN32(GetLastError());
     GetTokenInformation(token.get(), TokenUser, nullptr, 0, &size);
-    if (!size || size > 65536) return E_ACCESSDENIED;
+    if (!size || size > 65536) return fail("browse_user_token");
     std::vector<BYTE> bytes(size);
-    if (!GetTokenInformation(token.get(), TokenUser, bytes.data(), size, &size)) return E_ACCESSDENIED;
+    if (!GetTokenInformation(token.get(), TokenUser, bytes.data(), size, &size)) return fail("browse_user_token", HRESULT_FROM_WIN32(GetLastError()));
     PSID user = reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid;
     // OPEN_LOCAL is never useful in the service's SYSTEM session and is not accepted remotely.
-    if (IsWellKnownSid(user, WinLocalSystemSid)) return E_ACCESSDENIED;
+    if (IsWellKnownSid(user, WinLocalSystemSid)) return fail("browse_system_session");
     LPWSTR sid_raw = nullptr;
-    if (!ConvertSidToStringSidW(user, &sid_raw)) return E_ACCESSDENIED;
+    if (!ConvertSidToStringSidW(user, &sid_raw)) return fail("browse_user_sid", HRESULT_FROM_WIN32(GetLastError()));
     const std::wstring sid(sid_raw); LocalFree(sid_raw);
     const auto folder = root / sid;
     const std::wstring sddl = L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;" + sid + L")";
-    if (!makePrivateDirectory(folder, sddl, &pinned, user)) return E_ACCESSDENIED;
+    if (!makePrivateDirectory(folder, sddl, &pinned, user)) return fail("browse_user_folder_permissions");
     WIN32_FIND_DATAW entry{};
     HANDLE search = FindFirstFileW((folder / L"*").c_str(), &entry);
     unsigned count = 0;
@@ -302,8 +294,8 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
         do { if (wcscmp(entry.cFileName, L".") && wcscmp(entry.cFileName, L"..")) ++count; } while (count <= 256 && FindNextFileW(search, &entry));
         FindClose(search);
     } else if (GetLastError() != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(GetLastError());
-    if (count >= 256) return HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES);
-    GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return E_FAIL;
+    if (count >= 256) return fail("browse_link_limit", HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES));
+    GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return fail("browse_unique_link", E_FAIL);
     const auto link = folder / wide(guidText(unique));
     const auto target = wide(device) + L"\\";
     // The local user's filtered Explorer token must never own this link: owners
@@ -315,17 +307,17 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
     if (!OpenThreadToken(GetCurrentThread(), TOKEN_ADJUST_DEFAULT | TOKEN_QUERY, TRUE, thread_token.recieve()))
         return HRESULT_FROM_WIN32(GetLastError());
     BYTE administrator[SECURITY_MAX_SID_SIZE]{}; DWORD administrator_size = sizeof(administrator);
-    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrator, &administrator_size)) return E_ACCESSDENIED;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrator, &administrator_size)) return fail("browse_owner_sid", HRESULT_FROM_WIN32(GetLastError()));
     TOKEN_OWNER owner{administrator};
     if (!SetTokenInformation(thread_token.get(), TokenOwner, &owner, sizeof(owner))) return HRESULT_FROM_WIN32(GetLastError());
-    if (!CreateSymbolicLinkW(link.c_str(), target.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY)) return HRESULT_FROM_WIN32(GetLastError());
+    if (!CreateSymbolicLinkW(link.c_str(), target.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY)) return fail("browse_create_link", HRESULT_FROM_WIN32(GetLastError()));
     base::win::ScopedHandle link_handle(CreateFileW(link.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     Security link_security; PACL link_dacl = nullptr; BOOL present = FALSE, defaulted = FALSE;
     if (!link_handle.isValid() || !ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &link_security.value, nullptr) ||
         !GetSecurityDescriptorDacl(link_security.value, &present, &link_dacl, &defaulted) || !present || !link_dacl ||
         SetSecurityInfo(link_handle.get(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-            nullptr, nullptr, link_dacl, nullptr) != ERROR_SUCCESS || !trustedOwner(link_handle.get(), true, user)) return E_ACCESSDENIED;
+            nullptr, nullptr, link_dacl, nullptr) != ERROR_SUCCESS || !trustedOwner(link_handle.get(), true, user)) return fail("browse_link_permissions");
     report->set_local_explorer_path(base::utf8FromWide(link.native()));
     return S_OK;
 }
@@ -362,7 +354,11 @@ void storage(IVssDifferentialSoftwareSnapshotMgmt* management, ShadowCopyVolume*
         volume->set_maximum_bytes(maximum); volume->set_unlimited(unlimited);
     }
 }
-void listVolumes(IVssBackupComponents* backup, Scheduler* scheduler, ShadowCopiesReport* report) {
+void listVolumes(Scheduler* scheduler, ShadowCopiesReport* report) {
+    // Enumerate with ALL, but probe the same creation context used by Create now.
+    // Providers can report different capabilities for different contexts.
+    ComPtr<IVssBackupComponents> creation;
+    const HRESULT creation_hr = initializeVss(&creation, VSS_CTX_CLIENT_ACCESSIBLE);
     ComPtr<IVssSnapshotMgmt> management; ComPtr<IVssDifferentialSoftwareSnapshotMgmt> differential;
     if (SUCCEEDED(CoCreateInstance(CLSID_VssSnapshotMgmt, nullptr, CLSCTX_ALL, IID_PPV_ARGS(management.GetAddressOf()))))
         management->GetProviderMgmtInterface(kSystemProvider, __uuidof(IVssDifferentialSoftwareSnapshotMgmt),
@@ -382,7 +378,8 @@ void listVolumes(IVssBackupComponents* backup, Scheduler* scheduler, ShadowCopie
         if (GetVolumePathNamesForVolumeNameW(name, paths, 32768, &needed) && needed <= 32768)
             for (const auto* path = paths; *path; path += wcslen(path) + 1) volume->add_paths(utf8(path));
         BOOL supported = FALSE;
-        if (SUCCEEDED(backup->IsVolumeSupported(kSystemProvider, name, &supported))) {
+        if (SUCCEEDED(creation_hr) && volume->label_known() &&
+            SUCCEEDED(creation->IsVolumeSupported(kSystemProvider, name, &supported))) {
             volume->set_support_known(true); volume->set_supported(supported != FALSE && _wcsicmp(file_system, L"NTFS") == 0);
         }
         storage(differential.Get(), volume); scheduler->read(volume);
@@ -472,7 +469,10 @@ ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request
     Scheduler scheduler; scheduler.initialization = scheduler.initialize(request.action() == ShadowCopiesRequest::SET_SCHEDULE && request.enabled());
     if (request.action() == ShadowCopiesRequest::OPEN_LOCAL) {
         hr = browseSnapshot(backup.Get(), request, &report);
-        if (FAILED(hr)) failure(&report, "browse_failed", hr);
+        if (FAILED(hr)) {
+            const std::string code = report.error_code().empty() ? "browse_failed" : report.error_code();
+            failure(&report, code.c_str(), hr);
+        }
         return report;
     }
     if (request.action() != ShadowCopiesRequest::LIST) {
@@ -485,7 +485,7 @@ ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request
         if (FAILED(hr)) { failure(&report, request.action() == ShadowCopiesRequest::CREATE ? "create_failed" : "schedule_failed", hr); return report; }
         report.set_operation_completed(true);
     }
-    listVolumes(backup.Get(), &scheduler, &report);
+    listVolumes(&scheduler, &report);
     if (report.status() == ShadowCopiesReport::FAILED || report.status() == ShadowCopiesReport::ACCESS_DENIED) {
         if (report.operation_completed()) report.set_status(ShadowCopiesReport::PARTIAL);
         return report;

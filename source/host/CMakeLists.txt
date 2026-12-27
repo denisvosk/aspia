@@ -76,6 +76,7 @@ list(APPEND SOURCE_HOST_CORE
     shadow_copies_collector.h
     shadow_copies_windows.cc
     shadow_copies_windows.h
+    shadow_copies_acl.h
     network_resources_collector.cc
     network_resources_collector.h
     network_resources_windows.cc
@@ -253,6 +254,10 @@ if(Qt5LinguistTools_FOUND)
         ${PROJECT_SOURCE_DIR}/source/host/ui/*.h
         ${PROJECT_SOURCE_DIR}/source/host/ui/*.ui)
 
+    # Keep shared shadow-copy strings active when refreshing this application's catalog.
+    list(APPEND HOST_TR_SOURCES
+        ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.cc
+        ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.h)
     create_translation(TS_HOST_UPDATE ${HOST_TR_SOURCES} ${HOST_TS_FILES})
     add_custom_target(aspia_host_ts_update DEPENDS ${TS_HOST_UPDATE})
 else()
@@ -322,4 +327,7 @@ add_test(NAME aspia_host_update_control_tests COMMAND aspia_host_update_control_
 if(WIN32)
     add_test(NAME aspia_network_diagnostics_native_tests COMMAND aspia_host_service --network-diagnostics-self-test)
     add_test(NAME aspia_shadow_copies_native_tests COMMAND aspia_host_service --shadow-copies-self-test)
+    add_executable(aspia_shadow_copies_acl_tests shadow_copies_acl_unittest.cc)
+    target_link_libraries(aspia_shadow_copies_acl_tests PRIVATE advapi32 GTest::gtest_main)
+    add_test(NAME aspia_shadow_copies_acl_tests COMMAND aspia_shadow_copies_acl_tests)
 endif()

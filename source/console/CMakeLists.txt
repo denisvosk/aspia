@@ -220,6 +220,10 @@ if(Qt5LinguistTools_FOUND)
         ${PROJECT_SOURCE_DIR}/source/console/*.h
         ${PROJECT_SOURCE_DIR}/source/console/*.ui)
 
+    # This shared widget is translated by both applications, not a separate catalog.
+    list(APPEND CONSOLE_TR_SOURCES
+        ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.cc
+        ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.h)
     create_translation(TS_CONSOLE_UPDATE ${CONSOLE_TR_SOURCES} ${CONSOLE_TS_FILES})
     add_custom_target(aspia_console_ts_update DEPENDS ${TS_CONSOLE_UPDATE})
 endif()

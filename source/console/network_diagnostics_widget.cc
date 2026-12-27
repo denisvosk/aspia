@@ -134,7 +134,7 @@ protected:
         const QString names[]={QCoreApplication::translate("NetworkDiagnostics","LAN receive"),QCoreApplication::translate("NetworkDiagnostics","LAN send"),report_.internet_is_local()?QCoreApplication::translate("NetworkDiagnostics","Update server (local)"):QCoreApplication::translate("NetworkDiagnostics","Internet download")};
         for(int i=0;i<3;++i)for(const auto& s:values[i]->samples()){
             const double end=double(s.elapsed_ms())/1000.,start=end-double(s.duration_ms())/1000.;
-            if(s.duration_ms()&&t>=start&&t<=end){lines<<QStringLiteral("%1: %2 Mbit/s · %3").arg(names[i],QLocale().toString(double(s.bytes())*8./s.duration_ms()/1000.,'f',2),displayBytes(s.bytes()));break;}
+            if(s.duration_ms()&&t>=start&&t<=end){lines<<QStringLiteral("%1: %2 Mbit/s \u00b7 %3").arg(names[i],QLocale().toString(double(s.bytes())*8./s.duration_ms()/1000.,'f',2),displayBytes(s.bytes()));break;}
         }
         if(lines.isEmpty())QToolTip::hideText();else QToolTip::showText(event->globalPos(),lines.join(QLatin1Char('\n')),this);
     }
@@ -201,7 +201,7 @@ NetworkDiagnosticsWidget::NetworkDiagnosticsWidget(QWidget* parent):QWidget(pare
     new qt_base::FrozenTreeColumn(computers_);
     auto* map_page=new QWidget(views_);auto* map_layout=new QVBoxLayout(map_page);map_layout->setContentsMargins(0,0,0,0);
     auto* map_tools=new QHBoxLayout;auto* fit=new QPushButton(tr("Fit map"),map_page);
-    auto* map_hint=new QLabel(tr("Logical connections · wheel to zoom"),map_page);map_tools->addWidget(fit);map_tools->addWidget(map_hint);map_tools->addStretch();map_layout->addLayout(map_tools);
+    auto* map_hint=new QLabel(tr("Logical connections \302\267 wheel to zoom"),map_page);map_tools->addWidget(fit);map_tools->addWidget(map_hint);map_tools->addStretch();map_layout->addLayout(map_tools);
     map_=new NetworkMapView(map_page);map_layout->addWidget(map_,1);views_->addWidget(map_page);
     auto* bottom=new QWidget(splitter_);auto* lower=new QVBoxLayout(bottom);lower->setContentsMargins(4,4,4,4);lower->setSpacing(4);
     detail_=new QLabel(bottom);detail_->setTextFormat(Qt::PlainText);detail_->setWordWrap(true);detail_->setTextInteractionFlags(Qt::TextSelectableByMouse);lower->addWidget(detail_);
@@ -273,7 +273,7 @@ void NetworkDiagnosticsWidget::stop(){
     if(active_){active_->cancel();active_.clear();}
     if(!active_key_.isEmpty())errors_[active_key_]=tr("Stopped");active_key_.clear();running_=false;
     if(queue_owner==this)queue_owner.clear();
-    if(was_running&&controls_){status_->setText(tr("Stopped · %1/%2").arg(completed_).arg(total_));rebuild();}
+    if(was_running&&controls_){status_->setText(tr("Stopped \302\267 %1/%2").arg(completed_).arg(total_));rebuild();}
     updateControls();
 }
 QString NetworkDiagnosticsWidget::settingsScope(const InventoryTarget& target,bool individual)const{
@@ -305,9 +305,9 @@ void NetworkDiagnosticsWidget::run(bool test,bool selectedOnly){
 }
 void NetworkDiagnosticsWidget::pump(){
     if(!running_||active_)return;
-    if(pending_.isEmpty()){running_=false;active_key_.clear();if(queue_owner==this)queue_owner.clear();status_->setText(tr("Finished · %1/%2").arg(completed_).arg(total_));updateControls();return;}
+    if(pending_.isEmpty()){running_=false;active_key_.clear();if(queue_owner==this)queue_owner.clear();status_->setText(tr("Finished \302\267 %1/%2").arg(completed_).arg(total_));updateControls();return;}
     const Work work=pending_.dequeue();const auto generation=generation_;active_key_=work.target.key;active_test_=work.query.action()==Query::RUN_TEST;
-    status_->setText(tr("%1/%2 · %3").arg(completed_+1).arg(total_).arg(work.target.name));rebuild();
+    status_->setText(tr("%1/%2 \302\267 %3").arg(completed_+1).arg(total_).arg(work.target.name));rebuild();
     active_=new NetworkDiagnosticsRequest(work.target.config,work.query,[this,generation,work](const NetworkDiagnosticReport& report,const QString& error){
         if(generation!=generation_||!running_)return;
         active_.clear();active_key_.clear();++completed_;
@@ -333,7 +333,7 @@ void NetworkDiagnosticsWidget::rebuild(){
         item->setSizeHint(0,QSize(0,std::max(20,computers_->fontMetrics().height()+4)));
         if(target.key==current)computers_->setCurrentItem(item);item->setSelected(selected.contains(target.key));
         const auto& report=reports_[target.key];
-        item->setToolTip(NdPing,tooltip(text(report.server_ping().target())+QStringLiteral(" · ")+networkPingText(report.server_ping())));
+        item->setToolTip(NdPing,tooltip(text(report.server_ping().target())+QStringLiteral(" \u00b7 ")+networkPingText(report.server_ping())));
         item->setToolTip(NdReceive,tooltip(text(report.target().share())+QLatin1Char('\n')+text(report.download().detail())));
         item->setToolTip(NdSend,tooltip(text(report.target().share())+QLatin1Char('\n')+text(report.upload().detail())));
         item->setToolTip(NdInternet,tooltip(text(report.internet_url())+QLatin1Char('\n')+text(report.internet_download().detail())));
@@ -353,14 +353,14 @@ void NetworkDiagnosticsWidget::showDetails(){
     if(!report.target().windows_user().empty())summary<<text(report.target().windows_user());
     if(!errors_.value(key).isEmpty())summary<<errors_.value(key);
     if(!errors_.value(key).isEmpty()&&report.test_started_at())summary<<tr("Previous results retained");
-    detail_->setText(summary.join(QStringLiteral(" · ")));
+    detail_->setText(summary.join(QStringLiteral(" \u00b7 ")));
     auto add=[this](const QString& name,const QString& result,const QString& destination,const QString& detail){auto* item=new QTreeWidgetItem(results_,{name,result,destination,detail});for(int i=0;i<4;++i)item->setToolTip(i,tooltip(item->text(i)));};
-    auto pingDetail=[](const auto& p){return p.sent()?QCoreApplication::translate("NetworkDiagnostics","%1/%2 replies · min %3 / max %4 ms").arg(p.received()).arg(p.sent()).arg(QLocale().toString(p.min_ms(),'f',2),QLocale().toString(p.max_ms(),'f',2)):QString();};
+    auto pingDetail=[](const auto& p){return p.sent()?QCoreApplication::translate("NetworkDiagnostics","%1/%2 replies \302\267 min %3 / max %4 ms").arg(p.received()).arg(p.sent()).arg(QLocale().toString(p.min_ms(),'f',2),QLocale().toString(p.max_ms(),'f',2)):QString();};
     add(tr("Gateway ping"),networkPingText(report.gateway_ping()),text(report.gateway_ping().target()),pingDetail(report.gateway_ping()));
     add(tr("Server ping"),networkPingText(report.server_ping()),text(report.server_ping().target()),pingDetail(report.server_ping()));
     add(tr("Server packet loss"),networkLossText(report.server_ping()),text(report.server_ping().target()),QString());
     auto transferDetail=[](const Transfer& t){QStringList values;if(t.elapsed_ms())values<<QCoreApplication::translate("NetworkDiagnostics","%1 in %2 s").arg(displayBytes(t.bytes()),QLocale().toString(t.elapsed_ms()/1000.,'f',2));
-        if(!t.detail().empty())values<<text(t.detail());if(t.windows_error())values<<QCoreApplication::translate("NetworkDiagnostics","Error %1").arg(t.windows_error());return values.join(QStringLiteral(" · "));};
+        if(!t.detail().empty())values<<text(t.detail());if(t.windows_error())values<<QCoreApplication::translate("NetworkDiagnostics","Error %1").arg(t.windows_error());return values.join(QStringLiteral(" \u00b7 "));};
     add(tr("LAN receive"),networkTransferText(report.download()),text(report.target().share()),transferDetail(report.download()));
     add(tr("LAN send"),networkTransferText(report.upload()),text(report.target().share()),transferDetail(report.upload()));
     add(report.internet_is_local()?tr("Update server (local)"):tr("Internet download"),networkTransferText(report.internet_download()),text(report.internet_url()),transferDetail(report.internet_download()));
@@ -369,7 +369,7 @@ void NetworkDiagnosticsWidget::showDetails(){
     for(const auto& candidate:report.candidates())add(tr("Available local share"),text(candidate.windows_user()),text(candidate.share()),text(candidate.server_ip()));
     for(const auto& a:report.adapters()){
         QStringList addresses,gateways;for(const auto& ip:a.addresses())addresses<<text(ip.address())+QLatin1Char('/')+QString::number(ip.prefix_length());for(const auto& g:a.gateways())gateways<<text(g);
-        auto* item=new QTreeWidgetItem(adapters_,{text(a.name()),a.up()?tr("Connected"):tr("Disconnected"),networkLinkText(&a),addresses.join(QStringLiteral(", ")),gateways.join(QStringLiteral(", ")),a.signal_known()?QString::number(a.signal_percent())+QLatin1Char('%'):QStringLiteral("—")});
+        auto* item=new QTreeWidgetItem(adapters_,{text(a.name()),a.up()?tr("Connected"):tr("Disconnected"),networkLinkText(&a),addresses.join(QStringLiteral(", ")),gateways.join(QStringLiteral(", ")),a.signal_known()?QString::number(a.signal_percent())+QLatin1Char('%'):QStringLiteral("\u2014")});
         for(int col=0;col<6;++col)item->setToolTip(col,tooltip(item->text(col)));
     }
 }

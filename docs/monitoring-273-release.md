@@ -249,3 +249,11 @@ the security review and its limits.
 Not included: VSS deletion/storage resizing, arbitrary or mass remote commands,
 SMART/temperature/process monitoring, Internet-only traffic accounting, external
 service probes, mobile monitoring, clipboard/session bridging or website redesign.
+
+## 2.7.3.4941 compatibility fixes
+
+- Host: accept Windows split effective/inherit-only read-execute ACEs on protected shadow-copy browse links. Continue requiring trusted ownership, protected ACLs, effective SYSTEM/Administrators control and read-only access for the selected local user. Native ACL tests cover the reported Windows 7 shape and reject mutation rights and other readers.
+- Host: probe shadow-copy creation support in the CLIENT_ACCESSIBLE context used for creation, independently of ALL-context enumeration. Existing Windows/software snapshots remain visible.
+- Host/Console: retain the displayed snapshot list after local browse failures, preserve clearing on authorization failure, and report the browse failure stage. Restore Russian translations of the shared shadow-copy window.
+- Console: use explicit Unicode/UTF-8 escapes for network-diagnostics separators and correct the Russian Speed label.
+- Update Host on the computer whose snapshots will be opened; update Console for its UI fixes. Router behavior is unchanged by this patch. Windows 7 Explorer opening remains a manual acceptance step after installing this build.

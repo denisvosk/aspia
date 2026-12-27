@@ -3725,7 +3725,7 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Select a computer</source><translation>Выберите компьютер</translation></message>
     <message><source>Server packet loss</source><translation>Потери до сервера</translation></message>
     <message><source>Server ping</source><translation>Пинг сервера</translation></message>
-    <message><source>Speed</source><translation>Частота</translation></message>
+    <message><source>Speed</source><translation>Скорость</translation></message>
     <message><source>State</source><translation>Состояние</translation></message>
     <message><source>Stop</source><translation>Остановить</translation></message>
     <message><source>Stopped</source><translation>Остановлено</translation></message>
@@ -3937,6 +3937,8 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
 </context>
 <context>
     <name>qt_base::ShadowCopiesWidget</name>
+    <message><source>Could not open the snapshot.</source><translation>Не удалось открыть копию.</translation></message>
+    <message><source>Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies.</source><translation>Показаны также копии Windows и других программ. Место общее для копий тома. Отключение расписания Aspia сохраняет копии.</translation></message>
     <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
     <message><source>Allocated</source><translation>Выделено</translation></message>
     <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
