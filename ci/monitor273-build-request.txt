@@ -18,3 +18,5 @@ Request 12: Shadow-copy storage limits, visible idempotent schedules and dated b
 
 Request 13: Supersede request 12 before delivery: use the common validated shadow-copy action policy at the remote dispatcher so storage-limit and task-removal commands work from Console.
 Include confirmed Aspia provenance coloring and bounded group-preserving diagnostic caches in this same delivery batch. Limits are explicit one-off changes only.
+
+Request 14: Fix the diagnosed Console link failure: restore NetworkResourcesWidget::selectedKey removed with retired server controls. No feature or matrix expansion; rebuild the corrected x86/x64 delivery with existing gates.

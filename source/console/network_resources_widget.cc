@@ -149,6 +149,10 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
 NetworkResourcesWidget::~NetworkResourcesWidget(){stop();QSettings s;
     s.setValue("NetworkResources/computers-v1",computers_->header()->saveState());
     s.setValue("NetworkResources/files-v2",files_->header()->saveState());s.setValue("NetworkResources/accounts-v1",accounts_->header()->saveState());}
+QString NetworkResourcesWidget::selectedKey()const {
+    const auto* item=computers_->currentItem();
+    return item?item->data(0,Qt::UserRole).toString():QString();
+}
 const InventoryTarget* NetworkResourcesWidget::target(const QString& key)const {
     for(const auto& t:targets_)if(t.key==key)return &t;
     for(const auto& t:directory_targets_)if(t.key==key)return &t;

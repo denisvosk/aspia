@@ -259,7 +259,7 @@ service probes, mobile monitoring, clipboard/session bridging or website redesig
 - Update Host on the computer whose snapshots will be opened; update Console for its UI fixes. Router behavior is unchanged by this patch. Windows 7 Explorer opening remains a manual acceptance step after installing this build.
 
 
-## Checkpoint 4943: shadow storage and workstation network handles
+## Checkpoint 4944: shadow storage and workstation network handles
 
 - Host/Console: shadow storage limit in GiB or a percentage of the source volume
   (converted to an explicit byte ceiling). The current storage association is kept;
