@@ -18,6 +18,7 @@
 
 #include "host/client_session_system_info.h"
 #include "host/monitor_service.h"
+#include "host/update_control.h"
 #include "base/task_runner.h"
 
 #include "base/logging.h"
@@ -34,7 +35,7 @@ namespace host {
 
 //--------------------------------------------------------------------------------------------------
 ClientSessionSystemInfo::ClientSessionSystemInfo(std::unique_ptr<base::TcpChannel> channel, std::shared_ptr<base::TaskRunner> runner)
-    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(runner), cleanup_(runner), network_resources_(runner), monitor_runner_(std::move(runner))
+    : ClientSession(proto::SESSION_TYPE_SYSTEM_INFO, std::move(channel)), diagnostics_(runner), cleanup_(runner), network_resources_(runner), network_diagnostics_(runner), shadow_copies_(runner), monitor_runner_(std::move(runner))
 {
     LOG(LS_INFO) << "Ctor";
 }
@@ -145,6 +146,21 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
         if (request.ByteSizeLong() <= 8192) onNetworkResourcesRequest(request.network_resources());
         return;
     }
+    else if (request.category() == "network-diagnostics.v1")
+    {
+        if (request.ByteSizeLong() <= 8192) onNetworkDiagnosticsRequest(request.network_diagnostics());
+        return;
+    }
+    else if (request.category() == "host-update.v1")
+    {
+        if (request.ByteSizeLong() <= 4096) onHostUpdateRequest(request.host_update());
+        return;
+    }
+    else if (request.category() == "shadow_copies.v1")
+    {
+        if (request.ByteSizeLong() <= 4096) onShadowCopiesRequest(request.shadow_copies());
+        return;
+    }
     else createSystemInfo(request, &system_info);
 
     sendMessage(proto::HOST_CHANNEL_ID_SESSION, system_info);
@@ -221,6 +237,113 @@ void ClientSessionSystemInfo::onNetworkResourcesRequest(const proto::system_info
             });
         })) return;
         Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
+}
+
+void ClientSessionSystemInfo::onNetworkDiagnosticsRequest(const proto::system_info::NetworkDiagnosticsRequest& query)
+{
+    using Request = proto::system_info::NetworkDiagnosticsRequest;
+    using Report = proto::system_info::NetworkDiagnosticsReport;
+    auto send = [this](Report report, bool completed = true) {
+        if (completed) network_diagnostics_inflight_ = false;
+
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("network-diagnostics.v1");
+        response.mutable_network_diagnostics()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (!((query.action() == Request::SNAPSHOT || query.action() == Request::RUN_TEST) && query.file_servers_size() <= 32)) {
+        Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
+    }
+    if (network_diagnostics_inflight_ || std::chrono::steady_clock::now() - last_network_diagnostics_request_ < std::chrono::seconds(1)) {
+        Report report; report.set_status(Report::BUSY); send(std::move(report), false); return;
+    }
+    network_diagnostics_inflight_ = true;
+    last_network_diagnostics_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (query.action() != 0)
+            LOG(LS_INFO) << "Administrative network_diagnostics action=" << query.action()
+                         << " Host user=" << userName() << " Router user=" << routerOperatorName() << " session=" << id();
+        if (network_diagnostics_.collect(query, [this, send](Report report) mutable {
+            authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                else if (report.status() == Report::UNKNOWN) report.set_status(Report::UNAVAILABLE);
+                send(std::move(report));
+            });
+        })) return;
+        Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
+}
+
+void ClientSessionSystemInfo::onShadowCopiesRequest(const proto::system_info::ShadowCopiesRequest& query)
+{
+    using Request = proto::system_info::ShadowCopiesRequest;
+    using Report = proto::system_info::ShadowCopiesReport;
+    auto send = [this](Report report, bool completed = true) {
+        if (completed) shadow_copies_inflight_ = false;
+        report.clear_local_explorer_path();
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("shadow_copies.v1");
+        response.mutable_shadow_copies()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (!(query.action() == Request::LIST || query.action() == Request::CREATE || query.action() == Request::SET_SCHEDULE)) {
+        Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
+    }
+    if (shadow_copies_inflight_ || std::chrono::steady_clock::now() - last_shadow_copies_request_ < std::chrono::seconds(1)) {
+        Report report; report.set_status(Report::BUSY); send(std::move(report), false); return;
+    }
+    shadow_copies_inflight_ = true;
+    last_shadow_copies_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (query.action() != 0)
+            LOG(LS_INFO) << "Administrative shadow_copies action=" << query.action()
+                         << " Host user=" << userName() << " Router user=" << routerOperatorName() << " session=" << id();
+        if (shadow_copies_.collect(query, [this, send](Report report) mutable {
+            authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                else if (report.status() == Report::UNKNOWN) report.set_status(Report::UNAVAILABLE);
+                send(std::move(report));
+            });
+        })) return;
+        Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
+}
+
+void ClientSessionSystemInfo::onHostUpdateRequest(const proto::system_info::HostUpdateRequest& query)
+{
+    using Request = proto::system_info::HostUpdateRequest;
+    using Report = proto::system_info::HostUpdateReport;
+    auto send = [this](Report report, bool completed = true) {
+        if (completed) host_update_inflight_ = false;
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category("host-update.v1");
+        response.mutable_host_update()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (query.action() != Request::QUERY && query.action() != Request::UPDATE) {
+        Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
+    }
+    if (host_update_inflight_ || std::chrono::steady_clock::now() - last_host_update_request_ < std::chrono::seconds(1)) {
+        Report report; report.set_status(Report::UNAVAILABLE); send(std::move(report), false); return;
+    }
+    host_update_inflight_ = true;
+    last_host_update_request_ = std::chrono::steady_clock::now();
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (query.action() == Request::UPDATE)
+            LOG(LS_INFO) << "Administrative Host update requested; Host user=" << userName()
+                         << " Router user=" << routerOperatorName() << " session=" << id();
+        const std::weak_ptr<int> lifetime = monitor_lifetime_;
+        UpdateControl::instance().request(query, monitor_runner_, [this, lifetime, send](Report report) mutable {
+            if (lifetime.expired()) return;
+            authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
+                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                send(std::move(report));
+            });
+        });
     });
 }
 

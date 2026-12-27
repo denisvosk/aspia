@@ -67,6 +67,15 @@ list(APPEND SOURCE_HOST_CORE
     input_injector.h
     integrity_check.cc
     integrity_check.h
+    network_diagnostics_collector.cc
+    network_diagnostics_collector.h
+    network_diagnostics_windows.cc
+    update_control.cc
+    update_control.h
+    shadow_copies_collector.cc
+    shadow_copies_collector.h
+    shadow_copies_windows.cc
+    shadow_copies_windows.h
     network_resources_collector.cc
     network_resources_collector.h
     network_resources_windows.cc
@@ -145,6 +154,8 @@ list(APPEND SOURCE_HOST_CORE_UI
     ui/connect_confirm_dialog.ui
     ui/host_main.cc
     ui/host_main.h
+    ui/shadow_copies_dialog.cc
+    ui/shadow_copies_dialog.h
     ui/main_window.cc
     ui/main_window.h
     ui/main_window.ui
@@ -185,12 +196,17 @@ if (WIN32)
         advapi32
         wevtapi
         wbemuuid
+        vssapi
+        taskschd
+        uuid
         oleaut32
         crypt32
         dbghelp
         dxgi
         d3d11
         imm32
+        wlanapi
+        winhttp
         iphlpapi
         netapi32
         setupapi
@@ -295,4 +311,15 @@ if(WIN32)
     target_link_libraries(aspia_cleanup_windows_tests PRIVATE aspia_base)
     add_test(NAME aspia_cleanup_windows_tests COMMAND aspia_cleanup_windows_tests)
     add_test(NAME aspia_monitor_native_tests COMMAND aspia_host_service --monitoring-self-test)
+endif()
+
+add_executable(aspia_shadow_copies_policy_tests ../common/shadow_copies_policy_unittest.cc)
+target_link_libraries(aspia_shadow_copies_policy_tests PRIVATE aspia_proto GTest::gtest_main)
+add_test(NAME aspia_shadow_copies_policy_tests COMMAND aspia_shadow_copies_policy_tests)
+add_executable(aspia_host_update_control_tests update_control.cc update_control_unittest.cc)
+target_link_libraries(aspia_host_update_control_tests PRIVATE aspia_proto aspia_base GTest::gtest_main)
+add_test(NAME aspia_host_update_control_tests COMMAND aspia_host_update_control_tests)
+if(WIN32)
+    add_test(NAME aspia_network_diagnostics_native_tests COMMAND aspia_host_service --network-diagnostics-self-test)
+    add_test(NAME aspia_shadow_copies_native_tests COMMAND aspia_host_service --shadow-copies-self-test)
 endif()

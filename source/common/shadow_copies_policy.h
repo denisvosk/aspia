@@ -1,0 +1,95 @@
+// Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef COMMON_SHADOW_COPIES_POLICY_H
+#define COMMON_SHADOW_COPIES_POLICY_H
+#include "proto/shadow_copies.pb.h"
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <string_view>
+namespace common::shadow_copies {
+constexpr size_t kMaxRequestBytes = 512;
+constexpr size_t kMaxResponseBytes = 2 * 1024 * 1024;
+constexpr int kMaxVolumes = 128;
+constexpr int kMaxSnapshots = 4096;
+constexpr int kReadTimeoutSeconds = 45;
+constexpr int kCreateTimeoutSeconds = 180;
+inline bool guid(std::string_view value) {
+    if (value.size() != 38 || value.front() != '{' || value.back() != '}') return false;
+    for (size_t i = 1; i < 37; ++i) {
+        if (i == 9 || i == 14 || i == 19 || i == 24) { if (value[i] != '-') return false; }
+        else if (!((value[i] >= '0' && value[i] <= '9') || (value[i] >= 'a' && value[i] <= 'f') ||
+            (value[i] >= 'A' && value[i] <= 'F'))) return false;
+    }
+    return value != "{00000000-0000-0000-0000-000000000000}";
+}
+inline std::string canonicalGuid(std::string value) {
+    if (!guid(value)) return {};
+    for (auto& ch : value) if (ch >= 'A' && ch <= 'F') ch += 'a' - 'A';
+    return value;
+}
+inline std::string volumePath(std::string_view id) {
+    return guid(id) ? "\\\\?\\Volume" + canonicalGuid(std::string(id)) + "\\" : std::string();
+}
+inline bool valid(const proto::system_info::ShadowCopiesRequest& request, bool local) {
+    using R = proto::system_info::ShadowCopiesRequest;
+    if (request.ByteSizeLong() > kMaxRequestBytes || request.hour() > 23 || request.minute() > 59) return false;
+    switch (request.action()) {
+        case R::LIST: return request.volume_id().empty() && request.snapshot_id().empty() &&
+            !request.enabled() && !request.hour() && !request.minute();
+        case R::CREATE: return guid(request.volume_id()) && request.snapshot_id().empty() &&
+            !request.enabled() && !request.hour() && !request.minute();
+        case R::SET_SCHEDULE: return guid(request.volume_id()) && request.snapshot_id().empty();
+        case R::OPEN_LOCAL: return local && guid(request.volume_id()) && guid(request.snapshot_id()) &&
+            !request.enabled() && !request.hour() && !request.minute();
+        default: return false;
+    }
+}
+inline bool mutation(const proto::system_info::ShadowCopiesRequest& request) {
+    return request.action() == proto::system_info::ShadowCopiesRequest::CREATE ||
+        request.action() == proto::system_info::ShadowCopiesRequest::SET_SCHEDULE;
+}
+inline int timeoutSeconds(const proto::system_info::ShadowCopiesRequest& request) {
+    return request.action() == proto::system_info::ShadowCopiesRequest::CREATE ? kCreateTimeoutSeconds : kReadTimeoutSeconds;
+}
+inline std::string encode(const proto::system_info::ShadowCopiesRequest& request) {
+    if (!valid(request, true)) return {};
+    constexpr char digits[] = "0123456789abcdef";
+    std::string text;
+    for (unsigned char ch : request.SerializeAsString()) { text += digits[ch >> 4]; text += digits[ch & 15]; }
+    // Empty proto is the valid LIST request; use one canonical encoded action.
+    return text.empty() ? "0800" : text;
+}
+inline bool decode(std::string_view text, proto::system_info::ShadowCopiesRequest* request) {
+    if (!request || text.empty() || text.size() > kMaxRequestBytes * 2 || text.size() % 2) return false;
+    const auto digit = [](char ch) { return ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1; };
+    std::string bytes;
+    for (size_t i = 0; i < text.size(); i += 2) {
+        const int hi = digit(text[i]), lo = digit(text[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        bytes += static_cast<char>((hi << 4) | lo);
+    }
+    return request->ParseFromString(bytes) && valid(*request, true);
+}
+inline bool dailyTime(std::string_view boundary, unsigned* hour, unsigned* minute) {
+    if (!hour || !minute || boundary.size() != 19 || boundary.substr(0, 11) != "2000-01-01T" ||
+        boundary[13] != ':' || boundary.substr(16) != ":00") return false;
+    for (const int index : {11,12,14,15}) if (boundary[index] < '0' || boundary[index] > '9') return false;
+    const auto h = static_cast<unsigned>((boundary[11] - '0') * 10 + boundary[12] - '0');
+    const auto m = static_cast<unsigned>((boundary[14] - '0') * 10 + boundary[15] - '0');
+    if (h > 23 || m > 59) return false;
+    *hour = h; *minute = m; return true;
+}
+inline proto::system_info::ShadowCopiesReport helperFailure(const proto::system_info::ShadowCopiesRequest& request) {
+    proto::system_info::ShadowCopiesReport report;
+    report.set_status(proto::system_info::ShadowCopiesReport::FAILED);
+    report.set_error_code("helper_failed_or_timed_out");
+    report.set_mutation_outcome_unknown(mutation(request));
+    return report;
+}
+inline bool snapshotDevice(std::string_view value) {
+    constexpr std::string_view prefix = "\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy";
+    if (value.substr(0, prefix.size()) != prefix || value.size() <= prefix.size() || value.size() > prefix.size() + 10) return false;
+    return std::all_of(value.begin() + prefix.size(), value.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+}
+#endif

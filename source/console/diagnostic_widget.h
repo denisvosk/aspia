@@ -36,6 +36,8 @@ signals:
     void resultChanged(const QString& key);
     void endpointSelected(const QString& key);
     void connectRequested(const QString& key);
+    void updateHostRequested(const QString& key);
+    void shadowCopiesRequested(const QString& key);
     void refreshRequested();
 private:
     struct Work {

@@ -26,6 +26,7 @@
 #include "host/ui/application.h"
 #include "host/ui/check_password_dialog.h"
 #include "host/ui/config_dialog.h"
+#include "host/ui/shadow_copies_dialog.h"
 #include "host/ui/main_window.h"
 #include "host/ui/settings_util.h"
 #include "common/ui/update_dialog.h"
@@ -275,6 +276,21 @@ int hostMain(int argc, char* argv[])
         {
             return 1;
         }
+    }
+    else if (command_line.hasSwitch(u"shadow-copies"))
+    {
+#if defined(OS_WIN)
+        if (!base::win::isProcessElevated()) return 1;
+        if (host::SystemSettings().passwordProtection())
+        {
+            host::CheckPasswordDialog password;
+            if (password.exec() != host::CheckPasswordDialog::Accepted) return 1;
+        }
+        host::ShadowCopiesDialog dialog;
+        dialog.exec();
+#else
+        return 1;
+#endif
     }
     else if (command_line.hasSwitch(u"update"))
     {

@@ -40,8 +40,11 @@ protected:
     void onSessionMessageWritten(uint8_t channel_id, size_t pending) final;
 
 private:
-    void readConnectionRequest(const proto::ConnectionRequest& request);
-    void readCheckHostStatus(const proto::CheckHostStatus& check_host_status);
+    bool authorization_revoked_ = false;
+    void readConnectionRequest(const proto::ConnectionRequest& request,
+                               bool administrative_operator);
+    void readCheckHostStatus(const proto::CheckHostStatus& check_host_status,
+                            bool administrative_details);
 
     DISALLOW_COPY_AND_ASSIGN(SessionClient);
 };

@@ -1065,6 +1065,21 @@ Windows error %1: %2</source><translation>
         <source>If you exit from Aspia, it will not be possible to connect to this computer until you turn on the computer or Aspia again manually. Do you really want to exit the application?</source>
         <translation>Если вы выйдите из Aspia, то вы не сможете подключиться к этому компьютеру пока вы снова не включите компьютер или Aspia вручную. Вы действительно хотите выйти из приложения?</translation>
     </message>
+    <message><source>Architecture</source><translation>Разрядность</translation></message>
+    <message><source>CPU</source><translation>Процессор</translation></message>
+    <message><source>Cannot open shadow copy management</source><translation>Не удалось открыть управление теневыми копиями</translation></message>
+    <message><source>Cores</source><translation>Ядер</translation></message>
+    <message><source>Manage shadow copies of the selected computer...</source><translation>Управление теневыми копиями выбранного компьютера…</translation></message>
+    <message><source>Media</source><translation>Носитель</translation></message>
+    <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
+    <message><source>Physical cores</source><translation>Физических ядер</translation></message>
+    <message><source>RAM</source><translation>ОЗУ</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>Shadow copies...</source><translation>Теневые копии…</translation></message>
+    <message><source>Threads</source><translation>Потоков</translation></message>
+    <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
+    <message><source>Volume label</source><translation>Метка тома</translation></message>
 </context>
 <context>
     <name>host::NotifierWindow</name>
@@ -1186,5 +1201,127 @@ Windows error %1: %2</source><translation>
     </message>
     <message><source>Also requires System information permission. Disabled for new accounts.</source><translation>Также требуется разрешение «Системная информация». Для новых пользователей выключено.</translation></message>
     <message><source>Read administrative diagnostics and event logs</source><translation>Чтение административной диагностики и журналов событий</translation></message>
+</context>
+<context>
+    <name>qt_base::ShadowCopiesWidget</name>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Allocated</source><translation>Выделено</translation></message>
+    <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
+    <message><source>Apply schedule</source><translation>Сохранить расписание</translation></message>
+    <message><source>Aspia schedule</source><translation>Расписание Aspia</translation></message>
+    <message><source>B</source><translation>Б</translation></message>
+    <message><source>Copies</source><translation>Копий</translation></message>
+    <message><source>Copies: %1</source><translation>Копий: %1</translation></message>
+    <message><source>Could not open the snapshot. Its original file permissions still apply.</source><translation>Не удалось открыть копию. Сохраняются исходные права доступа к файлам.</translation></message>
+    <message><source>Create a copy of the selected volume now? Open databases may require their own backup tools.</source><translation>Создать копию выбранного тома? Для открытых баз данных может требоваться штатное резервное копирование.</translation></message>
+    <message><source>Create now</source><translation>Создать сейчас</translation></message>
+    <message><source>Create shadow copy</source><translation>Создать теневую копию</translation></message>
+    <message><source>Created</source><translation>Создан</translation></message>
+    <message><source>Creating shadow copy...</source><translation>Создание теневой копии…</translation></message>
+    <message><source>Daily %1</source><translation>Ежедневно %1</translation></message>
+    <message><source>Daily at</source><translation>Ежедневно в</translation></message>
+    <message><source>GB</source><translation>ГБ</translation></message>
+    <message><source>Host local time</source><translation>Местное время компьютера</translation></message>
+    <message><source>Invalid request</source><translation>Неверный запрос</translation></message>
+    <message><source>KB</source><translation>КБ</translation></message>
+    <message><source>Label</source><translation>Метка</translation></message>
+    <message><source>Last Aspia task result: 0x%1</source><translation>Результат задания Aspia: 0x%1</translation></message>
+    <message><source>List limit reached</source><translation>Достигнут лимит списка</translation></message>
+    <message><source>MB</source><translation>МБ</translation></message>
+    <message><source>No label</source><translation>Без метки</translation></message>
+    <message><source>Not allocated</source><translation>Не выделено</translation></message>
+    <message><source>Open in Explorer</source><translation>Открыть в Проводнике</translation></message>
+    <message><source>Partial data</source><translation>Неполные данные</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
+    <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
+    <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>
+    <message><source>Shadow copy created</source><translation>Теневая копия создана</translation></message>
+    <message><source>Snapshot ID</source><translation>ID копии</translation></message>
+    <message><source>Snapshot list is incomplete</source><translation>Список копий неполный</translation></message>
+    <message><source>Snapshot opened read-only</source><translation>Копия открыта для чтения</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Storage is shared by all copies of a volume. Disabling the schedule keeps existing copies. Windows manages retention.</source><translation>Место общее для копий тома. Отключение расписания сохраняет копии. Хранением управляет Windows.</translation></message>
+    <message><source>TB</source><translation>ТБ</translation></message>
+    <message><source>The result is unknown. Refresh before repeating the operation.</source><translation>Результат неизвестен. Обновите список перед повтором.</translation></message>
+    <message><source>Type</source><translation>Тип</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Unlimited</source><translation>Без ограничений</translation></message>
+    <message><source>Used</source><translation>Занято</translation></message>
+    <message><source>Volume</source><translation>Том</translation></message>
+    <message><source>With application writers</source><translation>С участием приложений</translation></message>
+    <message><source>Without application writers</source><translation>Без участия приложений</translation></message>
+    <message><source>Working...</source><translation>Выполняется…</translation></message>
+    <message><source>Available</source><translation>Доступно</translation></message>
+    <message><source>Limit</source><translation>Лимит</translation></message>
+    <message><source>Off</source><translation>Выключено</translation></message>
+    <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
+    <message><source>Unavailable</source><translation>Недоступно</translation></message>
+    <message><source>Updated</source><translation>Обновлено</translation></message>
+</context>
+<context>
+    <name>ShadowCopiesWidget</name>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Allocated</source><translation>Выделено</translation></message>
+    <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
+    <message><source>Apply schedule</source><translation>Сохранить расписание</translation></message>
+    <message><source>Aspia schedule</source><translation>Расписание Aspia</translation></message>
+    <message><source>B</source><translation>Б</translation></message>
+    <message><source>Copies</source><translation>Копий</translation></message>
+    <message><source>Copies: %1</source><translation>Копий: %1</translation></message>
+    <message><source>Could not open the snapshot. Its original file permissions still apply.</source><translation>Не удалось открыть копию. Сохраняются исходные права доступа к файлам.</translation></message>
+    <message><source>Create a copy of the selected volume now? Open databases may require their own backup tools.</source><translation>Создать копию выбранного тома? Для открытых баз данных может требоваться штатное резервное копирование.</translation></message>
+    <message><source>Create now</source><translation>Создать сейчас</translation></message>
+    <message><source>Create shadow copy</source><translation>Создать теневую копию</translation></message>
+    <message><source>Created</source><translation>Создан</translation></message>
+    <message><source>Creating shadow copy...</source><translation>Создание теневой копии…</translation></message>
+    <message><source>Daily %1</source><translation>Ежедневно %1</translation></message>
+    <message><source>Daily at</source><translation>Ежедневно в</translation></message>
+    <message><source>GB</source><translation>ГБ</translation></message>
+    <message><source>Host local time</source><translation>Местное время компьютера</translation></message>
+    <message><source>Invalid request</source><translation>Неверный запрос</translation></message>
+    <message><source>KB</source><translation>КБ</translation></message>
+    <message><source>Label</source><translation>Метка</translation></message>
+    <message><source>Last Aspia task result: 0x%1</source><translation>Результат задания Aspia: 0x%1</translation></message>
+    <message><source>List limit reached</source><translation>Достигнут лимит списка</translation></message>
+    <message><source>MB</source><translation>МБ</translation></message>
+    <message><source>No label</source><translation>Без метки</translation></message>
+    <message><source>Not allocated</source><translation>Не выделено</translation></message>
+    <message><source>Open in Explorer</source><translation>Открыть в Проводнике</translation></message>
+    <message><source>Partial data</source><translation>Неполные данные</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
+    <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
+    <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>
+    <message><source>Shadow copy created</source><translation>Теневая копия создана</translation></message>
+    <message><source>Snapshot ID</source><translation>ID копии</translation></message>
+    <message><source>Snapshot list is incomplete</source><translation>Список копий неполный</translation></message>
+    <message><source>Snapshot opened read-only</source><translation>Копия открыта для чтения</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Storage is shared by all copies of a volume. Disabling the schedule keeps existing copies. Windows manages retention.</source><translation>Место общее для копий тома. Отключение расписания сохраняет копии. Хранением управляет Windows.</translation></message>
+    <message><source>TB</source><translation>ТБ</translation></message>
+    <message><source>The result is unknown. Refresh before repeating the operation.</source><translation>Результат неизвестен. Обновите список перед повтором.</translation></message>
+    <message><source>Type</source><translation>Тип</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Unlimited</source><translation>Без ограничений</translation></message>
+    <message><source>Used</source><translation>Занято</translation></message>
+    <message><source>Volume</source><translation>Том</translation></message>
+    <message><source>With application writers</source><translation>С участием приложений</translation></message>
+    <message><source>Without application writers</source><translation>Без участия приложений</translation></message>
+    <message><source>Working...</source><translation>Выполняется…</translation></message>
+    <message><source>Available</source><translation>Доступно</translation></message>
+    <message><source>Limit</source><translation>Лимит</translation></message>
+    <message><source>Off</source><translation>Выключено</translation></message>
+    <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
+    <message><source>Unavailable</source><translation>Недоступно</translation></message>
+    <message><source>Updated</source><translation>Обновлено</translation></message>
+</context>
+<context>
+    <name>host::ShadowCopiesDialog</name>
+    <message><source>Operation in progress</source><translation>Операция выполняется</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>The operation may still finish. Close this window?</source><translation>Операция ещё может завершиться. Закрыть окно?</translation></message>
 </context>
 </TS>

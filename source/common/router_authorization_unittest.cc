@@ -1,6 +1,9 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "common/router_authorization.h"
+#include "common/router_session_policy.h"
+#include "common/host_session_policy.h"
+#include "common/update_staging_policy.h"
 #include <gtest/gtest.h>
 
 namespace common {
@@ -90,5 +93,83 @@ TEST(RouterAuthorization, BoundedIdleLifetimeAndCapacity) {
     }
     EXPECT_FALSE(grants.issue(42, token, user, user, now));
     EXPECT_TRUE(grants.issue(42, token, user, user, now + std::chrono::minutes(11)));
+}
+
+TEST(RouterSessionPolicy, LegacyManagementOnlyAdministratorRemainsSupported) {
+    auto management = admin(); management.sessions = proto::ROUTER_SESSION_ADMIN;
+    EXPECT_TRUE(currentRouterSessionAllowed(management, management, proto::ROUTER_SESSION_ADMIN));
+    EXPECT_FALSE(currentRouterSessionAllowed(management, management, proto::ROUTER_SESSION_CLIENT));
+    RouterAuthorizationGrants grants;
+    EXPECT_FALSE(grants.issue(42, token, management, management));
+}
+
+TEST(RouterSessionPolicy, RevokedAdministratorKeepsOnlyCurrentlyAllowedClientPresence) {
+    const auto authenticated = admin(); auto current = authenticated;
+    current.sessions = proto::ROUTER_SESSION_CLIENT;
+    EXPECT_TRUE(currentRouterSessionAllowed(authenticated, current, proto::ROUTER_SESSION_CLIENT));
+    EXPECT_FALSE(currentRouterSessionAllowed(authenticated, current, proto::ROUTER_SESSION_ADMIN));
+    current.flags = 0;
+    EXPECT_FALSE(currentRouterSessionAllowed(authenticated, current, proto::ROUTER_SESSION_CLIENT));
+    EXPECT_FALSE(currentRouterSessionAllowed(authenticated, base::User(), proto::ROUTER_SESSION_ADMIN));
+}
+
+TEST(RouterSessionPolicy, AccountReplacementAndCredentialChangesRequireNewAuthentication) {
+    const auto authenticated = admin();
+    for (unsigned change = 0; change < 5; ++change) {
+        auto current = authenticated;
+        if (change == 0) ++current.entry_id;
+        if (change == 1) current.name = u"replacement";
+        if (change == 2) current.salt.push_back(99);
+        if (change == 3) current.verifier.push_back(99);
+        if (change == 4) current.group = "new-group";
+        EXPECT_FALSE(currentRouterSessionAllowed(authenticated, current, proto::ROUTER_SESSION_ADMIN));
+        EXPECT_FALSE(currentRouterSessionAllowed(authenticated, current, proto::ROUTER_SESSION_CLIENT));
+    }
+}
+
+TEST(RouterSessionPolicy, OrdinarySessionCannotGainAdministrativeDetailsFromDatabasePromotion) {
+    auto authenticated = admin(); authenticated.sessions = proto::ROUTER_SESSION_CLIENT;
+    const auto promoted = admin();
+    EXPECT_TRUE(currentRouterSessionAllowed(authenticated, promoted, proto::ROUTER_SESSION_CLIENT));
+    EXPECT_FALSE(currentRouterSessionAllowed(authenticated, promoted, proto::ROUTER_SESSION_ADMIN));
+    EXPECT_FALSE(currentRouterSessionAllowed(promoted, promoted, 0));
+    EXPECT_FALSE(currentRouterSessionAllowed(promoted, promoted, proto::ROUTER_SESSION_HOST));
+    EXPECT_FALSE(currentRouterSessionAllowed(base::User(), promoted, proto::ROUTER_SESSION_ADMIN));
+}
+
+TEST(HostSessionPolicy, RechecksBothHostAccountAndRouterRights) {
+    auto authenticated = admin(); authenticated.entry_id = 0;
+    authenticated.sessions = 8; // SYSTEM_INFO, independent of Router role bits.
+    auto current = authenticated;
+    EXPECT_TRUE(currentHostAdministrativeUserAllowed(authenticated, current, true));
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(authenticated, current, false));
+    current.flags = 0;
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(authenticated, current, true));
+    current = authenticated; current.sessions = 1;
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(authenticated, current, true));
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(authenticated, base::User(), true));
+    auto unprivileged = authenticated; unprivileged.sessions = 1;
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(unprivileged, authenticated, true));
+}
+
+TEST(HostSessionPolicy, CredentialRotationOrReplacementNeedsNewConnection) {
+    auto authenticated = admin(); authenticated.entry_id = 0; authenticated.sessions = 8;
+    for (unsigned change = 0; change < 4; ++change) {
+        auto current = authenticated;
+        if (change == 0) current.name = u"replacement";
+        if (change == 1) current.group = "new-group";
+        if (change == 2) current.salt.push_back(99);
+        if (change == 3) current.verifier.push_back(99);
+        EXPECT_FALSE(currentHostAdministrativeUserAllowed(authenticated, current, true));
+    }
+    EXPECT_FALSE(currentHostAdministrativeUserAllowed(base::User(), authenticated, true));
+}
+
+TEST(UpdateStagingPolicy, CleanupCannotSelectOtherFilesOrPaths) {
+    EXPECT_TRUE(isOwnedUpdateStagingName(L"aspia-host-0123456789abcdef0123456789abcdef.msi"));
+    for (const auto* name : { L"aspia-host-.msi", L"other.msi", L"aspia-host-0123456789abcdef0123456789abcdef.msi.bak",
+        L"../aspia-host-0123456789abcdef0123456789abcdef.msi", L"aspia-host-0123456789abcdef0123456789abcdeg.msi",
+        L"aspia-host-0123456789abcdef0123456789abcdef.msi:stream", L"ASPIA-HOST-0123456789abcdef0123456789abcdef.msi" })
+        EXPECT_FALSE(isOwnedUpdateStagingName(name));
 }
 }

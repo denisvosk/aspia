@@ -30,6 +30,9 @@
 #include "host/diagnostic_collector.h"
 #include "host/cleanup_service.h"
 #include "host/network_resources_collector.h"
+#include "host/network_diagnostics_collector.h"
+#include "host/shadow_copies_collector.h"
+#include "host/shadow_copies_windows.h"
 #include "host/monitor_service.h"
 #include "host/host_key_storage.h"
 #include "host/service.h"
@@ -309,6 +312,16 @@ int hostServiceMain(int argc, wchar_t* argv[])
         return integrityCheck() ? runNetworkResourcesCollectorProcess() : 1;
     if (command_line->hasSwitch(u"network-resources-self-test"))
         return integrityCheck() ? runNetworkResourcesSelfTest() : 1;
+    if (command_line->hasSwitch(u"network-diagnostics-stdout"))
+        return integrityCheck() ? runNetworkDiagnosticsCollectorProcess() : 1;
+    if (command_line->hasSwitch(u"network-diagnostics-self-test"))
+        return integrityCheck() ? runNetworkDiagnosticsSelfTest() : 1;
+    if (command_line->hasSwitch(u"shadow-copies-stdout"))
+        return integrityCheck() ? runShadowCopiesCollectorProcess() : 1;
+    if (command_line->hasSwitch(u"shadow-copies-self-test"))
+        return integrityCheck() ? runShadowCopiesSelfTest() : 1;
+    if (command_line->hasSwitch(u"shadow-copy-create"))
+        return integrityCheck() ? runScheduledShadowCopyCreate() : 1;
     if (command_line->hasSwitch(u"inventory-stdout"))
         return integrityCheck() ? runInventoryCollectorProcess() : 1;
 

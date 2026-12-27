@@ -112,6 +112,14 @@ message User
     bytes verifier  = 5;
     uint32 sessions = 6;
     uint32 flags    = 7;
+    // Output-only. Retained confirmed desktop sessions, keyed by verified Router login name.
+    // Unknown on older Routers. Not an account-lifetime count; names may be reused or renamed.
+    bool remote_session_stats_known = 8;
+    int64 remote_session_last_started_at = 9;
+    uint64 remote_session_count = 10;
+    uint64 remote_session_count_30_days = 11;
+    int64 remote_session_first_record_at = 12;
+    bool remote_session_stats_by_name = 13;
 }
 
 message UserListRequest

@@ -18,6 +18,10 @@ namespace host {
 // Internal service-executable mode: writes one bounded protobuf to inherited stdout.
 int runInventoryCollectorProcess();
 
+// Only call inside a bounded helper process; storage drivers can block.
+// A diagnostics snapshot has no Router host identity and is not an InventoryStore row.
+proto::InventorySnapshot collectDiagnosticInventory(bool include_storage);
+
 // Collects hardware in a disposable helper process with a 60 second deadline on Windows.
 // One collection can be in flight; faulty storage drivers cannot stall the service thread.
 // Completion is posted to the supplied runner and is suppressed after destruction.

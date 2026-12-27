@@ -1265,6 +1265,14 @@
     <message><source>User</source><translation>Пользователь</translation></message>
     <message><source>Enabled</source><translation>Включена</translation></message>
     <message><source>Disabled</source><translation>Отключена</translation></message>
+    <message><source>Confirmed remote desktop sessions in the retained Router journal.</source><translation>Успешные удалённые сеансы по сохранённому журналу Router.</translation></message>
+    <message><source>First record: %1</source><translation>Первая запись: %1</translation></message>
+    <message><source>History of this login name. Renaming or recreating an account may split or combine its history.</source><translation>История привязана к имени учётки. Переименование или повторное создание может разделить или объединить историю.</translation></message>
+    <message><source>Last 30 days</source><translation>За 30 дней</translation></message>
+    <message><source>Last session</source><translation>Последний сеанс</translation></message>
+    <message><source>Session statistics are unavailable from this Router.</source><translation>Статистика сеансов Router недоступна.</translation></message>
+    <message><source>Total (journal)</source><translation>Всего</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
 </context>
 <context>
     <name>RouterStatusDialog</name>
@@ -4078,6 +4086,14 @@
         <source>Session journal</source>
         <translation>Журнал сеансов</translation>
     </message>
+    <message><source>Confirmed remote desktop sessions in the retained Router journal.</source><translation>Успешные удалённые сеансы по сохранённому журналу Router.</translation></message>
+    <message><source>First record: %1</source><translation>Первая запись: %1</translation></message>
+    <message><source>History of this login name. Renaming or recreating an account may split or combine its history.</source><translation>История привязана к имени учётки. Переименование или повторное создание может разделить или объединить историю.</translation></message>
+    <message><source>Last 30 days</source><translation>За 30 дней</translation></message>
+    <message><source>Last session</source><translation>Последний сеанс</translation></message>
+    <message><source>Session statistics are unavailable from this Router.</source><translation>Статистика сеансов Router недоступна.</translation></message>
+    <message><source>Total (journal)</source><translation>Всего</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
 </context>
 <context>
     <name>client::RouterStatusDialog</name>

@@ -13,6 +13,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <algorithm>
+#include <cmath>
 
 namespace console {
 namespace {
@@ -92,6 +93,46 @@ QJsonObject diagnosticPage(const proto::system_info::DiagnosticsReport& r) {
     page.insert(QStringLiteral("oldest_retained_record"), QString::number(r.oldest_record()));
     page.insert(QStringLiteral("newest_matching_record_in_page"), QString::number(r.newest_record()));
     page.insert(QStringLiteral("note"), QString::fromStdString(r.note()));
+    if (r.has_inventory() && r.inventory().collected_at() > 0) {
+        const auto& source = r.inventory();
+        QJsonObject inventory;
+        inventory.insert(QStringLiteral("collected_at_utc"), QString::number(source.collected_at()));
+        inventory.insert(QStringLiteral("cpu_model"), QString::fromStdString(source.cpu_model()));
+        inventory.insert(QStringLiteral("cpu_cores"), static_cast<qint64>(source.cpu_cores()));
+        inventory.insert(QStringLiteral("cpu_threads"), static_cast<qint64>(source.cpu_threads()));
+        inventory.insert(QStringLiteral("ram_bytes"), QString::number(source.ram_bytes()));
+        inventory.insert(QStringLiteral("ram_source"), QString::fromStdString(source.ram_source()));
+        inventory.insert(QStringLiteral("os_name"), QString::fromStdString(source.os_name()));
+        inventory.insert(QStringLiteral("os_version"), QString::fromStdString(source.os_version()));
+        inventory.insert(QStringLiteral("os_arch"), QString::fromStdString(source.os_arch()));
+        inventory.insert(QStringLiteral("collection_note"), QString::fromStdString(source.collection_note()));
+        QJsonArray volumes, disks;
+        for (const auto& source_volume : source.volumes()) {
+            QJsonObject volume;
+            volume.insert(QStringLiteral("path"), QString::fromStdString(source_volume.path()));
+            volume.insert(QStringLiteral("file_system"), QString::fromStdString(source_volume.file_system()));
+            volume.insert(QStringLiteral("volume_label"), QString::fromStdString(source_volume.volume_label()));
+            volume.insert(QStringLiteral("volume_label_known"), source_volume.volume_label_known());
+            volume.insert(QStringLiteral("disk_mapping_complete"), source_volume.disk_mapping_complete());
+            volume.insert(QStringLiteral("system_volume"), source_volume.system_volume());
+            volume.insert(QStringLiteral("total_bytes"), QString::number(source_volume.total_bytes()));
+            volume.insert(QStringLiteral("free_bytes"), QString::number(source_volume.free_bytes()));
+            QJsonArray numbers;
+            for (const auto number : source_volume.disk_numbers()) numbers.append(static_cast<qint64>(number));
+            volume.insert(QStringLiteral("disk_numbers"), numbers); volumes.append(volume);
+        }
+        for (const auto& source_disk : source.disks()) {
+            QJsonObject disk;
+            disk.insert(QStringLiteral("device_number"), static_cast<qint64>(source_disk.device_number()));
+            disk.insert(QStringLiteral("model"), QString::fromStdString(source_disk.model()));
+            disk.insert(QStringLiteral("media"), source_disk.media());
+            disk.insert(QStringLiteral("media_evidence"), QString::fromStdString(source_disk.media_evidence()));
+            disk.insert(QStringLiteral("bus_type"), static_cast<qint64>(source_disk.bus_type()));
+            disks.append(disk);
+        }
+        inventory.insert(QStringLiteral("volumes"), volumes); inventory.insert(QStringLiteral("disks"), disks);
+        page.insert(QStringLiteral("inventory"), inventory);
+    }
     QJsonArray checks, events;
     for (const auto& c : r.checks()) {
         QJsonObject o;
@@ -114,12 +155,99 @@ QJsonObject diagnosticPage(const proto::system_info::DiagnosticsReport& r) {
     page.insert(QStringLiteral("checks"), checks); page.insert(QStringLiteral("events"), events);
     return page;
 }
+QJsonObject diagnosticInventory(const QJsonObject& result) {
+    if (result.value(QStringLiteral("permission_denied")).toBool()) return {};
+    QJsonObject inventory; qint64 collected = 0;
+    for (const auto& item : result.value(QStringLiteral("pages")).toArray()) {
+        const auto page = item.toObject();
+        if (page.value(QStringLiteral("status")).toInt() == proto::system_info::DiagnosticsReport::ACCESS_DENIED)
+            return {};
+        if (page.value(QStringLiteral("channel")).toInt() != 0) continue;
+        const auto candidate = page.value(QStringLiteral("inventory")).toObject();
+        const qint64 stamp = candidate.value(QStringLiteral("collected_at_utc")).toString().toLongLong();
+        if (stamp > collected) { inventory = candidate; collected = stamp; }
+    }
+    return inventory;
+}
+QString diagnosticInventoryValue(const QJsonObject& inventory, const QString& key) {
+    const auto unknown = []() { return QCoreApplication::translate("Diagnostics", "No data"); };
+    if (key == QStringLiteral("cpu_cores") || key == QStringLiteral("cpu_threads")) {
+        const auto count = inventory.value(key).toDouble();
+        return count > 0 && count <= 4294967295. && count == std::floor(count) ?
+            QString::number(static_cast<quint64>(count)) : unknown();
+    }
+    if (key == QStringLiteral("ram_bytes")) {
+        const auto bytes = inventory.value(key).toString().toULongLong();
+        if (!bytes) return unknown();
+        const auto text = displayBytes(bytes);
+        return inventory.value(QStringLiteral("ram_source")).toString() == QStringLiteral("usable_physical_memory") ?
+            QCoreApplication::translate("Diagnostics", "%1 usable").arg(text) : text;
+    }
+    const auto value = inventory.value(key).toString();
+    if (key == QStringLiteral("os_arch")) {
+        if (value.compare(QStringLiteral("AMD64"), Qt::CaseInsensitive) == 0) return QStringLiteral("x64");
+        if (value.compare(QStringLiteral("X86"), Qt::CaseInsensitive) == 0) return QStringLiteral("x86");
+    }
+    return value.isEmpty() ? unknown() : value;
+}
+QJsonObject diagnosticVolume(const QJsonObject& inventory, const QString& check_key) {
+    auto normal = [](QString path) {
+        path.replace(QLatin1Char('/'), QLatin1Char('\\'));
+        while (path.endsWith(QLatin1Char('\\'))) path.chop(1);
+        return path.toCaseFolded();
+    };
+    const bool system = check_key == QStringLiteral("system_disk");
+    if (!system && !check_key.startsWith(QStringLiteral("disk:"))) return {};
+    const auto path = normal(check_key.mid(5));
+    QJsonObject result; int matches = 0;
+    for (const auto& item : inventory.value(QStringLiteral("volumes")).toArray()) {
+        const auto volume = item.toObject();
+        if (system ? volume.value(QStringLiteral("system_volume")).toBool() :
+            normal(volume.value(QStringLiteral("path")).toString()) == path) {
+            result = volume; ++matches;
+        }
+    }
+    return matches == 1 ? result : QJsonObject();
+}
+QString diagnosticVolumeLabel(const QJsonObject& volume) {
+    if (!volume.value(QStringLiteral("volume_label_known")).toBool())
+        return QCoreApplication::translate("Diagnostics", "Unknown");
+    const auto label = volume.value(QStringLiteral("volume_label")).toString();
+    return label.isEmpty() ? QCoreApplication::translate("Diagnostics", "No label") : label;
+}
+QString diagnosticVolumeMedia(const QJsonObject& inventory, const QJsonObject& volume) {
+    const auto unknown = []() { return QCoreApplication::translate("Diagnostics", "Unknown"); };
+    if (!volume.value(QStringLiteral("disk_mapping_complete")).toBool()) return unknown();
+    QSet<quint32> numbers;
+    for (const auto& item : volume.value(QStringLiteral("disk_numbers")).toArray()) {
+        const double value = item.toDouble(-1);
+        if (value < 0 || value > 4294967295. || value != std::floor(value)) return unknown();
+        numbers.insert(static_cast<quint32>(value));
+    }
+    if (numbers.size() > 1) return QCoreApplication::translate("Diagnostics", "Multiple disks");
+    if (numbers.size() != 1) return unknown();
+    QJsonObject match; int count = 0;
+    for (const auto& item : inventory.value(QStringLiteral("disks")).toArray()) {
+        const auto disk = item.toObject();
+        if (disk.value(QStringLiteral("device_number")).toDouble(-1) == *numbers.cbegin()) {
+            match = disk; ++count;
+        }
+    }
+    if (count != 1) return unknown();
+    const int media = match.value(QStringLiteral("media")).toInt();
+    // Only the collector's storage-driver evidence is accepted, never a model-name guess.
+    if (match.value(QStringLiteral("media_evidence")).toString().isEmpty()) return unknown();
+    if (media == proto::InventoryDisk::SSD) return QStringLiteral("SSD");
+    if (media == proto::InventoryDisk::HDD) return QStringLiteral("HDD");
+    return unknown();
+}
 QJsonObject diagnosticMergeAttempt(const QJsonObject& previous, QJsonObject attempt) {
     QJsonArray denied_pages;
     for (const auto& item : attempt.value(QStringLiteral("pages")).toArray()) {
         auto page = item.toObject();
         if (page.value(QStringLiteral("status")).toInt() == proto::system_info::DiagnosticsReport::ACCESS_DENIED) {
             page.remove(QStringLiteral("checks")); page.remove(QStringLiteral("events"));
+            page.remove(QStringLiteral("inventory"));
             denied_pages.append(page);
         }
     }
@@ -137,7 +265,8 @@ QJsonObject diagnosticMergeAttempt(const QJsonObject& previous, QJsonObject atte
             if (page.value(QStringLiteral("status")).toInt() ==
                 proto::system_info::DiagnosticsReport::SUCCESS ||
                 !page.value(QStringLiteral("events")).toArray().isEmpty() ||
-                !page.value(QStringLiteral("checks")).toArray().isEmpty()) return true;
+                !page.value(QStringLiteral("checks")).toArray().isEmpty() ||
+                !page.value(QStringLiteral("inventory")).toObject().isEmpty()) return true;
         }
         return false;
     };
@@ -426,8 +555,25 @@ QString diagnosticDetails(const QJsonObject& r) {
         text += QCoreApplication::translate("Diagnostics", "Administrative diagnostics require a confirmed Router administrator. Check the Router account in the address book and update Host and Router. A Host administrator password alone does not grant access.");
         text += QLatin1Char('\n');
     }
-    for (const auto& c : diagnosticChecks(r))
-        text += QStringLiteral("\n%1: %2\n%3\n").arg(diagnosticCheckName(c.value(QStringLiteral("key")).toString()), diagnosticCheckValue(c), diagnosticCheckDetail(c));
+    const auto inventory = diagnosticInventory(r);
+    if (!inventory.isEmpty()) {
+        text += QCoreApplication::translate("Diagnostics", "\nProcessor: %1; cores: %2; threads: %3\nRAM: %4\nSystem: %5 (%6)\n")
+            .arg(diagnosticInventoryValue(inventory, QStringLiteral("cpu_model")),
+                diagnosticInventoryValue(inventory, QStringLiteral("cpu_cores")),
+                diagnosticInventoryValue(inventory, QStringLiteral("cpu_threads")),
+                diagnosticInventoryValue(inventory, QStringLiteral("ram_bytes")),
+                diagnosticInventoryValue(inventory, QStringLiteral("os_name")),
+                diagnosticInventoryValue(inventory, QStringLiteral("os_arch")));
+    }
+    for (const auto& c : diagnosticChecks(r)) {
+        const auto key = c.value(QStringLiteral("key")).toString();
+        text += QStringLiteral("\n%1: %2\n%3\n").arg(diagnosticCheckName(key), diagnosticCheckValue(c), diagnosticCheckDetail(c));
+        if (key == QStringLiteral("system_disk") || key.startsWith(QStringLiteral("disk:"))) {
+            const auto volume = diagnosticVolume(inventory, key);
+            text += QCoreApplication::translate("Diagnostics", "Volume label: %1; media: %2\n")
+                .arg(diagnosticVolumeLabel(volume), diagnosticVolumeMedia(inventory, volume));
+        }
+    }
     for (const auto& p : r.value(QStringLiteral("pages")).toArray()) {
         const auto page = p.toObject();
         text += QStringLiteral("\n%1 \u2014 %2 \u2014 %3\n%4\n").arg(diagnosticChannel(page.value(QStringLiteral("channel")).toInt()),
@@ -442,9 +588,42 @@ QString diagnosticHtml(const QJsonObject& report) {
         QCoreApplication::translate("Diagnostics", "Read-only observations. Missing or old data are not a clean bill of health. All timestamps below are UTC.").toHtmlEscaped());
     for (const auto& value : report.value(QStringLiteral("computers")).toArray()) {
         const auto r = value.toObject();
-        html += QStringLiteral("<h2>%1 \u2014 %2</h2><p>%3</p><table><tr><th>%4</th><th>%5</th><th>%6</th></tr>")
+        html += QStringLiteral("<h2>%1 \u2014 %2</h2><p>%3</p>")
             .arg(r.value(QStringLiteral("name")).toString().toHtmlEscaped(), r.value(QStringLiteral("address")).toString().toHtmlEscaped(),
-                 r.value(QStringLiteral("result")).toString().toHtmlEscaped(), QCoreApplication::translate("Diagnostics", "Check").toHtmlEscaped(),
+                 r.value(QStringLiteral("result")).toString().toHtmlEscaped());
+        const auto inventory = diagnosticInventory(r);
+        if (!inventory.isEmpty()) {
+            const QStringList headers = {QCoreApplication::translate("Diagnostics", "Processor"),
+                QCoreApplication::translate("Diagnostics", "Cores"), QCoreApplication::translate("Diagnostics", "Threads"),
+                QCoreApplication::translate("Diagnostics", "RAM"), QCoreApplication::translate("Diagnostics", "Windows"),
+                QCoreApplication::translate("Diagnostics", "Architecture")};
+            html += QStringLiteral("<table><tr>");
+            for (const auto& header : headers) html += QStringLiteral("<th>%1</th>").arg(header.toHtmlEscaped());
+            html += QStringLiteral("</tr><tr>");
+            for (const auto* key : {"cpu_model", "cpu_cores", "cpu_threads", "ram_bytes", "os_name", "os_arch"})
+                html += htmlCell(diagnosticInventoryValue(inventory, QString::fromLatin1(key)));
+            html += QStringLiteral("</tr></table>");
+            const auto volumes = inventory.value(QStringLiteral("volumes")).toArray();
+            if (!volumes.isEmpty()) {
+                html += QStringLiteral("<table><tr>");
+                const QStringList columns = {QCoreApplication::translate("Diagnostics", "Disk"),
+                    QCoreApplication::translate("Diagnostics", "Volume label"), QCoreApplication::translate("Diagnostics", "Media"),
+                    QCoreApplication::translate("Diagnostics", "Size"), QCoreApplication::translate("Diagnostics", "Free")};
+                for (const auto& column : columns) html += QStringLiteral("<th>%1</th>").arg(column.toHtmlEscaped());
+                html += QStringLiteral("</tr>");
+                for (const auto& value : volumes) {
+                    const auto volume = value.toObject();
+                    const bool capacity_known = volume.value(QStringLiteral("total_bytes")).toString().toULongLong() > 0;
+                    html += QStringLiteral("<tr>") + htmlCell(volume.value(QStringLiteral("path")).toString()) +
+                        htmlCell(diagnosticVolumeLabel(volume)) + htmlCell(diagnosticVolumeMedia(inventory, volume)) +
+                        htmlCell(capacity_known ? formatBytes(volume.value(QStringLiteral("total_bytes"))) : QCoreApplication::translate("Diagnostics", "No data")) +
+                        htmlCell(capacity_known ? formatBytes(volume.value(QStringLiteral("free_bytes"))) : QCoreApplication::translate("Diagnostics", "No data")) + QStringLiteral("</tr>");
+                }
+                html += QStringLiteral("</table>");
+            }
+        }
+        html += QStringLiteral("<table><tr><th>%1</th><th>%2</th><th>%3</th></tr>")
+            .arg(QCoreApplication::translate("Diagnostics", "Check").toHtmlEscaped(),
                  QCoreApplication::translate("Diagnostics", "State / value").toHtmlEscaped(), QCoreApplication::translate("Diagnostics", "Details").toHtmlEscaped());
         for (const auto& c : diagnosticChecks(r))
             html += QStringLiteral("<tr>") + htmlCell(diagnosticCheckName(c.value(QStringLiteral("key")).toString())) + htmlCell(diagnosticCheckValue(c)) + htmlCell(diagnosticCheckDetail(c)) + QStringLiteral("</tr>");

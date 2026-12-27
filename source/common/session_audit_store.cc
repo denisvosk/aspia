@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Aspia+ contributors. GPL v3 or later.
 #include "common/session_audit_store.h"
+#include "proto/common.pb.h"
 
 #include <sqlite3.h>
 #include <algorithm>
@@ -79,6 +80,30 @@ bool ensureRoleColumn(sqlite3* db, const char* table)
     return execute(db, alter.c_str());
 }
 
+// Project the existing immutable session type once. The schema transaction makes the
+// column's presence the migration marker: a failure rolls back both column and backfill.
+bool ensureSessionTypeColumn(sqlite3* db)
+{
+    Statement columns(db, "PRAGMA table_info(audit)");
+    if (!columns) return false;
+    int step;
+    while ((step = columns.step()) == SQLITE_ROW)
+        if (columns.text(1) == "session_type") return true;
+    if (step != SQLITE_DONE || !execute(db,
+        "ALTER TABLE audit ADD COLUMN session_type INTEGER NOT NULL DEFAULT 0")) return false;
+    Statement rows(db, "SELECT id,payload FROM audit");
+    if (!rows) return false;
+    while ((step = rows.step()) == SQLITE_ROW)
+    {
+        proto::SessionAuditRecord record;
+        if (!rows.record(1, &record)) return false;
+        Statement write(db, "UPDATE audit SET session_type=? WHERE id=?");
+        if (!write || !write.integer(1, record.session_type()) || !write.integer(2, rows.integer(0)) ||
+            write.step() != SQLITE_DONE) return false;
+    }
+    return step == SQLITE_DONE;
+}
+
 class Transaction
 {
 public:
@@ -147,7 +172,7 @@ std::unique_ptr<SessionAuditStore> SessionAuditStore::open(const std::string& fi
     {
         Transaction migration(db);
         migrated = migration && ensureRoleColumn(db, "audit_grants") &&
-            ensureRoleColumn(db, "audit_router_identity") && migration.commit();
+            ensureRoleColumn(db, "audit_router_identity") && ensureSessionTypeColumn(db) && migration.commit();
     } // Roll back a failed migration before closing its handle.
     if (!migrated)
     {
@@ -303,14 +328,14 @@ bool SessionAuditStore::saveReport(proto::SessionAuditRecord record, int64_t now
     record.set_id(0);
     record.set_last_seen(now);
     {
-        Statement write(db_, "INSERT INTO audit(host_id,event_id,started_at,user_name,state,revision,payload)"
-            " VALUES(?,?,?,?,?,?,?) ON CONFLICT(host_id,event_id) DO UPDATE SET "
+        Statement write(db_, "INSERT INTO audit(host_id,event_id,started_at,user_name,state,revision,payload,session_type)"
+            " VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(host_id,event_id) DO UPDATE SET "
             "state=excluded.state,revision=excluded.revision,payload=excluded.payload");
         if (!write || !write.integer(1, static_cast<int64_t>(record.host_id())) ||
             !write.blob(2, record.event_id()) || !write.integer(3, record.started_at()) ||
             !write.text(4, record.user_name()) || !write.integer(5, record.state()) ||
             !write.integer(6, static_cast<int64_t>(record.revision())) ||
-            !write.blob(7, record.SerializeAsString()) || write.step() != SQLITE_DONE)
+            !write.blob(7, record.SerializeAsString()) || !write.integer(8, record.session_type()) || write.step() != SQLITE_DONE)
             return false;
     }
     return correlateGrant(record.host_id(), record.event_id(), grant_token) && transaction.commit();
@@ -374,6 +399,41 @@ bool SessionAuditStore::auditList(const proto::SessionAuditRequest& request,
                 ? role : proto::ROUTER_OPERATOR_UNKNOWN);
     }
     return step == SQLITE_DONE;
+}
+
+bool SessionAuditStore::routerUserSessionStatistics(int64_t now,
+    std::map<std::string, RouterUserSessionStatistics>* result)
+{
+    if (!result) return false;
+    result->clear();
+    if (now <= 0) return false;
+    constexpr int64_t kThirtyDays = 30LL * 24 * 60 * 60;
+    const int64_t since = now > kThirtyDays ? now - kThirtyDays : 0;
+    // One row per Host/event; revisions and ACTIVE -> FINISHED do not add visits.
+    // Only the Router's consumed grant supplies the login name, never a peer claim.
+    Statement query(db_, "SELECT i.router_user_name,MAX(a.started_at),MIN(a.started_at),COUNT(*),"
+        "SUM(CASE WHEN a.started_at>=? THEN 1 ELSE 0 END) "
+        "FROM audit a INNER JOIN audit_router_identity i ON a.host_id=i.host_id AND a.event_id=i.event_id "
+        "WHERE a.session_type IN (?,?) AND a.state IN (1,2,3) AND a.started_at<=? "
+        "AND i.router_user_name<>'' GROUP BY i.router_user_name");
+    if (!query || !query.integer(1, since) ||
+        !query.integer(2, proto::SESSION_TYPE_DESKTOP_MANAGE) ||
+        !query.integer(3, proto::SESSION_TYPE_DESKTOP_VIEW) || !query.integer(4, now)) return false;
+    std::map<std::string, RouterUserSessionStatistics> rows;
+    int step;
+    while ((step = query.step()) == SQLITE_ROW)
+    {
+        const auto name = query.text(0);
+        if (!bounded(name, 256) || query.integer(3) < 0 || query.integer(4) < 0) return false;
+        auto& value = rows[name];
+        value.last_started_at = query.integer(1);
+        value.first_record_at = query.integer(2);
+        value.count = static_cast<uint64_t>(query.integer(3));
+        value.count_30_days = static_cast<uint64_t>(query.integer(4));
+    }
+    if (step != SQLITE_DONE) return false;
+    *result = std::move(rows);
+    return true;
 }
 
 bool SessionAuditStore::interruptAll()

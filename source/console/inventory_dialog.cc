@@ -7,6 +7,8 @@
 #include "client/router_proxy.h"
 #include "client/router_window_proxy.h"
 #include "qt_base/application.h"
+#include "base/crypto/os_crypt.h"
+#include "build/build_config.h"
 
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -164,16 +166,13 @@ InventoryDialog::InventoryDialog(const proto::address_book::ComputerGroup& root,
     for (auto field : {ram_min_, cores_min_, free_min_})
         connect(field, QOverload<int>::of(&QSpinBox::valueChanged), this, &InventoryDialog::rebuildTable);
 
-    if (!book_guid.isEmpty())
-    {
-        const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-        if (!folder.isEmpty())
-        {
-            const QString digest = QString::fromLatin1(QCryptographicHash::hash(
-                book_guid.toUtf8(), QCryptographicHash::Sha256).toHex());
-            cache_path_ = QDir(folder).filePath(QStringLiteral("inventory/") + digest + QStringLiteral(".json"));
-        }
+    cache_scope_=inventoryCacheScope(book_guid,router_config_);
+#if defined(OS_WIN)
+    if(!cache_scope_.isEmpty()) {
+        const QString folder=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        if(!folder.isEmpty())cache_path_=QDir(folder).filePath(QStringLiteral("inventory/")+cache_scope_+QStringLiteral(".bin"));
     }
+#endif
     loadCache();
     rebuildTable();
     table_->expandAll();
@@ -201,41 +200,23 @@ InventoryDialog::~InventoryDialog()
 
 void InventoryDialog::loadCache()
 {
-    if (cache_path_.isEmpty())
-    {
-        cache_status_->setText(tr("This book has no stable ID; inventory will remain in this window only."));
-        return;
-    }
-    QFile file(cache_path_);
-    if (!file.exists())
-        return;
-    if (!file.open(QIODevice::ReadOnly) || file.size() > kMaxCacheBytes)
-    {
-        cache_status_->setText(tr("Saved inventory could not be read. No data was discarded."));
-        return;
-    }
-    QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject() ||
-        document.object().value(QStringLiteral("version")).toInt() != 1)
-    {
-        cache_status_->setText(tr("Saved inventory is invalid or uses an unsupported format."));
-        return;
-    }
-    const QJsonObject entries = document.object().value(QStringLiteral("entries")).toObject();
-    for (const auto& target : targets_)
-    {
-        const QJsonObject entry = entries.value(target.key).toObject();
-        if (entry.contains(QStringLiteral("summary")))
-            snapshots_.insert(target.key, entry.value(QStringLiteral("summary")).toObject());
-        if (entry.contains(QStringLiteral("presence")))
-            presence_.insert(target.key, entry.value(QStringLiteral("presence")).toObject());
-    }
+    // Legacy plaintext, book-only JSON files are deliberately never imported.
+    if(cache_path_.isEmpty())return;
+    const QFileInfo info(cache_path_);
+    if(info.isSymLink()||QFileInfo(info.absolutePath()).isSymLink())return;
+    QFile file(cache_path_);if(!file.exists())return;
+    if(!file.open(QIODevice::ReadOnly)||file.size()>kMaxCacheBytes+65536)return;
+    const auto protected_bytes=file.readAll();if(!protected_bytes.startsWith("AIC2"))return;
+    std::string plaintext;
+    if(!base::OSCrypt::decryptString(std::string_view(protected_bytes.constData()+4,size_t(protected_bytes.size()-4)),&plaintext)||plaintext.size()>size_t(kMaxCacheBytes))return;
+    QJsonParseError error;const auto document=QJsonDocument::fromJson(QByteArray::fromStdString(plaintext),&error);
+    if(error.error!=QJsonParseError::NoError||!document.isObject()||!saved_cache_.restore(document.object(),cache_scope_,targets_))return;
+    cache_status_->setText(tr("Saved inventory requires a fresh Router permission check."));
 }
 
 void InventoryDialog::saveCache()
 {
-    if (cache_path_.isEmpty())
+    if (cache_path_.isEmpty()||(!inventory_authorized_&&!presence_authorized_))
         return;
     QJsonObject entries;
     for (const auto& target : targets_)
@@ -249,10 +230,14 @@ void InventoryDialog::saveCache()
             entries.insert(target.key, entry);
     }
     QJsonObject root;
-    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("version"), 2);
+    root.insert(QStringLiteral("scope"),cache_scope_);
     root.insert(QStringLiteral("entries"), entries);
-    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
-    if (bytes.size() > kMaxCacheBytes || !QDir().mkpath(QFileInfo(cache_path_).absolutePath()))
+    const QByteArray plain=QJsonDocument(root).toJson(QJsonDocument::Compact);
+    std::string protected_bytes;
+    if(plain.size()>kMaxCacheBytes||!base::OSCrypt::encryptString(std::string_view(plain.constData(),size_t(plain.size())),&protected_bytes))return;
+    const QByteArray bytes=QByteArray("AIC2",4)+QByteArray::fromStdString(protected_bytes);
+    if (QFileInfo(cache_path_).isSymLink()||QFileInfo(QFileInfo(cache_path_).absolutePath()).isSymLink()||!QDir().mkpath(QFileInfo(cache_path_).absolutePath()))
     {
         cache_status_->setText(tr("Could not save inventory. The previous saved snapshot is unchanged."));
         return;
@@ -373,6 +358,8 @@ void InventoryDialog::onHostPresenceList(std::shared_ptr<proto::HostPresenceList
         finishPresence(tr("Router could not read activity history."));
         return;
     }
+    if(!presence_authorized_){const auto saved=saved_cache_.presence(true);for(auto i=saved.cbegin();i!=saved.cend();++i)if(!presence_.contains(i.key()))presence_.insert(i.key(),i.value());}
+    presence_authorized_=true;cache_status_->clear();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     for (const auto& host : list->host())
     {
@@ -438,6 +425,8 @@ void InventoryDialog::onInventoryList(std::shared_ptr<proto::InventoryList> list
         finishPresence(tr("Router could not read automatic inventory. Cached summaries are retained."));
         return;
     }
+    if(!inventory_authorized_){const auto saved=saved_cache_.snapshots(true);for(auto i=saved.cbegin();i!=saved.cend();++i)if(!snapshots_.contains(i.key()))snapshots_.insert(i.key(),i.value());}
+    inventory_authorized_=true;cache_status_->clear();
     for (const auto& snapshot : list->inventory())
     {
         ++inventory_count_;
@@ -475,6 +464,10 @@ void InventoryDialog::onVersionMismatch(const base::Version&, const base::Versio
 }
 void InventoryDialog::onAccessDenied(base::ClientAuthenticator::ErrorCode code)
 {
+    saved_cache_.clear();snapshots_.clear();presence_.clear();live_online_.clear();
+    presence_observed_at_=0;inventory_authorized_=presence_authorized_=false;
+    if(!cache_path_.isEmpty())QFile::remove(cache_path_);
+    rebuildTable();
     finishPresence(tr("Router administrator access denied (code %1). Use an administrator account in the address-book Router settings.")
                        .arg(static_cast<int>(code)));
 }

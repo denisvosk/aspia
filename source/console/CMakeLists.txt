@@ -90,6 +90,18 @@ list(APPEND SOURCE_CONSOLE
     import_export_util.h
     cleanup_request.cc
     cleanup_request.h
+    network_diagnostics_request.cc
+    network_diagnostics_request.h
+    network_diagnostics_model.cc
+    network_diagnostics_model.h
+    network_diagnostics_widget.cc
+    network_diagnostics_widget.h
+    host_update_request.cc
+    host_update_request.h
+    shadow_copies_request.cc
+    shadow_copies_request.h
+    shadow_copies_dialog.cc
+    shadow_copies_dialog.h
     network_resources_widget.cc
     network_resources_widget.h
     network_resources_model.cc
@@ -213,6 +225,7 @@ if(Qt5LinguistTools_FOUND)
 endif()
 
 add_executable(aspia_inventory_report_tests inventory_report.cc inventory_report_unittest.cc
+    inventory_cache_unittest.cc
     ../client/client_config.cc ../client/router_config.cc)
 target_link_libraries(aspia_inventory_report_tests PRIVATE aspia_base aspia_proto
     Qt5::Core GTest::gtest_main ${THIRD_PARTY_LIBS})
@@ -249,3 +262,9 @@ set_target_properties(aspia_monitoring_controller_tests PROPERTIES AUTOMOC ON)
 target_link_libraries(aspia_monitoring_controller_tests PRIVATE aspia_proto aspia_base
     Qt5::Core Qt5::Network GTest::gtest ${THIRD_PARTY_LIBS})
 add_test(NAME aspia_monitoring_controller_tests COMMAND aspia_monitoring_controller_tests)
+
+add_executable(aspia_network_diagnostics_tests network_diagnostics_model.cc network_diagnostics_model_unittest.cc
+    inventory_report.cc ../client/client_config.cc ../client/router_config.cc)
+target_link_libraries(aspia_network_diagnostics_tests PRIVATE aspia_proto aspia_base
+    Qt5::Core Qt5::Gui Qt5::Network GTest::gtest_main ${THIRD_PARTY_LIBS})
+add_test(NAME aspia_network_diagnostics_tests COMMAND aspia_network_diagnostics_tests)

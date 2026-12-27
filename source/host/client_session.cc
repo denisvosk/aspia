@@ -29,6 +29,7 @@
 #include "host/client_session_text_chat.h"
 #include "host/system_settings.h"
 #include "common/diagnostic_policy.h"
+#include "common/host_session_policy.h"
 #include "base/peer/user_list.h"
 
 namespace host {
@@ -167,7 +168,7 @@ void ClientSession::authorizeAdministrativeAccess(AuthorizationCallback callback
     if (!callback) return;
     const auto user = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
     if (state_ != State::STARTED || !administrative_authorizer_ ||
-        !common::diagnostics::canRead(user.flags, user.sessions, true))
+        !common::currentHostAdministrativeUserAllowed(authenticated_user_, user, true))
     { callback(false); return; }
     const std::weak_ptr<int> lifetime = authorization_lifetime_;
     administrative_authorizer_([this, lifetime, callback = std::move(callback)](bool allowed)
@@ -175,7 +176,7 @@ void ClientSession::authorizeAdministrativeAccess(AuthorizationCallback callback
         if (!lifetime.lock()) return;
         const auto current = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
         callback(state_ == State::STARTED &&
-            common::diagnostics::canRead(current.flags, current.sessions, allowed));
+            common::currentHostAdministrativeUserAllowed(authenticated_user_, current, allowed));
     });
 }
 

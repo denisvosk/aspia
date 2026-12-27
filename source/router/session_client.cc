@@ -24,6 +24,8 @@
 #include "proto/relay_peer.pb.h"
 #include "router/server.h"
 #include "common/session_audit_store.h"
+#include "common/router_session_policy.h"
+#include "router/database.h"
 #include "router/session_host.h"
 #include "router/session_relay.h"
 
@@ -53,6 +55,18 @@ void SessionClient::onSessionReady()
 //--------------------------------------------------------------------------------------------------
 void SessionClient::onSessionMessageReceived(uint8_t /* channel_id */, const base::ByteArray& buffer)
 {
+    if (authorization_revoked_)
+        return;
+    auto database = openDatabase();
+    const auto current = database ? database->findUser(authenticatedUser().name) : base::User();
+    if (!database || !common::currentRouterSessionAllowed(
+            authenticatedUser(), current, proto::ROUTER_SESSION_CLIENT))
+    {
+        authorization_revoked_ = true;
+        LOG(LS_ERROR) << "Router client permission is no longer valid";
+        onTcpDisconnected(base::NetworkChannel::ErrorCode::ACCESS_DENIED);
+        return;
+    }
     std::unique_ptr<proto::PeerToRouter> message = std::make_unique<proto::PeerToRouter>();
     if (!base::parse(buffer, message.get()))
     {
@@ -62,11 +76,13 @@ void SessionClient::onSessionMessageReceived(uint8_t /* channel_id */, const bas
 
     if (message->has_connection_request())
     {
-        readConnectionRequest(message->connection_request());
+        readConnectionRequest(message->connection_request(), common::currentRouterSessionAllowed(
+            authenticatedUser(), current, proto::ROUTER_SESSION_ADMIN));
     }
     else if (message->has_check_host_status())
     {
-        readCheckHostStatus(message->check_host_status());
+        readCheckHostStatus(message->check_host_status(), common::currentRouterSessionAllowed(
+            authenticatedUser(), current, proto::ROUTER_SESSION_ADMIN));
     }
     else
     {
@@ -81,7 +97,8 @@ void SessionClient::onSessionMessageWritten(uint8_t /* channel_id */, size_t /* 
 }
 
 //--------------------------------------------------------------------------------------------------
-void SessionClient::readConnectionRequest(const proto::ConnectionRequest& request)
+void SessionClient::readConnectionRequest(const proto::ConnectionRequest& request,
+                                         bool administrative_operator)
 {
     LOG(LS_INFO) << "New connection request (host_id: " << request.host_id() << ")";
 
@@ -128,7 +145,7 @@ void SessionClient::readConnectionRequest(const proto::ConnectionRequest& reques
 
                     proto::HostOfferData* offer_data = offer->mutable_host_data();
                     offer_data->set_host_id(request.host_id());
-                    const auto operator_role = (allowedSessionTypes() & proto::ROUTER_SESSION_ADMIN)
+                    const auto operator_role = administrative_operator
                         ? proto::ROUTER_OPERATOR_ADMIN : proto::ROUTER_OPERATOR_USER;
                     offer_data->set_router_user_name(userName());
                     offer_data->set_router_client_address(address());
@@ -180,13 +197,21 @@ void SessionClient::readConnectionRequest(const proto::ConnectionRequest& reques
 }
 
 //--------------------------------------------------------------------------------------------------
-void SessionClient::readCheckHostStatus(const proto::CheckHostStatus& check_host_status)
+void SessionClient::readCheckHostStatus(const proto::CheckHostStatus& check_host_status,
+                                      bool administrative_details)
 {
     std::unique_ptr<proto::RouterToPeer> message = std::make_unique<proto::RouterToPeer>();
     proto::HostStatus* host_status = message->mutable_host_status();
 
     if (const auto* host = server().hostSessionById(check_host_status.host_id()))
-        *host_status = host->hostStatus(check_host_status.host_id());
+    {
+        // Keep the original presence-only behavior for ordinary CLIENT accounts.
+        // IPs, Windows lock state, version and computer name are administrative data.
+        if (administrative_details)
+            *host_status = host->hostStatus(check_host_status.host_id());
+        else
+            host_status->set_status(proto::HostStatus::STATUS_ONLINE);
+    }
     else
         host_status->set_status(proto::HostStatus::STATUS_OFFLINE);
 

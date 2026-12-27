@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <limits>
 #include <set>
 #include <vector>
@@ -153,7 +154,44 @@ void collectDisks(proto::InventorySnapshot* snapshot)
         snapshot->set_collection_note("No physical disk information could be read");
 }
 
-void collectWindowsDetails(proto::InventorySnapshot* snapshot)
+void collectVolumeIdentity(const std::wstring& root, proto::InventoryVolume* volume)
+{
+    wchar_t windows[MAX_PATH] = {}, system_root[MAX_PATH] = {};
+    const UINT windows_length = GetWindowsDirectoryW(windows, MAX_PATH);
+    if (windows_length && windows_length < MAX_PATH &&
+        GetVolumePathNameW(windows, system_root, MAX_PATH))
+        volume->set_system_volume(_wcsicmp(root.c_str(), system_root) == 0);
+    wchar_t label[MAX_PATH + 1] = {};
+    if (GetVolumeInformationW(root.c_str(), label, MAX_PATH + 1, nullptr, nullptr,
+                              nullptr, nullptr, 0))
+    {
+        volume->set_volume_label(base::utf8FromWide(label));
+        volume->set_volume_label_known(true);
+    }
+    if (root.size() != 3 || root[1] != L':' || root[2] != L'\\' ||
+        !((root[0] >= L'A' && root[0] <= L'Z') || (root[0] >= L'a' && root[0] <= L'z')))
+        return;
+    const std::wstring device = L"\\\\.\\" + root.substr(0, 2);
+    base::win::ScopedHandle handle(CreateFileW(device.c_str(), 0,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
+    if (!handle.isValid()) return;
+    constexpr size_t header_size = offsetof(VOLUME_DISK_EXTENTS, Extents);
+    std::vector<uint8_t> bytes(header_size + 128 * sizeof(DISK_EXTENT));
+    DWORD returned = 0;
+    if (!DeviceIoControl(handle.get(), IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+        nullptr, 0, bytes.data(), static_cast<DWORD>(bytes.size()), &returned, nullptr) ||
+        returned < header_size || returned > bytes.size()) return;
+    const auto* extents = reinterpret_cast<const VOLUME_DISK_EXTENTS*>(bytes.data());
+    if (!extents->NumberOfDiskExtents || extents->NumberOfDiskExtents > 128 ||
+        header_size + extents->NumberOfDiskExtents * sizeof(DISK_EXTENT) > returned) return;
+    std::set<DWORD> disks;
+    for (DWORD i = 0; i < extents->NumberOfDiskExtents; ++i)
+        disks.insert(extents->Extents[i].DiskNumber);
+    for (const DWORD disk : disks) volume->add_disk_numbers(disk);
+    volume->set_disk_mapping_complete(true);
+}
+
+void collectWindowsDetails(proto::InventorySnapshot* snapshot, bool include_storage)
 {
     DWORD mhz = 0;
     DWORD bytes = sizeof(mhz);
@@ -193,6 +231,8 @@ void collectWindowsDetails(proto::InventorySnapshot* snapshot)
         break;
     }
 
+    if (!include_storage) return;
+
     for (base::win::DriveEnumerator drives; !drives.isAtEnd(); drives.advance())
     {
         const auto& info = drives.driveInfo();
@@ -203,6 +243,7 @@ void collectWindowsDetails(proto::InventorySnapshot* snapshot)
         volume->set_path(base::utf8FromWide(info.path().native()));
         volume->set_drive_type(DRIVE_FIXED);
         volume->set_file_system(info.fileSystem());
+        collectVolumeIdentity(info.path().native(), volume);
         volume->set_total_bytes(info.totalSpace());
         const uint64_t free = info.freeSpace();
         volume->set_free_bytes(free <= volume->total_bytes() ? free : 0);
@@ -212,7 +253,7 @@ void collectWindowsDetails(proto::InventorySnapshot* snapshot)
 
 #endif // OS_WIN
 
-proto::InventorySnapshot collectSnapshot(base::HostId host_id)
+proto::InventorySnapshot collectSnapshot(base::HostId host_id, bool include_storage = true)
 {
     proto::InventorySnapshot snapshot;
     std::string collection_id(16, '\0');
@@ -232,8 +273,9 @@ proto::InventorySnapshot collectSnapshot(base::HostId host_id)
     if (cores > 0) snapshot.set_cpu_cores(static_cast<uint32_t>(cores));
     if (threads > 0) snapshot.set_cpu_threads(static_cast<uint32_t>(threads));
 #if defined(OS_WIN)
-    collectWindowsDetails(&snapshot);
+    collectWindowsDetails(&snapshot, include_storage);
 #else
+    (void)include_storage;
     snapshot.set_collection_note("Detailed automatic hardware inventory requires Windows Host");
 #endif
     snapshot.set_collected_at(nowSeconds());
@@ -355,6 +397,11 @@ proto::InventorySnapshot collectInProcess(base::HostId host_id, const std::atomi
 #endif // OS_WIN
 
 } // namespace
+
+proto::InventorySnapshot collectDiagnosticInventory(bool include_storage)
+{
+    return collectSnapshot(0, include_storage);
+}
 
 int runInventoryCollectorProcess()
 {

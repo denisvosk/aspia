@@ -11,6 +11,13 @@ message InventoryVolume
     uint64 free_bytes = 4;
     // Windows drive type; 3 = fixed. A volume is not a physical disk.
     uint32 drive_type = 5;
+    string volume_label = 6;
+    // Windows physical-disk numbers from a complete volume extent query.
+    repeated uint32 disk_numbers = 7;
+    bool disk_mapping_complete = 8;
+    // An empty known label is distinct from an unavailable label.
+    bool volume_label_known = 9;
+    bool system_volume = 10;
 }
 
 message InventoryDisk

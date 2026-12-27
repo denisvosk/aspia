@@ -24,6 +24,8 @@
 #include "host/diagnostic_collector.h"
 #include "host/cleanup_service.h"
 #include "host/network_resources_collector.h"
+#include "host/network_diagnostics_collector.h"
+#include "host/shadow_copies_collector.h"
 #include <chrono>
 
 namespace host {
@@ -45,6 +47,12 @@ private:
     void onMonitoringRequest(const proto::system_info::MonitoringRequest& request);
     void onCleanupRequest(const proto::system_info::CleanupRequest& request);
     void onNetworkResourcesRequest(const proto::system_info::NetworkResourcesRequest& request);
+    void onNetworkDiagnosticsRequest(const proto::system_info::NetworkDiagnosticsRequest&);
+    void onHostUpdateRequest(const proto::system_info::HostUpdateRequest&);
+    void onShadowCopiesRequest(const proto::system_info::ShadowCopiesRequest&);
+    bool network_diagnostics_inflight_ = false;
+    bool host_update_inflight_ = false;
+    bool shadow_copies_inflight_ = false;
     bool cleanup_inflight_ = false;
     bool network_inflight_ = false;
     bool diagnostic_inflight_ = false;
@@ -52,8 +60,13 @@ private:
     DiagnosticCollector diagnostics_;
     CleanupTask cleanup_;
     NetworkResourcesCollector network_resources_;
+    NetworkDiagnosticsCollector network_diagnostics_;
+    ShadowCopiesCollector shadow_copies_;
     std::shared_ptr<base::TaskRunner> monitor_runner_;
     std::shared_ptr<int> monitor_lifetime_ = std::make_shared<int>(0);
+    std::chrono::steady_clock::time_point last_network_diagnostics_request_;
+    std::chrono::steady_clock::time_point last_host_update_request_;
+    std::chrono::steady_clock::time_point last_shadow_copies_request_;
     std::chrono::steady_clock::time_point last_cleanup_request_;
     std::chrono::steady_clock::time_point last_network_request_;
     std::chrono::steady_clock::time_point last_monitor_request_;

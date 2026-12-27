@@ -27,6 +27,10 @@
 #include "host/router_controller.h"
 #include "host/user_session_manager.h"
 #include "host/system_settings.h"
+#include "proto/system_info.pb.h"
+#if defined(OS_WIN)
+#include "base/win/scoped_object.h"
+#endif
 
 namespace base {
 class FilePathWatcher;
@@ -37,6 +41,7 @@ class WaitableTimer;
 namespace host {
 
 class CleanupService;
+class UpdateStaging;
 
 class Server final
     : public base::TcpServer::Delegate,
@@ -89,6 +94,10 @@ private:
     void connectToRouter();
     void disconnectFromRouter();
     void checkForUpdates();
+    void beginUpdate(bool manual);
+    void refreshUpdateProcess();
+    proto::system_info::HostUpdateReport controlUpdate(const proto::system_info::HostUpdateRequest&);
+    void setUpdateStatus(proto::system_info::HostUpdateReport::Status, const char* error = "", uint32_t native_error = 0);
 
     std::shared_ptr<base::TaskRunner> task_runner_;
     std::unique_ptr<base::WaitableTimer> update_timer_;
@@ -104,6 +113,12 @@ private:
     std::unique_ptr<UserSessionManager> user_session_manager_;
     std::shared_ptr<int> audit_lifetime_ = std::make_shared<int>(0);
 
+    bool manual_update_ = false;
+    proto::system_info::HostUpdateReport update_status_;
+#if defined(OS_WIN)
+    base::win::ScopedHandle update_process_;
+    std::unique_ptr<UpdateStaging> update_staging_;
+#endif
     std::unique_ptr<common::UpdateChecker> update_checker_;
     std::unique_ptr<common::HttpFileDownloader> update_downloader_;
 

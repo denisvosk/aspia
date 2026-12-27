@@ -33,6 +33,7 @@
 #include "host/ui/application.h"
 #include "host/ui/check_password_dialog.h"
 #include "host/ui/config_dialog.h"
+#include "host/ui/shadow_copies_dialog.h"
 #include "host/ui/connect_confirm_dialog.h"
 #include "host/ui/notifier_window.h"
 #include "host/ui/user_settings.h"
@@ -76,6 +77,20 @@ MainWindow::MainWindow(QWidget* parent)
     ui.edit_password->setText("-");
 
     tray_menu_.addAction(ui.action_settings);
+#if defined(Q_OS_WIN)
+    shadows_action_ = ui.menu_aspia->addAction(tr("Shadow copies..."));
+    tray_menu_.addAction(shadows_action_);
+    connect(shadows_action_, &QAction::triggered, this, [this] {
+        // A separate elevated local window, using the same UAC entry path as Host settings.
+        const auto executable = QApplication::applicationFilePath().toStdWString();
+        SHELLEXECUTEINFOW info{}; info.cbSize = sizeof(info);
+        info.lpVerb = L"runas"; info.lpFile = executable.c_str();
+        info.lpParameters = L"--shadow-copies"; info.nShow = SW_SHOW;
+        info.hwnd = reinterpret_cast<HWND>(winId());
+        if (!ShellExecuteExW(&info) && GetLastError() != ERROR_CANCELLED)
+            QMessageBox::warning(this, tr("Shadow copies"), tr("Cannot open shadow copy management"));
+    });
+#endif
     tray_menu_.addSeparator();
     tray_menu_.addAction(ui.action_show_hide);
     tray_menu_.addAction(ui.action_exit);
@@ -589,6 +604,8 @@ void MainWindow::onLanguageChanged(QAction* action)
     application->setLocale(new_locale);
 
     ui.retranslateUi(this);
+    if (shadows_action_)
+        shadows_action_->setText(tr("Shadow copies..."));
 
     if (notifier_)
         notifier_->retranslateUi();

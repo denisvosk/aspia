@@ -8,6 +8,12 @@
 #include <QString>
 namespace console {
 QJsonObject diagnosticPage(const proto::system_info::DiagnosticsReport&);
+// Hardware/volume observations from the snapshot page. Missing fields remain unknown.
+QJsonObject diagnosticInventory(const QJsonObject& result);
+QString diagnosticInventoryValue(const QJsonObject& inventory, const QString& key);
+QJsonObject diagnosticVolume(const QJsonObject& inventory, const QString& check_key);
+QString diagnosticVolumeMedia(const QJsonObject& inventory, const QJsonObject& volume);
+QString diagnosticVolumeLabel(const QJsonObject& volume);
 QString diagnosticStatus(int status);
 QString diagnosticChannel(int channel);
 QString diagnosticAdvice(const QString& provider, int event_id);

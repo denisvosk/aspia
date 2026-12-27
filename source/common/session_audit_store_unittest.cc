@@ -721,5 +721,132 @@ TEST(SessionAuditPersistenceTest, MigratesOldGrantSchemaAndKeepsRolesAcrossResta
     std::filesystem::remove(path.string() + "-shm", error);
 }
 
+TEST_F(SessionAuditStoreTest, UserStatisticsCountOnlyVerifiedDesktopSessionsOnce)
+{
+    const auto grant = std::string(16, 'g');
+    ASSERT_TRUE(store->issueGrant(42, grant, "operator", "192.0.2.90", kNow));
+    auto desktop = record(); desktop.set_audit_grant_token(grant);
+    desktop.set_router_user_name("forged");
+    ASSERT_TRUE(save(desktop));
+    ASSERT_TRUE(save(desktop));
+    desktop.set_revision(2); desktop.set_state(proto::SessionAuditRecord::FINISHED);
+    desktop.set_ended_at(kNow); ASSERT_TRUE(save(desktop));
+    auto unverified = record('b'); unverified.set_router_user_name("operator");
+    unverified.set_router_identity_verified(true); ASSERT_TRUE(save(unverified));
+    auto reused = record('c'); reused.set_audit_grant_token(grant); ASSERT_TRUE(save(reused));
+    auto other_host = record('d', 43); other_host.set_audit_grant_token(grant); ASSERT_TRUE(save(other_host));
+    for (uint32_t type : {4u, 8u, 16u})
+    {
+        const char id = static_cast<char>('d' + type);
+        const auto token = std::string(16, id);
+        ASSERT_TRUE(store->issueGrant(42, token, "operator", "192.0.2.90", kNow));
+        auto poll = record(id); poll.set_session_type(type); poll.set_audit_grant_token(token);
+        ASSERT_TRUE(save(poll));
+    }
+    ASSERT_TRUE(store->issueGrant(42, std::string(16, 'v'), "operator", "192.0.2.90", kNow));
+    auto view = record('v'); view.set_session_type(2); view.set_audit_grant_token(std::string(16, 'v'));
+    view.set_started_at(kNow - 30); ASSERT_TRUE(save(view)); ASSERT_TRUE(store->interruptAll());
+    std::map<std::string, RouterUserSessionStatistics> stats;
+    ASSERT_TRUE(store->routerUserSessionStatistics(kNow, &stats));
+    ASSERT_EQ(stats.size(), 1u);
+    EXPECT_EQ(stats.at("operator").count, 2u);
+    EXPECT_EQ(stats.at("operator").count_30_days, 2u);
+    EXPECT_EQ(stats.at("operator").last_started_at, kNow - 30);
+    EXPECT_EQ(stats.at("operator").first_record_at, kNow - 60);
+}
+
+TEST_F(SessionAuditStoreTest, UserStatisticsUseInclusiveRollingBoundaryAndKeepLoginHistoriesSeparate)
+{
+    constexpr int64_t thirty_days = 30LL * 24 * 60 * 60;
+    const int64_t starts[] = {kNow - thirty_days - 1, kNow - thirty_days, kNow, kNow + 1};
+    for (int i = 0; i < 4; ++i)
+    {
+        const char id = static_cast<char>('a' + i);
+        const auto token = std::string(16, id);
+        ASSERT_TRUE(store->issueGrant(42, token, "old-login", "192.0.2.90", kNow));
+        auto r = record(id); r.set_started_at(starts[i]); r.set_audit_grant_token(token);
+        ASSERT_TRUE(save(r));
+    }
+    ASSERT_TRUE(store->issueGrant(42, std::string(16, 'n'), "new-login", "192.0.2.90", kNow));
+    auto renamed = record('n'); renamed.set_audit_grant_token(std::string(16, 'n')); ASSERT_TRUE(save(renamed));
+    std::map<std::string, RouterUserSessionStatistics> stats;
+    ASSERT_TRUE(store->routerUserSessionStatistics(kNow, &stats));
+    ASSERT_EQ(stats.size(), 2u);
+    EXPECT_EQ(stats.at("old-login").count, 3u);
+    EXPECT_EQ(stats.at("old-login").count_30_days, 2u);
+    EXPECT_EQ(stats.at("old-login").last_started_at, kNow);
+    EXPECT_EQ(stats.at("old-login").first_record_at, starts[0]);
+    EXPECT_EQ(stats.at("new-login").count, 1u);
+    EXPECT_FALSE(store->routerUserSessionStatistics(0, &stats));
+    EXPECT_TRUE(stats.empty());
+    EXPECT_FALSE(store->routerUserSessionStatistics(kNow, nullptr));
+}
+
+TEST(SessionAuditPersistenceTest, StatisticsBackfillExistingAuditTransactionallyAndSurviveRestart)
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(testing::TempDir()) /
+        ("aspia-stats-migration-" + std::to_string(suffix) + ".db3");
+    sqlite3* db = nullptr;
+    ASSERT_EQ(sqlite3_open(path.string().c_str(), &db), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(db,
+        "CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT,host_id INTEGER NOT NULL,"
+        "event_id BLOB NOT NULL,started_at INTEGER NOT NULL,user_name TEXT NOT NULL,"
+        "state INTEGER NOT NULL,revision INTEGER NOT NULL,payload BLOB NOT NULL,UNIQUE(host_id,event_id));"
+        "CREATE TABLE audit_router_identity(host_id INTEGER NOT NULL,event_id BLOB NOT NULL,"
+        "router_user_name TEXT NOT NULL,client_address TEXT NOT NULL,PRIMARY KEY(host_id,event_id));"
+        "INSERT INTO audit_router_identity VALUES(42,CAST('aaaaaaaaaaaaaaaa' AS BLOB),'legacy-login','192.0.2.90');",
+        nullptr, nullptr, nullptr), SQLITE_OK);
+    auto r = record();
+    const auto payload = r.SerializeAsString();
+    sqlite3_stmt* insert = nullptr;
+    ASSERT_EQ(sqlite3_prepare_v2(db, "INSERT INTO audit(host_id,event_id,started_at,user_name,state,revision,payload) "
+        "VALUES(42,CAST('aaaaaaaaaaaaaaaa' AS BLOB),?,'ivanov',1,1,?)", -1, &insert, nullptr), SQLITE_OK);
+    ASSERT_EQ(sqlite3_bind_int64(insert, 1, r.started_at()), SQLITE_OK);
+    ASSERT_EQ(sqlite3_bind_blob(insert, 2, payload.data(), static_cast<int>(payload.size()), SQLITE_TRANSIENT), SQLITE_OK);
+    ASSERT_EQ(sqlite3_step(insert), SQLITE_DONE); sqlite3_finalize(insert);
+    ASSERT_EQ(sqlite3_close(db), SQLITE_OK);
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        auto reopened = SessionAuditStore::open(path.string()); ASSERT_TRUE(reopened);
+        std::map<std::string, RouterUserSessionStatistics> stats;
+        ASSERT_TRUE(reopened->routerUserSessionStatistics(kNow, &stats));
+        ASSERT_EQ(stats.size(), 1u);
+        EXPECT_EQ(stats.at("legacy-login").count, 1u);
+        EXPECT_EQ(stats.at("legacy-login").last_started_at, r.started_at());
+    }
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    std::filesystem::remove(path.string() + "-wal", error);
+    std::filesystem::remove(path.string() + "-shm", error);
+}
+
+TEST(SessionAuditPersistenceTest, FailedStatisticsMigrationRollsBackItsMarker)
+{
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::path(testing::TempDir()) /
+        ("aspia-stats-rollback-" + std::to_string(suffix) + ".db3");
+    sqlite3* db = nullptr;
+    ASSERT_EQ(sqlite3_open(path.string().c_str(), &db), SQLITE_OK);
+    ASSERT_EQ(sqlite3_exec(db,
+        "CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT,host_id INTEGER NOT NULL,"
+        "event_id BLOB NOT NULL,started_at INTEGER NOT NULL,user_name TEXT NOT NULL,"
+        "state INTEGER NOT NULL,revision INTEGER NOT NULL,payload BLOB NOT NULL,UNIQUE(host_id,event_id));"
+        "INSERT INTO audit VALUES(1,42,CAST('aaaaaaaaaaaaaaaa' AS BLOB),1800000000,'ivanov',1,1,X'FF');",
+        nullptr, nullptr, nullptr), SQLITE_OK);
+    ASSERT_EQ(sqlite3_close(db), SQLITE_OK);
+    EXPECT_FALSE(SessionAuditStore::open(path.string()));
+    ASSERT_EQ(sqlite3_open(path.string().c_str(), &db), SQLITE_OK);
+    sqlite3_stmt* columns = nullptr;
+    ASSERT_EQ(sqlite3_prepare_v2(db, "PRAGMA table_info(audit)", -1, &columns, nullptr), SQLITE_OK);
+    while (sqlite3_step(columns) == SQLITE_ROW)
+        EXPECT_STRNE(reinterpret_cast<const char*>(sqlite3_column_text(columns, 1)), "session_type");
+    sqlite3_finalize(columns); ASSERT_EQ(sqlite3_close(db), SQLITE_OK);
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    std::filesystem::remove(path.string() + "-wal", error);
+    std::filesystem::remove(path.string() + "-shm", error);
+}
+
 } // namespace
 } // namespace common

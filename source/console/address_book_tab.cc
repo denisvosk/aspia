@@ -40,6 +40,9 @@
 #include "console/monitoring_controller.h"
 #include "console/monitoring_widget.h"
 #include "console/network_resources_widget.h"
+#include "console/network_diagnostics_widget.h"
+#include "console/host_update_request.h"
+#include "console/shadow_copies_dialog.h"
 #include <QTabBar>
 #include <QSettings>
 #include "qt_base/application.h"
@@ -1279,6 +1282,7 @@ void AddressBookTab::ensureDiagnostics()
         if (page == diagnostics_) diagnostics_->pause();
         if (page == statistics_ && monitoring_) monitoring_->setHistoryEnabled(false);
         if (page == network_resources_) network_resources_->stop();
+        if (page == network_diagnostics_) network_diagnostics_->stop();
         diagnostic_tabs_->removeTab(index);
         page->hide();
     });
@@ -1306,6 +1310,15 @@ void AddressBookTab::ensureDiagnostics()
     connect(diagnostics_, &DiagnosticWidget::connectRequested, this, &AddressBookTab::connectEndpoint);
     connect(statistics_, &MonitoringWidget::connectRequested, this, &AddressBookTab::connectEndpoint);
     connect(network_resources_, &NetworkResourcesWidget::endpointSelected, diagnostics_, &DiagnosticWidget::selectEndpoint);
+    network_diagnostics_ = new NetworkDiagnosticsWidget(diagnostic_tabs_);
+    network_diagnostics_->hide();
+    connect(this, &AddressBookTab::sig_targetsChanged, network_diagnostics_, &NetworkDiagnosticsWidget::setTargets);
+    connect(this, &AddressBookTab::sig_endpointSelected, network_diagnostics_, &NetworkDiagnosticsWidget::selectEndpoint);
+    connect(network_diagnostics_, &NetworkDiagnosticsWidget::endpointSelected, diagnostics_, &DiagnosticWidget::selectEndpoint);
+    connect(network_diagnostics_, &NetworkDiagnosticsWidget::connectRequested, this, &AddressBookTab::connectEndpoint);
+    connect(network_diagnostics_, &NetworkDiagnosticsWidget::updateHostRequested, this, &AddressBookTab::requestHostUpdate);
+    connect(diagnostics_, &DiagnosticWidget::updateHostRequested, this, &AddressBookTab::requestHostUpdate);
+    connect(diagnostics_, &DiagnosticWidget::shadowCopiesRequested, this, &AddressBookTab::requestShadowCopies);
     connect(this, &AddressBookTab::sig_targetsChanged, monitoring_, &MonitoringController::setTargets);
     connect(this, &AddressBookTab::sig_targetsChanged, statistics_, &MonitoringWidget::setTargets);
     connect(this, &AddressBookTab::sig_endpointSelected, statistics_, &MonitoringWidget::selectEndpoint);
@@ -1345,7 +1358,7 @@ QTabWidget* AddressBookTab::toolTabs()
 QVector<QWidget*> AddressBookTab::toolControls()
 {
     ensureDiagnostics();
-    return {monitoring_controls_, diagnostics_->controlsWidget(), statistics_->controlsWidget(), network_resources_->controlsWidget()};
+    return {monitoring_controls_, diagnostics_->controlsWidget(), statistics_->controlsWidget(), network_resources_->controlsWidget(), network_diagnostics_->controlsWidget()};
 }
 
 int AddressBookTab::activeToolIndex() const
@@ -1355,6 +1368,7 @@ int AddressBookTab::activeToolIndex() const
     if (page == diagnostics_) return 1;
     if (page == statistics_) return 2;
     if (page == network_resources_) return 3;
+    if (page == network_diagnostics_) return 4;
     return 0;
 }
 
@@ -1470,6 +1484,23 @@ void AddressBookTab::showNetworkResources()
 {
     ensureDiagnostics(); refreshToolTargets(); openTool(network_resources_, tr("Network resources"));
 }
+void AddressBookTab::showNetworkDiagnostics()
+{
+    ensureDiagnostics(); refreshToolTargets(); openTool(network_diagnostics_, tr("Network diagnostics"));
+}
+void AddressBookTab::requestHostUpdate(const QString& key)
+{
+    const auto targets = inventoryTargets(*rootComputerGroup(), routerConfig(), displayName());
+    for (const auto& target : targets) if (target.key == key) {
+        showHostUpdateDialog(target, this);
+        return;
+    }
+}
+void AddressBookTab::requestShadowCopies(const QString& key)
+{
+    const auto targets = inventoryTargets(*rootComputerGroup(), routerConfig(), displayName());
+    for (const auto& target : targets) if (target.key == key) { showShadowCopiesDialog(target, this); return; }
+}
 void AddressBookTab::connectEndpoint(const QString& key)
 {
     // Search the full book tree, including descendant groups; inherit the same
@@ -1499,6 +1530,7 @@ void AddressBookTab::updateEndpointIdentity(const QString& key, const QString& n
     identity.local_addresses = addresses; identity.online_state = online;
     if (diagnostics_) diagnostics_->setEndpointStatus(key, online);
     if (statistics_) statistics_->setEndpointStatus(key, online);
+    if (network_diagnostics_) network_diagnostics_->setEndpointStatus(key, online);
     if (network_resources_) {
         network_resources_->setEndpointIdentity(key, identity.local_name, addresses);
         network_resources_->setEndpointStatus(key, online);
@@ -1546,6 +1578,7 @@ void AddressBookTab::retranslateUi()
         diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(ui.tree_computer), tr("Computers"));
         diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(diagnostics_), tr("Diagnostics"));
         if (statistics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(statistics_), tr("Statistics"));
+        if (network_diagnostics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(network_diagnostics_), tr("Network diagnostics"));
     }
 
     ComputerGroupItem* root_item = rootComputerGroupItem();

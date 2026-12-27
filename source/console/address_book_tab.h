@@ -39,6 +39,7 @@ class DiagnosticWidget;
 class MonitoringController;
 class MonitoringWidget;
 class NetworkResourcesWidget;
+class NetworkDiagnosticsWidget;
 
 class AddressBookTab final
     : public QWidget,
@@ -97,6 +98,9 @@ public slots:
     void showDiagnostics();
     void showStatistics();
     void showNetworkResources();
+    void showNetworkDiagnostics();
+    void requestHostUpdate(const QString& key);
+    void requestShadowCopies(const QString& key);
 
 signals:
     void sig_addressBookChanged(bool changed);
@@ -158,6 +162,7 @@ private:
     MonitoringController* monitoring_ = nullptr;
     MonitoringWidget* statistics_ = nullptr;
     NetworkResourcesWidget* network_resources_ = nullptr;
+    NetworkDiagnosticsWidget* network_diagnostics_ = nullptr;
     QHash<QString, InventoryTarget> endpoint_identity_;
     QWidget* monitoring_controls_ = nullptr;
     // Endpoint-scoped evidence survives group switches until a newer online result

@@ -22,6 +22,10 @@ option optimize_for = LITE_RUNTIME;
 
 package proto.system_info;
 
+import "inventory.proto";
+import "network_diagnostics.proto";
+import "shadow_copies.proto";
+
 message Computer
 {
     string name      = 1;
@@ -561,6 +565,9 @@ message SystemInfoRequest
     MonitoringRequest monitoring = 13;
     CleanupRequest cleanup = 14;
     NetworkResourcesRequest network_resources = 15;
+    NetworkDiagnosticsRequest network_diagnostics = 16;
+    HostUpdateRequest host_update = 17;
+    ShadowCopiesRequest shadow_copies = 18;
 }
 
 message SystemInfoFooter
@@ -600,6 +607,9 @@ message SystemInfo
     MonitoringReport monitoring       = 28;
     CleanupReport cleanup             = 29;
     NetworkResourcesReport network_resources = 30;
+    NetworkDiagnosticsReport network_diagnostics = 31;
+    HostUpdateReport host_update = 32;
+    ShadowCopiesReport shadow_copies = 33;
     SystemInfoFooter footer           = 128000;
 }
 
@@ -649,6 +659,7 @@ message DiagnosticsReport {
     uint32 days = 13;
     uint32 enabled_modules = 14;
     repeated uint32 event_channels = 15;
+    proto.InventorySnapshot inventory = 16;
 }
 
 // Lightweight local observations. No key contents, mouse coordinates or packet inspection.
@@ -784,4 +795,24 @@ message NetworkResourcesReport {
     repeated string notes = 8;
     bool accounts_available = 9;
     bool files_available = 10;
+}
+
+// Administrative command. The package source always comes from local Host settings.
+message HostUpdateRequest {
+    enum Action { QUERY = 0; UPDATE = 1; }
+    Action action = 1;
+}
+message HostUpdateReport {
+    enum Status {
+        IDLE = 0; CHECKING = 1; DOWNLOADING = 2; INSTALLING = 3;
+        UP_TO_DATE = 4; FAILED = 5; ACCESS_DENIED = 6; UNAVAILABLE = 7;
+        INSTALLER_FINISHED = 8;
+    }
+    Status status = 1;
+    string current_version = 2;
+    string available_version = 3;
+    uint32 progress = 4;
+    string error_code = 5;
+    int64 changed_at = 6;
+    uint32 native_error = 7;
 }

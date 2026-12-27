@@ -166,13 +166,30 @@ void HttpFileDownloader::run()
     curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1);
 
     long verify_peer = 1;
-    if (base::Environment::has("ASPIA_NO_VERIFY_TLS_PEER"))
+    if (!secure_transport_required_ && base::Environment::has("ASPIA_NO_VERIFY_TLS_PEER"))
     {
         LOG(LS_INFO) << "ASPIA_NO_VERIFY_TLS_PEER defined";
         verify_peer = 0;
     }
 
     curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, verify_peer);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 20L);
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 900L);
+    curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_LIMIT, 128L);
+    curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_TIME, 30L);
+    if (secure_transport_required_)
+    {
+#if LIBCURL_VERSION_NUM >= 0x075500
+        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+        curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+        curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+#endif
+    }
+
     curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, writeDataCallback);
     curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, this);
     curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, progressCallback);
@@ -210,14 +227,19 @@ void HttpFileDownloader::run()
     }
     while (still_running);
 
+    CURLcode transfer_result = CURLE_FAILED_INIT;
+    int pending_messages = 0;
+    while (auto* message = curl_multi_info_read(multi_curl.get(), &pending_messages))
+        if (message->msg == CURLMSG_DONE && message->easy_handle == curl.get())
+            transfer_result = message->data.result;
     curl_multi_remove_handle(multi_curl.get(), curl.get());
 
     if (!thread_.isStopping())
     {
-        if (error_code != CURLM_OK)
+        if (error_code != CURLM_OK || transfer_result != CURLE_OK || data_.empty())
         {
             if (runner_)
-                runner_->onError(error_code);
+                runner_->onError(error_code != CURLM_OK ? static_cast<int>(error_code) : static_cast<int>(transfer_result));
         }
         else
         {
@@ -245,7 +267,10 @@ size_t HttpFileDownloader::writeDataCallback(
             return 0;
         }
 
+        constexpr size_t limit = 512ULL * 1024 * 1024;
+        if (size && nmemb > limit / size) return 0;
         result = size * nmemb;
+        if (self->data_.size() > limit || result > limit - self->data_.size()) return 0;
         base::append(&self->data_, ptr, result);
     }
 
@@ -255,13 +280,13 @@ size_t HttpFileDownloader::writeDataCallback(
 //--------------------------------------------------------------------------------------------------
 // static
 int HttpFileDownloader::progressCallback(
-    HttpFileDownloader* self, double dltotal, double dlnow, double /* ultotal */, double /* ulnow */)
+    HttpFileDownloader* self, curl_off_t dltotal, curl_off_t dlnow, curl_off_t /* ultotal */, curl_off_t /* ulnow */)
 {
     if (self && !self->thread_.isStopping())
     {
         int percentage = 0;
         if (dltotal > 0)
-            percentage = static_cast<int>((dlnow * 100) / dltotal);
+            percentage = static_cast<int>((static_cast<double>(dlnow) * 100.0) / static_cast<double>(dltotal));
 
         if (self->runner_)
             self->runner_->onProgress(percentage);

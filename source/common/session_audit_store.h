@@ -5,12 +5,23 @@
 #include "proto/session_audit.pb.h"
 
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
 struct sqlite3;
 
 namespace common {
+
+// Statistics concern the verified login name, not an immutable account ID.
+// First record is an observation, not a guarantee of complete history since that time.
+struct RouterUserSessionStatistics
+{
+    int64_t last_started_at = 0;
+    int64_t first_record_at = 0;
+    uint64_t count = 0;
+    uint64_t count_30_days = 0;
+};
 
 // Single-owner, single-thread SQLite store. Its transaction commit is the ACK boundary.
 // Uses a separate file from authentication settings and never stores credentials.
@@ -27,6 +38,8 @@ public:
     bool saveReport(proto::SessionAuditRecord record, int64_t now,
                     const std::string& host_name, const std::string& host_address);
     bool auditList(const proto::SessionAuditRequest& request, proto::SessionAuditList* result);
+    bool routerUserSessionStatistics(int64_t now,
+        std::map<std::string, RouterUserSessionStatistics>* result);
     bool interruptAll();
     bool interruptHost(uint64_t host_id);
 

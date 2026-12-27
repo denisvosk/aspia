@@ -185,4 +185,107 @@ TEST(DiagnosticReport, UnknownVolumesAndInterruptedCleanupDoNotLookLikeZeroResul
     EXPECT_FALSE(diagnosticCheckDetail(cleanup).contains(QStringLiteral("Deleted files: 0")));
 }
 
+TEST(DiagnosticReport, HardwareJsonKeepsInstalledRamPrecisionAndArchitecture) {
+    proto::system_info::DiagnosticsReport report;
+    report.set_status(proto::system_info::DiagnosticsReport::SUCCESS);
+    auto* inventory = report.mutable_inventory();
+    inventory->set_collected_at(200);
+    inventory->set_cpu_model("Example CPU"); inventory->set_cpu_cores(12); inventory->set_cpu_threads(24);
+    inventory->set_ram_bytes(std::numeric_limits<uint64_t>::max()); inventory->set_ram_source("physically_installed");
+    inventory->set_os_name("Windows 7 Professional"); inventory->set_os_arch("AMD64");
+    const QJsonObject host{{QStringLiteral("pages"), QJsonArray{diagnosticPage(report)}}};
+    auto json = diagnosticInventory(host);
+    EXPECT_EQ(json.value(QStringLiteral("ram_bytes")).toString(), QStringLiteral("18446744073709551615"));
+    EXPECT_EQ(json.value(QStringLiteral("cpu_cores")).toInt(), 12);
+    EXPECT_EQ(json.value(QStringLiteral("cpu_threads")).toInt(), 24);
+    EXPECT_EQ(diagnosticInventoryValue(json, QStringLiteral("os_arch")), QStringLiteral("x64"));
+    EXPECT_FALSE(diagnosticInventoryValue(json, QStringLiteral("ram_bytes")).contains(QStringLiteral("usable")));
+    json.insert(QStringLiteral("ram_source"), QStringLiteral("usable_physical_memory"));
+    EXPECT_TRUE(diagnosticInventoryValue(json, QStringLiteral("ram_bytes")).endsWith(QStringLiteral("usable")));
+    EXPECT_EQ(diagnosticInventoryValue({}, QStringLiteral("ram_bytes")), QStringLiteral("No data"));
+    EXPECT_EQ(diagnosticInventoryValue({}, QStringLiteral("cpu_cores")), QStringLiteral("No data"));
+}
+TEST(DiagnosticReport, VolumeIdentityUsesExactRootAndDistinguishesMissingLabel) {
+    proto::system_info::DiagnosticsReport report;
+    auto* source = report.mutable_inventory(); source->set_collected_at(200);
+    auto* data = source->add_volumes(); data->set_path("C:\\"); data->set_volume_label("Data"); data->set_volume_label_known(true);
+    auto* system = source->add_volumes(); system->set_path("D:\\"); system->set_system_volume(true); system->set_volume_label_known(true);
+    const auto inventory = diagnosticInventory(QJsonObject{{QStringLiteral("pages"), QJsonArray{diagnosticPage(report)}}});
+    EXPECT_EQ(diagnosticVolumeLabel(diagnosticVolume(inventory, QStringLiteral("disk:c:/"))), QStringLiteral("Data"));
+    EXPECT_EQ(diagnosticVolume(inventory, QStringLiteral("system_disk")).value(QStringLiteral("path")).toString(), QStringLiteral("D:\\"));
+    EXPECT_EQ(diagnosticVolumeLabel(diagnosticVolume(inventory, QStringLiteral("system_disk"))), QStringLiteral("No label"));
+    EXPECT_EQ(diagnosticVolumeLabel(diagnosticVolume(inventory, QStringLiteral("disk:E:\\"))), QStringLiteral("Unknown"));
+    EXPECT_TRUE(diagnosticVolume(inventory, QStringLiteral("disk:C:\\folder")).isEmpty());
+    auto ambiguous = inventory;
+    auto volumes = ambiguous.value(QStringLiteral("volumes")).toArray(); volumes.append(volumes.first());
+    ambiguous.insert(QStringLiteral("volumes"), volumes);
+    EXPECT_TRUE(diagnosticVolume(ambiguous, QStringLiteral("disk:C:\\")).isEmpty());
+}
+TEST(DiagnosticReport, MediaRequiresCompleteSingleDiskMappingAndDriverEvidence) {
+    QJsonObject disk{{QStringLiteral("device_number"), 2}, {QStringLiteral("model"), QStringLiteral("Model with SSD in its name")},
+        {QStringLiteral("media"), proto::InventoryDisk::SSD}, {QStringLiteral("media_evidence"), QStringLiteral("NVMe bus")}};
+    QJsonObject inventory{{QStringLiteral("disks"), QJsonArray{disk}}};
+    QJsonObject volume{{QStringLiteral("disk_numbers"), QJsonArray{2}}};
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Unknown"));
+    volume.insert(QStringLiteral("disk_mapping_complete"), true);
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("SSD"));
+    disk.insert(QStringLiteral("media"), proto::InventoryDisk::HDD);
+    inventory.insert(QStringLiteral("disks"), QJsonArray{disk});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("HDD"));
+    disk.insert(QStringLiteral("media_evidence"), QString());
+    inventory.insert(QStringLiteral("disks"), QJsonArray{disk});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Unknown"));
+    disk.insert(QStringLiteral("bus_type"), 8); // RAID model strings do not establish media type.
+    disk.insert(QStringLiteral("media"), proto::InventoryDisk::UNKNOWN);
+    disk.insert(QStringLiteral("media_evidence"), QStringLiteral("RAID: underlying media unknown"));
+    inventory.insert(QStringLiteral("disks"), QJsonArray{disk});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Unknown"));
+    volume.insert(QStringLiteral("disk_numbers"), QJsonArray{2, 3});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Multiple disks"));
+    volume.insert(QStringLiteral("disk_numbers"), QJsonArray{2.5});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Unknown"));
+    volume.insert(QStringLiteral("disk_numbers"), QJsonArray{2});
+    disk.insert(QStringLiteral("media"), proto::InventoryDisk::SSD);
+    inventory.insert(QStringLiteral("disks"), QJsonArray{disk, disk});
+    EXPECT_EQ(diagnosticVolumeMedia(inventory, volume), QStringLiteral("Unknown"));
+}
+TEST(DiagnosticReport, HardwarePersistsOnTemporaryFailureButIsPurgedOnDenial) {
+    proto::system_info::DiagnosticsReport good, unavailable, denied;
+    good.set_status(proto::system_info::DiagnosticsReport::UNAVAILABLE); // Partial hardware alone is still an observation.
+    good.mutable_inventory()->set_collected_at(200); good.mutable_inventory()->set_cpu_model("Example");
+    unavailable.set_status(proto::system_info::DiagnosticsReport::UNAVAILABLE);
+    denied.set_status(proto::system_info::DiagnosticsReport::ACCESS_DENIED);
+    *denied.mutable_inventory() = good.inventory(); // Even a malformed denial must not export inventory.
+    const QJsonObject previous{{QStringLiteral("pages"), QJsonArray{diagnosticPage(good)}}};
+    const auto failure = diagnosticMergeAttempt(previous, QJsonObject{{QStringLiteral("pages"), QJsonArray{diagnosticPage(unavailable)}}});
+    EXPECT_TRUE(failure.value(QStringLiteral("showing_previous_observations")).toBool());
+    EXPECT_EQ(diagnosticInventory(failure).value(QStringLiteral("cpu_model")).toString(), QStringLiteral("Example"));
+    const auto rejected = diagnosticMergeAttempt(previous, QJsonObject{{QStringLiteral("pages"), QJsonArray{diagnosticPage(good), diagnosticPage(denied)}}});
+    EXPECT_TRUE(diagnosticInventory(rejected).isEmpty());
+    for (const auto& page : rejected.value(QStringLiteral("pages")).toArray())
+        EXPECT_FALSE(page.toObject().contains(QStringLiteral("inventory")));
+}
+TEST(DiagnosticReport, HardwareAndVolumeLabelsAreEscapedInStandaloneHtml) {
+    proto::system_info::DiagnosticsReport report;
+    auto* inventory = report.mutable_inventory(); inventory->set_collected_at(200);
+    inventory->set_cpu_model("CPU <script>bad</script>"); inventory->set_cpu_cores(4); inventory->set_cpu_threads(8);
+    inventory->set_ram_bytes(16ULL << 30); inventory->set_ram_source("physically_installed");
+    inventory->set_os_name("Windows 7 Professional"); inventory->set_os_arch("X86");
+    auto* volume = inventory->add_volumes(); volume->set_path("C:\\"); volume->set_volume_label("<img src=x>");
+    volume->set_volume_label_known(true); volume->set_disk_mapping_complete(true); volume->add_disk_numbers(0);
+    volume->set_total_bytes(100ULL << 30); volume->set_free_bytes(25ULL << 30);
+    auto* disk = inventory->add_disks(); disk->set_device_number(0); disk->set_media(proto::InventoryDisk::SSD);
+    disk->set_media_evidence("StorageDeviceSeekPenaltyProperty");
+    const QJsonObject host{{QStringLiteral("pages"), QJsonArray{diagnosticPage(report)}}};
+    const auto html = diagnosticHtml(QJsonObject{{QStringLiteral("computers"), QJsonArray{host}}});
+    EXPECT_FALSE(html.contains(QStringLiteral("<script>")));
+    EXPECT_FALSE(html.contains(QStringLiteral("<img")));
+    EXPECT_TRUE(html.contains(QStringLiteral("CPU &lt;script&gt;")));
+    EXPECT_TRUE(html.contains(QStringLiteral("&lt;img src=x&gt;")));
+    EXPECT_TRUE(html.contains(QStringLiteral("<td>SSD</td>")));
+    EXPECT_TRUE(html.contains(QStringLiteral("Windows 7 Professional")));
+    EXPECT_TRUE(html.contains(QStringLiteral("<td>x86</td>")));
+    EXPECT_TRUE(diagnosticDetails(host).contains(QStringLiteral("cores: 4; threads: 8")));
+}
+
 }

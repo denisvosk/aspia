@@ -1,0 +1,65 @@
+// Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+syntax = "proto3";
+option optimize_for = LITE_RUNTIME;
+package proto.system_info;
+
+// IDs are canonical brace GUIDs, never filesystem paths or command fragments.
+message ShadowCopiesRequest {
+    enum Action { LIST = 0; CREATE = 1; SET_SCHEDULE = 2; OPEN_LOCAL = 3; }
+    Action action = 1;
+    string volume_id = 2;
+    string snapshot_id = 3;
+    bool enabled = 4;
+    uint32 hour = 5; // Daily, Host local time; 0..23.
+    uint32 minute = 6; // 0..59.
+}
+message ShadowCopyVolume {
+    string id = 1;
+    repeated string paths = 2;
+    string label = 3;
+    bool label_known = 4;
+    string file_system = 5;
+    bool supported = 6;
+    bool support_known = 7;
+    uint32 snapshot_count = 8;
+    bool snapshots_known = 9;
+    bool storage_known = 10;
+    uint64 used_bytes = 11;
+    uint64 allocated_bytes = 12;
+    uint64 maximum_bytes = 13;
+    bool unlimited = 14;
+    bool schedule_known = 15;
+    bool schedule_present = 16;
+    bool schedule_enabled = 17;
+    uint32 hour = 18;
+    uint32 minute = 19;
+    uint32 schedule_last_result = 20;
+    bool schedule_last_result_known = 21;
+    uint32 native_error = 22;
+    string error_code = 23;
+}
+message ShadowCopyEntry {
+    string id = 1;
+    string volume_id = 2;
+    int64 created_at = 3; // UTC epoch seconds.
+    bool client_accessible = 4;
+    bool writers_involved = 5;
+    bool local_browse_supported = 6;
+}
+message ShadowCopiesReport {
+    enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3;
+        BUSY = 4; INVALID_REQUEST = 5; FAILED = 6; PARTIAL = 7; }
+    Status status = 1;
+    int64 collected_at = 2;
+    repeated ShadowCopyVolume volumes = 3;
+    repeated ShadowCopyEntry snapshots = 4;
+    uint32 native_error = 5;
+    string error_code = 6;
+    bool truncated = 7;
+    // Set only by a local OPEN_LOCAL operation; never returned over the network.
+    string local_explorer_path = 8;
+    string created_snapshot_id = 9;
+    // A timed-out/disconnected mutating request must not be blindly repeated.
+    bool mutation_outcome_unknown = 10;
+    bool operation_completed = 11; // Mutation succeeded even if the following refresh is partial.
+}

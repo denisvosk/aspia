@@ -42,10 +42,14 @@ public:
     void setUpdateServer(std::u16string_view update_server);
     void setPackageName(std::u16string_view package_name);
 
+    // Administrative Host updates require HTTPS even if a diagnostic TLS override exists.
+    void setSecureTransportRequired(bool required) { secure_transport_required_ = required; }
+
     void start(std::shared_ptr<base::TaskRunner> owner_task_runner, Delegate* delegate);
 
 private:
     void run();
+    bool secure_transport_required_ = false;
 
     class Runner;
     std::shared_ptr<Runner> runner_;

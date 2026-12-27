@@ -19,6 +19,8 @@
 include(translations)
 
 list(APPEND SOURCE_QT_BASE
+    shadow_copies_widget.cc
+    shadow_copies_widget.h
     application.cc
     application.h
     locale_loader.cc
@@ -34,6 +36,7 @@ source_group("" FILES ${SOURCE_QT_BASE})
 add_library(aspia_qt_base STATIC ${SOURCE_QT_BASE})
 target_link_libraries(aspia_qt_base
     aspia_base
+    aspia_proto
     ${QT_COMMON_LIBS}
     ${QT_PLATFORM_LIBS}
     ${THIRD_PARTY_LIBS})

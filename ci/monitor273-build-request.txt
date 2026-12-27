@@ -9,3 +9,5 @@ Request 6: next test release - compact persistent Console tools, per-computer 32
 Request 7: fix Qt AUTOUIC helper-header name collisions; require the actual Console AUTOUIC scan in the Linux gate before Windows compilation.
 Request 8: fix the Windows monitoring log severity build failure, align frozen computer rows, limit Attention to health checks, and keep background diagnostics from activating an empty Host notifier.
 Request 9: allow atomic monitoring journal replacement under the permanent directory pin; validate restrictive adoption and ACLs, and probe native create/replace/read before the full build.
+
+Request 10: Network diagnostics, hardware and volume inventory, guarded Host update and shadow copies, Router user desktop-session counters, and current-account/cache security fixes. Build Host, Console and Router x86/x64 in one batch; retain all upgrade gates.

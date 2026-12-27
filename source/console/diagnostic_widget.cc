@@ -41,7 +41,8 @@ namespace console {
 namespace {
 constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
-enum { Name, Address, Online, Attention, Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome };
+enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
+    Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome, ColumnCount };
 constexpr int kSortValueRole = Qt::UserRole + 1;
 class DiagnosticComputerItem final : public QTreeWidgetItem {
 public:
@@ -51,7 +52,8 @@ public:
         const int column = treeWidget() ? treeWidget()->sortColumn() : Name;
         QCollator collator; collator.setCaseSensitivity(Qt::CaseInsensitive); collator.setNumericMode(true);
         const auto left = data(column, kSortValueRole), right = other.data(column, kSortValueRole);
-        if (column == Online || column == Attention || column == Size || column == Free ||
+        if (column == Online || column == Attention || column == Cores || column == Threads || column == Ram ||
+            column == Size || column == Free ||
             column == EventCount || column == Collected) {
             if (left.isValid() != right.isValid()) return left.isValid();
             if (left.toULongLong() != right.toULongLong()) return left.toULongLong() < right.toULongLong();
@@ -113,19 +115,21 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split);
     computers_ = new QTreeWidget(split);
     computers_->setHeaderLabels({tr("Computer"), tr("Address / ID"), tr("Online"), tr("Attention"),
+        tr("Processor"), tr("Cores"), tr("Threads"), tr("RAM"), tr("Windows"), tr("Architecture"),
         tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Collection status")});
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     computers_->setRootIsDecorated(false); computers_->setUniformRowHeights(true);
     computers_->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
     computers_->setSortingEnabled(true);
     computers_->sortItems(Name, Qt::AscendingOrder);
-    const int widths[] = {220, 85, 85, 65, 55, 95, 95, 110, 110, 110, 155, 240};
-    for (int i = 0; i < 12; ++i) computers_->setColumnWidth(i, widths[i]);
+    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 240};
+    for (int i = 0; i < ColumnCount; ++i) computers_->setColumnWidth(i, widths[i]);
+    computers_->setColumnHidden(Threads, true);
     computers_->header()->setStretchLastSection(true);
     computers_->header()->setSectionsMovable(true);
     computers_->header()->setContextMenuPolicy(Qt::CustomContextMenu);
     QSettings settings;
-    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v3")).toByteArray());
+    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v4")).toByteArray());
     new qt_base::FrozenTreeColumn(computers_);
     connect(computers_->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint& point) {
         QMenu menu(this);
@@ -179,10 +183,11 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     event_split->setStretchFactor(0, 3); event_split->setStretchFactor(1, 2);
     tabs->addTab(event_page, tr("Events"));
     checks_ = new QTreeWidget(tabs);
-    checks_->setHeaderLabels({tr("Disk"), tr("Used"), tr("Size"), tr("Free")});
+    checks_->setHeaderLabels({tr("Disk"), tr("Volume label"), tr("Media"), tr("Used"), tr("Size"), tr("Free")});
     checks_->setRootIsDecorated(false); checks_->setUniformRowHeights(true);
-    checks_->setColumnWidth(0, 150); checks_->setColumnWidth(1, 180); checks_->setColumnWidth(2, 130); checks_->setColumnWidth(3, 130);
-    checks_->header()->setStretchLastSection(false); checks_->setItemDelegateForColumn(1, new CapacityDelegate(checks_));
+    checks_->setColumnWidth(0, 75); checks_->setColumnWidth(1, 200); checks_->setColumnWidth(2, 130);
+    checks_->setColumnWidth(3, 180); checks_->setColumnWidth(4, 130); checks_->setColumnWidth(5, 130);
+    checks_->header()->setStretchLastSection(false); checks_->setItemDelegateForColumn(3, new CapacityDelegate(checks_));
     QFont readable = font(); readable.setPointSizeF(qMax(10.0, readable.pointSizeF()));
     checks_->setFont(readable); tabs->addTab(checks_, tr("Disks"));
     protection_ = new QTreeWidget(tabs);
@@ -190,6 +195,14 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     protection_->setRootIsDecorated(false); protection_->setFont(readable);
     protection_->setColumnWidth(0, 200); protection_->setColumnWidth(1, 220);
     tabs->addTab(protection_, tr("Protection and cleanup"));
+    auto* shadows = new QWidget(tabs);
+    auto* shadows_layout = new QVBoxLayout(shadows);
+    auto* manage_shadows = new QPushButton(tr("Manage shadow copies of the selected computer..."), shadows);
+    shadows_layout->addWidget(manage_shadows, 0, Qt::AlignLeft); shadows_layout->addStretch();
+    connect(manage_shadows, &QPushButton::clicked, this, [this] {
+        if (auto* row = computers_->currentItem()) emit shadowCopiesRequested(row->data(0, Qt::UserRole).toString());
+    });
+    tabs->addTab(shadows, tr("Shadow copies"));
     collection_details_ = new QPlainTextEdit(tabs); collection_details_->setReadOnly(true);
     tabs->addTab(collection_details_, tr("Collection details"));
     split->setStretchFactor(0, 2); split->setStretchFactor(1, 3);
@@ -223,7 +236,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(interval_, QOverload<int>::of(&QSpinBox::valueChanged), this, update_timer);
 }
 DiagnosticWidget::~DiagnosticWidget() {
-    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v3"), computers_->header()->saveState());
+    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v4"), computers_->header()->saveState());
     group_button_ = nullptr; selected_button_ = nullptr; stop_button_ = nullptr;
     stop();
 }
@@ -402,6 +415,7 @@ void DiagnosticWidget::rebuild() {
     QTreeWidgetItem* restored_current = nullptr;
     for (const auto& target : targets_) {
         const auto result = results_.value(target.key);
+        const auto inventory = diagnosticInventory(result);
         const auto disk = diagnosticCheck(result, QStringLiteral("system_disk"));
         const auto antivirus = diagnosticCheck(result, QStringLiteral("antivirus"));
         const auto license = diagnosticCheck(result, QStringLiteral("antivirus_license"));
@@ -413,6 +427,12 @@ void DiagnosticWidget::rebuild() {
         const auto online = online_.value(target.key, target.online_state);
         auto* row = new DiagnosticComputerItem(computers_, {target.name, target.address,
             online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"), QString(),
+            diagnosticInventoryValue(inventory, QStringLiteral("cpu_model")),
+            diagnosticInventoryValue(inventory, QStringLiteral("cpu_cores")),
+            diagnosticInventoryValue(inventory, QStringLiteral("cpu_threads")),
+            diagnosticInventoryValue(inventory, QStringLiteral("ram_bytes")),
+            diagnosticInventoryValue(inventory, QStringLiteral("os_name")),
+            diagnosticInventoryValue(inventory, QStringLiteral("os_arch")),
             bytes_total ? diskName(disk) : tr("No data"), bytes_total ? displayBytes(bytes_total) : tr("No data"),
             bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
             diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
@@ -421,6 +441,16 @@ void DiagnosticWidget::rebuild() {
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
         row->setIcon(Name, computerPresenceIcon(online));
         row->setData(Online, kSortValueRole, online + 1);
+        for (const auto& field : {qMakePair(Cores, QStringLiteral("cpu_cores")), qMakePair(Threads, QStringLiteral("cpu_threads"))}) {
+            const auto count = static_cast<quint64>(inventory.value(field.second).toDouble());
+            if (count) row->setData(field.first, kSortValueRole, QVariant::fromValue<qulonglong>(count));
+        }
+        const auto ram = inventory.value(QStringLiteral("ram_bytes")).toString().toULongLong();
+        if (ram) row->setData(Ram, kSortValueRole, QVariant::fromValue<qulonglong>(ram));
+        row->setToolTip(Cpu, row->text(Cpu).toHtmlEscaped());
+        row->setToolTip(Os, QString(row->text(Os) + QLatin1Char(' ') + inventory.value(QStringLiteral("os_version")).toString()).toHtmlEscaped());
+        if (ram) row->setToolTip(Ram, inventory.value(QStringLiteral("ram_source")).toString() == QStringLiteral("usable_physical_memory") ?
+            tr("Usable memory; installed capacity is unavailable.") : tr("Installed memory"));
         if (bytes_total) {
             row->setData(Size, kSortValueRole, QVariant::fromValue<qulonglong>(bytes_total));
             row->setData(Free, kSortValueRole, QVariant::fromValue<qulonglong>(checkBytes(disk, "value")));
@@ -456,6 +486,7 @@ void DiagnosticWidget::showDetails() {
     collection_details_->clear(); coverage_->clear();
     auto* selected = computers_->currentItem(); if (!selected) return;
     const auto result = results_.value(selected->data(0, Qt::UserRole).toString());
+    const auto inventory = diagnosticInventory(result);
     collection_details_->setPlainText(diagnosticDetails(result));
     coverage_->setText(result.isEmpty() ? tr("Select computers and start a diagnostic check.") :
         tr("Received %1 events in %2 groups. %3").arg(diagnosticEvents(result).size()).arg(diagnosticGroupCount(result))
@@ -465,12 +496,15 @@ void DiagnosticWidget::showDetails() {
         const bool warning = check.value(QStringLiteral("state")).toInt() >= 2 && check.value(QStringLiteral("state")).toInt() <= 3;
         if (key == QStringLiteral("system_disk") || key.startsWith(QStringLiteral("disk:"))) {
             const auto total = checkBytes(check, "total"), free = checkBytes(check, "value");
-            auto* row = new QTreeWidgetItem(checks_, {diskName(check), QString(),
+            const auto volume = diagnosticVolume(inventory, key);
+            auto* row = new QTreeWidgetItem(checks_, {diskName(check), diagnosticVolumeLabel(volume),
+                diagnosticVolumeMedia(inventory, volume), QString(),
                 total ? displayBytes(total) : tr("No data"), total ? displayBytes(free) : tr("No data")});
-            if (total) row->setData(1, CapacityDelegate::UsedRole, 1.0 - double(free) / double(total));
-            row->setData(1, CapacityDelegate::WarningRole, warning);
+            if (total) row->setData(3, CapacityDelegate::UsedRole, 1.0 - double(free) / double(total));
+            row->setData(3, CapacityDelegate::WarningRole, warning);
             row->setSizeHint(0, QSize(100, 34));
-            if (warning) row->setForeground(3, QColor(QStringLiteral("#c82f2b")));
+            row->setToolTip(1, row->text(1).toHtmlEscaped());
+            if (warning) row->setForeground(5, QColor(QStringLiteral("#c82f2b")));
             row->setToolTip(0, key == QStringLiteral("system_disk") ? tr("System disk") : QString());
         } else {
             auto* row = new QTreeWidgetItem(protection_, {diagnosticCheckName(key), diagnosticCheckValue(check), diagnosticCheckDetail(check)});
@@ -557,10 +591,14 @@ void DiagnosticWidget::computerContextMenu(const QPoint& point) {
     const auto key = row->data(0, Qt::UserRole).toString();
     QMenu menu(this);
     auto* connect_action = menu.addAction(tr("Connect"));
+    auto* shadow_action = menu.addAction(tr("Shadow copies..."));
+    auto* update_action = menu.addAction(tr("Update Host..."));
     auto* clean_action = menu.addAction(tr("Clean temporary files..."));
     clean_action->setEnabled(!cleanup_running_.contains(key));
     const auto* action = menu.exec(computers_->viewport()->mapToGlobal(point));
     if (action == connect_action) emit connectRequested(key);
+    else if (action == update_action) emit updateHostRequested(key);
+    else if (action == shadow_action) emit shadowCopiesRequested(key);
     else if (action == clean_action)
         for (const auto& target : targets_) if (target.key == key) { requestCleanup(target); break; }
 }

@@ -23,8 +23,12 @@ Host revalidates it through its authenticated Router channel before collection a
 before delivery. Disabling/demoting/deleting the Router account invalidates access.
 A claimed Client role or a Host administrator password alone does not grant access.
 The extra per-Host-account diagnostic permission checkbox has been removed.
-Already received Console archives are locally owned records, not authorization to
-retrieve more data. Administrators should protect their Windows profile and address book.
+Saved Console history and inventory are scoped to the Router account and remain hidden
+until a fresh authorized response. Revocation clears the active scope; monitoring
+archive generations prevent old pages from reappearing after restart. Windows caches
+use DPAPI. Legacy plaintext inventory caches are not imported; their files are retained
+because that format does not identify an account owner. Previously exported reports
+cannot be recalled. Protect the Windows profile and address book.
 
 Diagnostics sources default on on first policy migration/install. Saving the Host
 Diagnostics tab records an explicit source policy; later upgrades preserve source
@@ -32,7 +36,7 @@ opt-outs. Weekly cleanup defaults on when no saved setting exists; explicit off 
 
 ## Console layout
 
-Computers is permanent. Diagnostics, Statistics and Network resources open from
+Computers is permanent. Diagnostics, Statistics, Network resources and Network diagnostics open from
 the Tools menu as closable tabs. The left group tree stays visible for every tool;
 its width and the splitter position are restored after restarting the Console. The
 right workspace changes with the selected tool; details are below its computer list.
@@ -47,13 +51,16 @@ times are not invented. Data time and failed/stale results are visible.
 The activity column advances time since the last observed input while the sample is fresh, and shows inactivity after ten minutes. Unavailable or stale input is shown as no data. Lock state and recent input are different signals. Network traffic is shown
 separately and is not evidence that a person is working.
 
-Diagnostics shows system disk, size/free space, antivirus status, license availability,
+Diagnostics shows CPU model, physical cores/threads, installed RAM, Windows version
+and architecture, as well as system disk, size/free space, antivirus status, license availability,
 event group counts and collection status per computer. Warning icons use their
 own column. Below are grouped/chronological events, fixed disks and collection details.
 Event interpretation distinguishes known mappings from an unknown cause. Repeated
 records can be grouped; event filters stay inside the Events area. Raw XML is
 formatted/collapsible. Disks use table rows with separate Disk, Fill, Size and Free
 cells: the fill bar has occupied and empty portions and turns red at low space.
+Volume labels and media type are included. SSD/HDD requires verified physical-volume
+mapping; unknown and multi-disk layouts are not guessed.
 Sizes use familiar MB/GB/TB labels. JSON/HTML exports retain
 source status and bounds. Antivirus licensing is unknown unless the product
 exposes a supported source; generic Windows Security Center does not provide it.
@@ -95,6 +102,64 @@ server, client, account and path, then revalidates the native handle identity. I
 does not terminate the application, which may reconnect. Unsaved changes can be
 lost; the native Windows API has no atomic compare-and-close operation. The command
 is never automatically retried. Real Windows SMB acceptance remains required.
+
+## Network diagnostics
+
+The separate closable tab provides link type/speed, local addresses, gateway/server
+ping and packet loss, LAN receive/send and download from the configured update server.
+Settings can be inherited from the group or set for one computer. Parameter refresh
+does not transfer test files. Tests are explicit and sequential, for selected computers
+or the displayed list; Stop, closing or hiding the tab cancels its request and queue.
+CSV and HTML reports preserve sources, timestamps and partial/unavailable outcomes.
+The zoomable map represents known subnets and logical connections, not discovered
+switch ports or physical wiring.
+
+LAN tests use one accessible file server in the active physical IPv4 subnet, using
+the logged-on Windows user's permissions. A preferred UNC share or known share mapping
+may supply the candidate. DFS and routed/WAN fallbacks are excluded. Test data uses a
+unique create-new file under Aspia-NetTest with delete-on-close; transfer work is bounded
+to about three seconds and 256 MiB per direction. Readback is unbuffered and checked.
+This measures the SMB/storage path, not an isolated theoretical link capacity.
+
+The optional Internet test downloads network-test.bin from the Host's configured
+custom HTTPS update server, at most 32 MiB/10 seconds, without a third-party service,
+redirect or authentication fallback. A local destination is labelled local. No upload
+test is claimed. The server asset generator is in ops/network-test; production website
+content has not been deployed by this change.
+
+## Host update and shadow copies
+
+The computer context menu can request Update Host. The command accepts no remote URL,
+file path or installer options: it uses the Host's configured server and normal MSI
+update flow. A manual request works when automatic updates are disabled without
+changing that preference. Manual downloads require verified HTTPS. The package is
+staged in protected ProgramData/AspiaHostUpdates, created exclusively and held against
+replacement through installation. Status distinguishes transfer, installer completion
+and a version confirmed after reconnect. The mutating command is never replayed on
+reconnect. Closing its status window does not cancel an accepted installation.
+
+Diagnostics includes a Shadow copies tab that opens management for the selected PC.
+It lists copies and per-volume shared storage usage/limit, supports Create now and an
+Aspia-owned daily local-time schedule. Disabling the schedule preserves existing copies
+and does not modify Windows or other software's tasks. There is no snapshot deletion
+or storage-resize action in this release. Shared storage figures are not per-copy sizes.
+
+The local Host menu/tray also opens Shadow copies with Windows administrator/UAC and
+the configured Host settings password. A selected client-accessible copy can be opened
+read-only in Explorer through a protected local link. Remote requests cannot invoke that
+local browse action. Remote listing and changes require current Router administrator
+authorization plus the authenticated Host account's System information permission.
+VSS is local recovery history and does not replace a separate backup.
+
+## Router user session counters
+
+The Router Users list adds last successful desktop session, total in the retained
+journal and the last 30 days. Only confirmed desktop-control/view sessions count;
+monitoring, file transfer and failed attempts do not. Identity is the authenticated
+Router login attached to the audit record, never a caller-provided display name.
+The tooltip states the source and first retained record. History is associated with
+the login name: renamed/reused accounts do not have a guaranteed continuous identity.
+An unavailable journal or old Router displays unknown rather than invented zeroes.
 
 ## Collection and storage bounds
 
@@ -174,6 +239,13 @@ Also verify old Console Router management, saved cleanup opt-outs, file-server
 account coverage, ambiguous workstation matching and an explicitly approved SMB
 closure using a disposable file. No fleet rollout is implied by this test release.
 
-Not included: VSS creation/scheduling/browser, arbitrary or mass remote commands,
+New gates include network-result validation/escaping, scoped-cache revocation,
+VSS policy and non-mutating native helper tests, update-dispatch lifetime checks and
+Router session-counter migration/deduplication tests. Real SMB throughput, VSS creation,
+Task Scheduler behavior, UAC/Explorer and remote manual MSI installation still require
+Windows acceptance with disposable test data. See admin-tools-security-review.md for
+the security review and its limits.
+
+Not included: VSS deletion/storage resizing, arbitrary or mass remote commands,
 SMART/temperature/process monitoring, Internet-only traffic accounting, external
 service probes, mobile monitoring, clipboard/session bridging or website redesign.

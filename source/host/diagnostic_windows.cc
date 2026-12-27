@@ -3,6 +3,7 @@
 // Read-only Windows diagnostics, run only inside the bounded disposable helper.
 #include "host/system_settings.h"
 #include "host/cleanup_service.h"
+#include "host/inventory_collector.h"
 #include "build/version.h"
 #include "common/diagnostic_policy.h"
 #include "base/strings/unicode.h"
@@ -346,6 +347,7 @@ proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::sys
     CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT,
                          RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
     if (request.channel()) { events(request, &result); return result; }
+    *result.mutable_inventory() = collectDiagnosticInventory((modules & policy::kDisk) != 0);
     if (modules & policy::kAntivirus) {
         antivirus(&result);
         check(&result, "antivirus_license", DiagnosticCheck::UNKNOWN,

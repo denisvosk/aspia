@@ -1,0 +1,186 @@
+// Aspia Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "console/host_update_request.h"
+#include "client/client_system_info.h"
+#include "client/client_proxy.h"
+#include "client/client_session_state.h"
+#include "client/status_window_proxy.h"
+#include "client/system_info_window_proxy.h"
+#include "client/system_info_control_proxy.h"
+
+#include "qt_base/application.h"
+
+namespace console {
+HostUpdateRequest::HostUpdateRequest(const client::Config& config,
+    const proto::system_info::HostUpdateRequest& request, Callback callback, QObject* parent)
+    : QObject(parent), request_(request), callback_(std::move(callback)) {
+    timer_.setSingleShot(true);
+    connect(&timer_, &QTimer::timeout, this, [this]() { finish({}, tr("Host update request timed out")); });
+    status_ = std::make_shared<client::StatusWindowProxy>(qt_base::Application::uiTaskRunner(), this);
+    window_ = std::make_shared<client::SystemInfoWindowProxy>(qt_base::Application::uiTaskRunner(), this);
+    auto worker = std::make_unique<client::ClientSystemInfo>(qt_base::Application::ioTaskRunner());
+    client::Config read_config = config;
+    read_config.session_type = proto::SESSION_TYPE_SYSTEM_INFO;
+    auto state = std::make_shared<client::SessionState>(read_config);
+    state->setAutoReconnect(false);
+    worker->setSessionState(state); worker->setStatusWindow(status_); worker->setSystemInfoWindow(window_);
+    client_ = std::make_unique<client::ClientProxy>(qt_base::Application::ioTaskRunner(), std::move(worker));
+}
+HostUpdateRequest::~HostUpdateRequest() {
+    status_->dettach(); window_->dettach(); client_.reset();
+}
+void HostUpdateRequest::begin() { timer_.start(20000); client_->start(); }
+void HostUpdateRequest::start(std::shared_ptr<client::SystemInfoControlProxy> control) {
+    if (done_ || sent_) return;
+    sent_ = true;
+    proto::system_info::SystemInfoRequest request;
+    request.set_category("host-update.v1"); *request.mutable_host_update() = request_;
+    timer_.start(20000); control->onSystemInfoRequest(request);
+}
+void HostUpdateRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
+    if (info.ByteSizeLong() > 8192 ||
+        !info.has_host_update() || info.footer().category() != "host-update.v1") {
+        finish({}, tr("This Host does not support remote updates, or returned an invalid response")); return;
+    }
+    const auto& report = info.host_update();
+    if (report.progress() > 100 || !proto::system_info::HostUpdateReport_Status_IsValid(report.status())) {
+        finish({}, tr("Invalid Host update response")); return;
+    }
+    finish(report, QString());
+}
+void HostUpdateRequest::finish(const proto::system_info::HostUpdateReport& report, const QString& error) {
+    if (done_) return;
+    done_ = true; timer_.stop(); status_->dettach(); window_->dettach(); client_.reset();
+    auto callback = std::move(callback_);
+    // The owner may remove the task in callback. Defer deletion first.
+    deleteLater();
+    if (callback) callback(report, error);
+}
+void HostUpdateRequest::onStopped() { finish({}, tr("Host update session ended")); }
+void HostUpdateRequest::onHostDisconnected(base::TcpChannel::ErrorCode code) {
+    finish({}, tr("Host disconnected (code %1)").arg(static_cast<int>(code)));
+}
+void HostUpdateRequest::onWaitForRouterTimeout() { finish({}, tr("Router connection timed out")); }
+void HostUpdateRequest::onWaitForHostTimeout() { finish({}, tr("Host is unavailable")); }
+void HostUpdateRequest::onVersionMismatch() { finish({}, tr("Incompatible Host version")); }
+void HostUpdateRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode code) {
+    proto::system_info::HostUpdateReport report;
+    report.set_status(proto::system_info::HostUpdateReport::ACCESS_DENIED);
+    finish(report, tr("Authentication or session permission denied (code %1)").arg(static_cast<int>(code)));
+}
+void HostUpdateRequest::onRouterError(const client::RouterController::Error& error) {
+    proto::system_info::HostUpdateReport report;
+    if (error.type == client::RouterController::ErrorType::AUTHENTICATION ||
+        (error.type == client::RouterController::ErrorType::ROUTER &&
+         error.code.router == client::RouterController::ErrorCode::ACCESS_DENIED))
+        report.set_status(proto::system_info::HostUpdateReport::ACCESS_DENIED);
+    finish(report, tr("Router connection failed"));
+}
+}
+
+#include "console/inventory_report.h"
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <QPointer>
+#include <QCoreApplication>
+
+namespace console {
+namespace {
+using UpdateReport = proto::system_info::HostUpdateReport;
+class HostUpdateDialog final : public QDialog {
+public:
+    HostUpdateDialog(const InventoryTarget& target, QWidget* parent) : QDialog(parent), target_(target) {
+        setWindowTitle(tr("Update Host — %1").arg(target.name));
+        setMinimumWidth(470);
+        auto* layout = new QVBoxLayout(this);
+        version_ = new QLabel(this); version_->setTextFormat(Qt::PlainText); layout->addWidget(version_);
+        status_ = new QLabel(tr("Connecting…"), this); status_->setTextFormat(Qt::PlainText);
+        status_->setWordWrap(true); layout->addWidget(status_);
+        progress_ = new QProgressBar(this); progress_->setRange(0,100); progress_->hide(); layout->addWidget(progress_);
+        auto* note = new QLabel(tr("Uses the update server configured on this Host. Installation may disconnect the session."), this);
+        note->setWordWrap(true); layout->addWidget(note);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+        run_ = buttons->addButton(tr("Update"), QDialogButtonBox::ActionRole); run_->setEnabled(false);
+        connect(run_, &QPushButton::clicked, this, [this] { accepted_ = true; failures_ = 0; request(true); });
+        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject); layout->addWidget(buttons);
+        timer_.setSingleShot(true);
+        connect(&timer_, &QTimer::timeout, this, [this] { request(false); });
+        request(false);
+    }
+private:
+    static QString tr(const char* text) { return QCoreApplication::translate("console::HostUpdateDialog", text); }
+    void request(bool run) {
+        if (pending_) return;
+        timer_.stop(); run_->setEnabled(false);
+        proto::system_info::HostUpdateRequest query;
+        query.set_action(run ? proto::system_info::HostUpdateRequest::UPDATE : proto::system_info::HostUpdateRequest::QUERY);
+        if (run) status_->setText(tr("Starting update…"));
+        pending_ = new HostUpdateRequest(target_.config, query,
+            [this](const UpdateReport& report, const QString& error) {
+                pending_.clear();
+                if (!error.isEmpty()) {
+                    progress_->hide();
+                    if (report.status() == UpdateReport::ACCESS_DENIED) {
+                        accepted_ = false;
+                        status_->setText(tr("Administrator access required"));
+                        run_->setEnabled(false);
+                    } else if (accepted_ && ++failures_ <= 30) {
+                        status_->setText(tr("Waiting for Host to reconnect…")); timer_.start(3000);
+                    } else { status_->setText(error); run_->setEnabled(false); }
+                    return;
+                }
+                failures_ = 0;
+                version_->setText(tr("Installed: %1").arg(QString::fromStdString(report.current_version())));
+                if (!report.available_version().empty()) expected_ = QString::fromStdString(report.available_version());
+                if (accepted_ && !expected_.isEmpty() && expected_ == QString::fromStdString(report.current_version())) {
+                    status_->setText(tr("Host updated to %1").arg(expected_)); progress_->hide(); return;
+                }
+                QString text;
+                switch (report.status()) {
+                case UpdateReport::IDLE: text = accepted_ ? tr("Host reconnected. Check the installed version.") : tr("Ready to check for an update"); break;
+                case UpdateReport::CHECKING: text = tr("Checking for updates…"); break;
+                case UpdateReport::DOWNLOADING: text = tr("Downloading %1 — %2%").arg(expected_).arg(report.progress()); break;
+                case UpdateReport::INSTALLING: text = tr("Installer started. Waiting for Host…"); break;
+                case UpdateReport::INSTALLER_FINISHED: text = tr("Installer finished. Check the installed version after Host restarts."); break;
+                case UpdateReport::UP_TO_DATE: text = tr("Latest version is already installed"); break;
+                case UpdateReport::ACCESS_DENIED: text = tr("Administrator access required"); break;
+                case UpdateReport::UNAVAILABLE: text = tr("Remote update is unavailable on this Host"); break;
+                case UpdateReport::FAILED:
+                    if (report.error_code() == "check_failed") text = tr("Cannot retrieve update information");
+                    else if (report.error_code() == "invalid_manifest") text = tr("Invalid update information");
+                    else if (report.error_code() == "download_failed") text = tr("Update download failed");
+                    else if (report.error_code() == "disabled") text = tr("Automatic update was disabled during the operation");
+                    else text = tr("Cannot start or complete installation");
+                    if (report.native_error()) text += tr(" (code %1)").arg(report.native_error());
+                    break;
+                default: text = tr("Unknown update state"); break;
+                }
+                status_->setText(text);
+                const bool active = report.status() == UpdateReport::CHECKING || report.status() == UpdateReport::DOWNLOADING || report.status() == UpdateReport::INSTALLING;
+                progress_->setVisible(report.status() == UpdateReport::DOWNLOADING); progress_->setValue(static_cast<int>(report.progress()));
+                run_->setEnabled(!active && report.status() != UpdateReport::ACCESS_DENIED && report.status() != UpdateReport::UNAVAILABLE);
+                if (active) { accepted_ = true; timer_.start(2000); }
+            }, this);
+        pending_->begin();
+    }
+    InventoryTarget target_;
+    QLabel *version_ = nullptr, *status_ = nullptr;
+    QProgressBar* progress_ = nullptr;
+    QPushButton* run_ = nullptr;
+    QTimer timer_;
+    QPointer<HostUpdateRequest> pending_;
+    QString expected_;
+    bool accepted_ = false;
+    int failures_ = 0;
+};
+}
+void showHostUpdateDialog(const InventoryTarget& target, QWidget* parent) {
+    auto* dialog = new HostUpdateDialog(target, parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+}

@@ -6,6 +6,7 @@
 
 #include "client/router_window.h"
 #include "console/inventory_report.h"
+#include "console/inventory_cache_policy.h"
 
 #include <QDialog>
 #include <QHash>
@@ -70,7 +71,9 @@ private:
     QVector<InventoryTarget> targets_;
     std::optional<client::RouterConfig> router_config_;
     QString book_name_;
-    QString cache_path_;
+    QString cache_path_,cache_scope_;
+    InventoryCachePending saved_cache_;
+    bool inventory_authorized_=false,presence_authorized_=false;
     QHash<QString, QJsonObject> snapshots_;
     QHash<QString, QJsonObject> presence_;
     QHash<quint64, bool> live_online_;

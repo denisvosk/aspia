@@ -34,7 +34,7 @@ target_link_libraries(console_autouic_probe PRIVATE Qt5::Widgets)
 
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proto")
 set(PROTO_SOURCES)
-set(PROTO_NAMES common desktop address_book system_info session_audit inventory
+set(PROTO_NAMES common desktop address_book system_info session_audit inventory network_diagnostics shadow_copies
     host_internal key_exchange router_common router_admin desktop_extensions desktop_internal
     relay_peer router_peer router_relay task_manager text_chat file_transfer)
 set(PROTO_INPUTS)
@@ -54,14 +54,20 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/common/session_audit_store.cc
     ${ROOT}/source/common/session_audit_store_unittest.cc
     ${ROOT}/source/common/router_authorization_unittest.cc
+    ${ROOT}/source/common/shadow_copies_policy_unittest.cc
+    ${ROOT}/source/host/update_control.cc
+    ${ROOT}/source/host/update_control_unittest.cc
     ${ROOT}/source/common/inventory_store.cc
     ${ROOT}/source/common/inventory_store_unittest.cc
     ${ROOT}/source/client/ui/router_manager/session_audit_helpers.cc
     ${ROOT}/source/client/session_audit_helpers_unittest.cc
     ${ROOT}/source/console/inventory_report.cc
     ${ROOT}/source/console/inventory_report_unittest.cc
+    ${ROOT}/source/console/inventory_cache_unittest.cc
     ${ROOT}/source/console/diagnostic_report.cc
     ${ROOT}/source/console/diagnostic_report_unittest.cc
+    ${ROOT}/source/console/network_diagnostics_model.cc
+    ${ROOT}/source/console/network_diagnostics_model_unittest.cc
     ${ROOT}/source/console/network_resources_model.cc
     ${ROOT}/source/console/network_resources_model_unittest.cc
     ${ROOT}/source/console/network_plot_unittest.cc
@@ -92,6 +98,24 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/console/inventory_dialog.cc
     ${ROOT}/source/console/cleanup_request.cc
     ${ROOT}/source/console/cleanup_request.h
+    ${ROOT}/source/console/network_diagnostics_request.cc
+    ${ROOT}/source/console/network_diagnostics_request.h
+    ${ROOT}/source/console/network_diagnostics_widget.cc
+    ${ROOT}/source/console/network_diagnostics_widget.h
+    ${ROOT}/source/console/host_update_request.cc
+    ${ROOT}/source/console/host_update_request.h
+    ${ROOT}/source/host/network_diagnostics_collector.cc
+    ${ROOT}/source/host/network_diagnostics_windows.cc
+    ${ROOT}/source/host/update_control.cc
+    ${ROOT}/source/host/shadow_copies_collector.cc
+    ${ROOT}/source/host/shadow_copies_windows.cc
+    ${ROOT}/source/host/ui/shadow_copies_dialog.cc
+    ${ROOT}/source/host/ui/shadow_copies_dialog.h
+    ${ROOT}/source/console/shadow_copies_request.cc
+    ${ROOT}/source/console/shadow_copies_request.h
+    ${ROOT}/source/console/shadow_copies_dialog.cc
+    ${ROOT}/source/qt_base/shadow_copies_widget.cc
+    ${ROOT}/source/qt_base/shadow_copies_widget.h
     ${ROOT}/source/console/network_resources_request.cc
     ${ROOT}/source/console/network_resources_request.h
     ${ROOT}/source/console/network_resources_widget.cc
@@ -222,3 +246,7 @@ target_link_libraries(monitoring_controller_tests PRIVATE protobuf::libprotobuf-
     Qt5::Network OpenSSL::Crypto GTest::gtest)
 add_dependencies(monitoring_controller_tests audit_inventory_tests)
 add_test(NAME monitoring_controller_tests COMMAND monitoring_controller_tests)
+
+add_executable(network_diagnostics_policy_tests ${ROOT}/ci/network-diagnostics-policy-test.cc)
+target_include_directories(network_diagnostics_policy_tests PRIVATE "${ROOT}/source")
+add_test(NAME network_diagnostics_policy_tests COMMAND network_diagnostics_policy_tests)

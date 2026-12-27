@@ -91,6 +91,7 @@ private:
 
     QSystemTrayIcon tray_icon_;
     QMenu tray_menu_;
+    QAction* shadows_action_ = nullptr;
     QPointer<NotifierWindow> notifier_;
     QPointer<common::TextChatWidget> text_chat_widget_;
 

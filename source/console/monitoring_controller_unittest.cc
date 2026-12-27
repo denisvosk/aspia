@@ -7,6 +7,10 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QTimer>
+#include <QTemporaryDir>
+#include <QDateTime>
+#include <QCryptographicHash>
+#include <QSet>
 #include <gtest/gtest.h>
 
 namespace {
@@ -19,6 +23,19 @@ struct Call {
 QVector<Call> calls;
 bool defer_archive = false;
 console::MonitoringArchive::Ready archive_ready;
+console::MonitoringArchive::Restore archive_restore;
+QSet<QString> revoked_scopes;
+QString scopeFor(const console::InventoryTarget& t) {
+    QByteArray value=t.key.toUtf8();value.append('\0');value+=QString::fromStdU16String(t.config.username).toUtf8();value.append('\0');
+    if(t.config.router_config)value+=QString::fromStdU16String(t.config.router_config->username).toUtf8();
+    return QString::fromLatin1(QCryptographicHash::hash(value,QCryptographicHash::Sha256).toHex());
+}
+Report savedHistory() {
+    Report report;report.set_status(Report::SUCCESS);report.set_journal_id("test");report.set_next_seq(1);
+    const auto now=QDateTime::currentSecsSinceEpoch();
+    auto* record=report.add_records();record->set_seq(1);record->set_time_utc(now);record->mutable_sample()->set_time_utc(now);
+    return report;
+}
 void settle(int milliseconds) {
     QEventLoop loop;
     QTimer::singleShot(milliseconds, &loop, &QEventLoop::quit);
@@ -33,8 +50,8 @@ console::InventoryTarget target() {
     result.name = QStringLiteral("Computer"); result.address = QStringLiteral("1"); return result;
 }
 class MonitoringControllerTest : public testing::Test {
-    void SetUp() override { calls.clear(); defer_archive = false; archive_ready = {}; }
-    void TearDown() override { calls.clear(); archive_ready = {}; }
+    void SetUp() override { calls.clear(); defer_archive = false; archive_ready = {}; archive_restore = {}; revoked_scopes.clear(); }
+    void TearDown() override { calls.clear(); archive_ready = {}; archive_restore = {}; }
 };
 }
 
@@ -42,11 +59,13 @@ class MonitoringControllerTest : public testing::Test {
 // created. Callback copies allow a late transport reply to be simulated.
 namespace client { ClientProxy::~ClientProxy() = default; }
 namespace console {
-MonitoringArchive::MonitoringArchive(Restore, Ready ready) {
+MonitoringArchive::MonitoringArchive(Restore restore, Ready ready) {
+    archive_restore=std::move(restore);
     if (defer_archive) archive_ready = std::move(ready); else ready(false);
 }
 MonitoringArchive::~MonitoringArchive() = default;
 bool MonitoringArchive::append(QString, Report, qint64) { return true; }
+bool MonitoringArchive::revoke(const QString& scope) {revoked_scopes.insert(scope);return true;}
 MonitoringRequest::MonitoringRequest(const client::Config&, const proto::system_info::MonitoringRequest& query,
     Callback callback, QObject* parent) : QObject(parent), request_(query), callback_(std::move(callback)) {}
 MonitoringRequest::~MonitoringRequest() = default;
@@ -131,6 +150,40 @@ TEST_F(MonitoringControllerTest, ContinuousLivePollingDoesNotStarveHistory) {
     ASSERT_EQ(calls.size(), 2);
     calls[1].callback(response(), QString()); settle(200);
     ASSERT_EQ(calls.size(), 3); EXPECT_FALSE(calls[2].query.history());
+}
+TEST_F(MonitoringControllerTest, RestoredHistoryNeedsFreshPermissionEvenAfterTimeout) {
+    defer_archive=true;MonitoringController controller;const auto t=target();controller.setTargets({t});controller.setHistoryEnabled(true);
+    ASSERT_TRUE(bool(archive_restore));archive_restore(scopeFor(t),savedHistory(),QDateTime::currentSecsSinceEpoch()-3600);
+    archive_ready(true);ASSERT_EQ(calls.size(),1);
+    EXPECT_TRUE(controller.points(t.key).isEmpty());EXPECT_FALSE(controller.historyReceived(t.key));
+    calls[0].callback(Report(),QStringLiteral("Timeout"));EXPECT_TRUE(controller.points(t.key).isEmpty());
+    controller.refresh(true);ASSERT_EQ(calls.size(),2);calls[1].callback(response(),QString());
+    EXPECT_EQ(controller.points(t.key).size(),1);EXPECT_TRUE(controller.historyReceived(t.key));
+}
+TEST_F(MonitoringControllerTest, DenialRevokesOnlyCurrentScopeAndClearsRestoredHistory) {
+    defer_archive=true;MonitoringController controller;const auto t=target();controller.setTargets({t});controller.setHistoryEnabled(true);
+    archive_restore(scopeFor(t),savedHistory(),QDateTime::currentSecsSinceEpoch()-3600);archive_ready(true);
+    ASSERT_EQ(calls.size(),1);Report denied;denied.set_status(Report::ACCESS_DENIED);calls[0].callback(denied,QString());
+    EXPECT_EQ(revoked_scopes,QSet<QString>{scopeFor(t)});EXPECT_TRUE(controller.points(t.key).isEmpty());
+    controller.refresh(true);ASSERT_EQ(calls.size(),2);calls[1].callback(response(),QString());
+    EXPECT_TRUE(controller.points(t.key).isEmpty());
+}
+TEST_F(MonitoringControllerTest, ChangedCredentialsWithChangedGroupSizeCannotReuseAuthorization) {
+    MonitoringController controller;auto t=target();controller.setTargets({t});controller.setHistoryEnabled(true);
+    ASSERT_EQ(calls.size(),1);calls[0].callback(savedHistory(),QString());EXPECT_EQ(controller.points(t.key).size(),1);
+    t.config.password=u"changed";auto second=target();second.key=QStringLiteral("another");
+    controller.setTargets({t,second});EXPECT_TRUE(controller.points(t.key).isEmpty());EXPECT_FALSE(controller.historyReceived(t.key));
+}
+TEST_F(MonitoringControllerTest, PersistentGenerationRevokesOneScopeAndFailsClosedOnCorruption) {
+    QTemporaryDir directory;ASSERT_TRUE(directory.isValid());const QString a(64,QLatin1Char('a')),b(64,QLatin1Char('b'));
+    QString before,other,after,reopened;ASSERT_TRUE(monitoring_archive_detail::generation(directory.path(),a,&before));
+    ASSERT_TRUE(monitoring_archive_detail::generation(directory.path(),b,&other));
+    ASSERT_TRUE(monitoring_archive_detail::revoke(directory.path(),a));ASSERT_TRUE(monitoring_archive_detail::generation(directory.path(),a,&after));EXPECT_NE(before,after);
+    ASSERT_TRUE(monitoring_archive_detail::generation(directory.path(),a,&reopened));EXPECT_EQ(after,reopened);
+    ASSERT_TRUE(monitoring_archive_detail::generation(directory.path(),b,&reopened));EXPECT_EQ(other,reopened);
+    QFile corrupt(QDir(directory.path()).filePath(QStringLiteral("scope-")+a+QStringLiteral(".epoch")));ASSERT_TRUE(corrupt.open(QIODevice::WriteOnly|QIODevice::Truncate));corrupt.write("bad");corrupt.close();
+    EXPECT_FALSE(monitoring_archive_detail::generation(directory.path(),a,&reopened));
+    EXPECT_FALSE(monitoring_archive_detail::revoke(directory.path(),QStringLiteral("../other")));
 }
 TEST_F(MonitoringControllerTest, GlobalStopDisablesBothTimers) {
     MonitoringController controller; controller.setTargets({target()});

@@ -263,6 +263,28 @@ public:
         setText(2, (user.flags() & base::User::ENABLED) ?
             RouterManagerWindow::tr("Enabled") : RouterManagerWindow::tr("Disabled"));
         if (admin) { QFont role_font = font(1); role_font.setBold(true); setFont(1, role_font); }
+        stats_known_ = user.remote_session_stats_known();
+        last_started_at_ = user.remote_session_last_started_at();
+        count_ = user.remote_session_count();
+        count_30_days_ = user.remote_session_count_30_days();
+        const auto date = [](int64_t value) {
+            return QLocale::system().toString(QDateTime::fromSecsSinceEpoch(value), QLocale::ShortFormat);
+        };
+        const auto unknown = RouterManagerWindow::tr("Unknown");
+        setText(3, !stats_known_ ? unknown : last_started_at_ > 0 ? date(last_started_at_) : QString::fromUtf8("—"));
+        setText(4, stats_known_ ? QString::number(count_) : unknown);
+        setText(5, stats_known_ ? QString::number(count_30_days_) : unknown);
+        setTextAlignment(4, Qt::AlignRight | Qt::AlignVCenter);
+        setTextAlignment(5, Qt::AlignRight | Qt::AlignVCenter);
+        QString detail = stats_known_ ? RouterManagerWindow::tr(
+            "Confirmed remote desktop sessions in the retained Router journal.") :
+            RouterManagerWindow::tr("Session statistics are unavailable from this Router.");
+        if (stats_known_ && user.remote_session_stats_by_name())
+            detail += QLatin1Char('\n') + RouterManagerWindow::tr(
+                "History of this login name. Renaming or recreating an account may split or combine its history.");
+        if (stats_known_ && user.remote_session_first_record_at() > 0)
+            detail += QLatin1Char('\n') + RouterManagerWindow::tr("First record: %1").arg(date(user.remote_session_first_record_at()));
+        for (int column = 3; column <= 5; ++column) setToolTip(column, detail);
 
         if (user.flags() & base::User::ENABLED)
             setIcon(0, QIcon(":/img/user.png"));
@@ -280,17 +302,29 @@ public:
             collator.setCaseSensitivity(Qt::CaseInsensitive);
             collator.setNumericMode(true);
 
-            return collator.compare(text(0), other.text(0)) <= 0;
+            const int compared = collator.compare(text(0), other.text(0));
+            return compared ? compared < 0 : user.entry_id < static_cast<const UserTreeItem&>(other).user.entry_id;
         }
-        else
+        else if (column >= 3 && column <= 5)
         {
-            return QTreeWidgetItem::operator<(other);
+            const auto& rhs = static_cast<const UserTreeItem&>(other);
+            if (stats_known_ != rhs.stats_known_) return !stats_known_;
+            const uint64_t lhs_value = column == 3 ? static_cast<uint64_t>(last_started_at_) :
+                column == 4 ? count_ : count_30_days_;
+            const uint64_t rhs_value = column == 3 ? static_cast<uint64_t>(rhs.last_started_at_) :
+                column == 4 ? rhs.count_ : rhs.count_30_days_;
+            return lhs_value != rhs_value ? lhs_value < rhs_value : user.entry_id < rhs.user.entry_id;
         }
+        return QTreeWidgetItem::operator<(other);
     }
 
     base::User user;
 
 private:
+    bool stats_known_ = false;
+    int64_t last_started_at_ = 0;
+    uint64_t count_ = 0;
+    uint64_t count_30_days_ = 0;
     DISALLOW_COPY_AND_ASSIGN(UserTreeItem);
 };
 
@@ -810,17 +844,23 @@ void RouterManagerWindow::onSessionResult(std::shared_ptr<proto::SessionResult> 
 void RouterManagerWindow::onUserList(std::shared_ptr<proto::UserList> user_list)
 {
     QTreeWidget* tree_users = ui->tree_users;
+    const auto* current = static_cast<UserTreeItem*>(tree_users->currentItem());
+    const int64_t selected_id = current ? current->user.entry_id : 0;
+    const bool sorting = tree_users->isSortingEnabled();
+    tree_users->setSortingEnabled(false);
     tree_users->clear();
 
     for (int i = 0; i < user_list->user_size(); ++i)
     {
         auto* item = new UserTreeItem(user_list->user(i));
         tree_users->addTopLevelItem(item);
+        if (item->user.entry_id == selected_id) tree_users->setCurrentItem(item);
         item->setHidden(ui->check_admin_users->isChecked() &&
             !(item->user.sessions & proto::ROUTER_SESSION_ADMIN));
     }
-    tree_users->resizeColumnToContents(0);
-    tree_users->resizeColumnToContents(1);
+    tree_users->setSortingEnabled(sorting);
+    for (int column = 0; column < tree_users->columnCount(); ++column)
+        tree_users->resizeColumnToContents(column);
 
     afterRequest();
 }

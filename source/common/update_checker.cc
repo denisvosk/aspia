@@ -113,7 +113,10 @@ void UpdateChecker::start(std::shared_ptr<base::TaskRunner> owner_task_runner, D
 //--------------------------------------------------------------------------------------------------
 static size_t writeDataFunc(void* ptr, size_t size, size_t nmemb, base::ByteArray* buffer)
 {
+    constexpr size_t limit = 64 * 1024;
+    if (size && nmemb > limit / size) return 0;
     size_t append_size = size * nmemb;
+    if (buffer->size() > limit || append_size > limit - buffer->size()) return 0;
     base::append(buffer, ptr, append_size);
     return append_size;
 }
@@ -210,7 +213,7 @@ void UpdateChecker::run()
     curl_easy_setopt(curl.get(), CURLOPT_DEBUGFUNCTION, debugFunc);
 
     long verify_peer = 1;
-    if (base::Environment::has("ASPIA_NO_VERIFY_TLS_PEER"))
+    if (!secure_transport_required_ && base::Environment::has("ASPIA_NO_VERIFY_TLS_PEER"))
     {
         LOG(LS_INFO) << "ASPIA_NO_VERIFY_TLS_PEER defined";
         verify_peer = 0;
@@ -219,6 +222,23 @@ void UpdateChecker::run()
     base::ByteArray response;
 
     curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, verify_peer);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 20L);
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 60L);
+    curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_LIMIT, 128L);
+    curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_TIME, 30L);
+    if (secure_transport_required_)
+    {
+#if LIBCURL_VERSION_NUM >= 0x075500
+        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+        curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+        curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+#endif
+    }
+
     curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, writeDataFunc);
     curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
 
@@ -252,8 +272,14 @@ void UpdateChecker::run()
     }
     while (still_running);
 
+    CURLcode transfer_result = CURLE_FAILED_INIT;
+    int pending_messages = 0;
+    while (auto* message = curl_multi_info_read(multi_curl.get(), &pending_messages))
+        if (message->msg == CURLMSG_DONE && message->easy_handle == curl.get())
+            transfer_result = message->data.result;
     curl_multi_remove_handle(multi_curl.get(), curl.get());
 
+    if (transfer_result != CURLE_OK) response.clear();
     if (!thread_.isStopping())
     {
         LOG(LS_INFO) << "Checking is finished: " << base::toStdString(response);

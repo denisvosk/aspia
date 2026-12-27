@@ -56,14 +56,24 @@ Console layout with a contextual toolbar, grouped diagnostic events and disk sum
 Administrative data requires a freshly verified current Router administrator and ordinary
 Host authentication; old Routers and direct sessions cannot authorize these reads.
 Diagnostic sources default on during migration, then preserve explicit opt-outs. Weekly
-cleanup is separately opt-in and limited to old ETLLogs and system Temp files with hard bounds.
+cleanup defaults on only when unset, preserves explicit opt-outs and is limited to old ETLLogs
+and system Temp files with hard bounds.
 Router and Host must both be updated for administrative reads. Relay and Android were not rebuilt.
 The standalone Client 2.7.3.4925 hotfix remains a separate unchanged delivery.
 The native self-test covers counters and protected history; it does not replace real interactive
 acceptance. History uses independent cursors so several Consoles can retrieve the same records.
 Traffic represents physical network adapters, not Internet-only attribution. Activity measures
 observed input, not productivity. Antivirus license expiry needs a verified vendor source.
-No VSS management, process/temperature/SMART monitoring or mass actions are included.
+This checkpoint also adds a separate network-diagnostics tab, hardware/volume summary,
+manual Host update, local and remote shadow-copy listing/creation/daily schedules, and
+Router user desktop-session counters (last, retained total, rolling 30 days).
+Local shadow-copy browsing requires Windows elevation; remote commands require fresh
+Router administrator authorization and the Host account's System information permission.
+Security changes recheck live account permissions, gate cached data on fresh authorization
+and protect manual-update staging. New policy/model tests and non-mutating native helper
+self-tests passed; real SMB throughput, VSS/Task Scheduler/Explorer, UAC and manual remote
+MSI installation remain interactive Windows acceptance checks.
+No VSS deletion/storage resizing or process/temperature/SMART monitoring is included.
 See docs/monitoring-273-release.md for scope, bounds and acceptance.
 No website design or production update feed was modified.
 

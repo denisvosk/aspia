@@ -27,6 +27,8 @@ list(APPEND SOURCE_PROTO
     key_exchange.proto
     host_internal.proto
     inventory.proto
+    network_diagnostics.proto
+    shadow_copies.proto
     relay_peer.proto
     router_admin.proto
     router_common.proto

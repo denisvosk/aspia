@@ -20,9 +20,12 @@
 
 #include "base/logging.h"
 #include "base/peer/user.h"
+#include "common/router_session_policy.h"
 #include "router/database.h"
 #include "router/server.h"
 #include "router/session_relay.h"
+
+#include <chrono>
 
 namespace router {
 
@@ -48,6 +51,18 @@ void SessionAdmin::onSessionReady()
 //--------------------------------------------------------------------------------------------------
 void SessionAdmin::onSessionMessageReceived(uint8_t /* channel_id */, const base::ByteArray& buffer)
 {
+    if (authorization_revoked_)
+        return;
+    auto database = openDatabase();
+    if (!database || !common::currentRouterSessionAllowed(authenticatedUser(),
+            database->findUser(authenticatedUser().name), proto::ROUTER_SESSION_ADMIN))
+    {
+        authorization_revoked_ = true;
+        LOG(LS_ERROR) << "Router administrator permission is no longer valid";
+        // The Server defers destruction until the current channel callback returns.
+        onTcpDisconnected(base::NetworkChannel::ErrorCode::ACCESS_DENIED);
+        return;
+    }
     std::unique_ptr<proto::AdminToRouter> message = std::make_unique<proto::AdminToRouter>();
 
     if (!base::parse(buffer, message.get()))
@@ -155,9 +170,27 @@ void SessionAdmin::doUserListRequest()
     std::unique_ptr<proto::RouterToAdmin> message = std::make_unique<proto::RouterToAdmin>();
     proto::UserList* list = message->mutable_user_list();
 
+    std::map<std::string, common::RouterUserSessionStatistics> statistics;
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const bool statistics_known = server().auditStore() &&
+        server().auditStore()->routerUserSessionStatistics(now, &statistics);
     std::vector<base::User> users = database->userList();
     for (const auto& user : users)
-        list->add_user()->CopyFrom(user.serialize());
+    {
+        auto* entry = list->add_user();
+        entry->CopyFrom(user.serialize());
+        entry->set_remote_session_stats_known(statistics_known);
+        entry->set_remote_session_stats_by_name(true);
+        const auto found = statistics.find(entry->name());
+        if (statistics_known && found != statistics.end())
+        {
+            entry->set_remote_session_last_started_at(found->second.last_started_at);
+            entry->set_remote_session_first_record_at(found->second.first_record_at);
+            entry->set_remote_session_count(found->second.count);
+            entry->set_remote_session_count_30_days(found->second.count_30_days);
+        }
+    }
 
     sendMessage(proto::ROUTER_CHANNEL_ID_SESSION, *message);
 }

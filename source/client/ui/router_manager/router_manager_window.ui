@@ -418,6 +418,7 @@
         </item>
         <item>
          <widget class="QTreeWidget" name="tree_users">
+          <property name="sortingEnabled"><bool>true</bool></property>
           <property name="indentation">
            <number>0</number>
           </property>
@@ -428,6 +429,9 @@
           </column>
           <column><property name="text"><string>Role</string></property></column>
           <column><property name="text"><string>Account</string></property></column>
+          <column><property name="text"><string>Last session</string></property></column>
+          <column><property name="text"><string>Total (journal)</string></property></column>
+          <column><property name="text"><string>Last 30 days</string></property></column>
          </widget>
         </item>
        </layout>

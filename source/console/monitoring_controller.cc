@@ -22,23 +22,35 @@ MonitoringController::~MonitoringController(){stop();archive_.reset();}
 void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
     QSet<QString> seen;QVector<InventoryTarget> unique;
     for(auto& target:targets)if(!seen.contains(target.key)){seen.insert(target.key);unique.push_back(std::move(target));}
-    bool changed=unique.size()!=targets_.size();
-    if(!changed)for(int i=0;i<unique.size();++i) {
-        const auto& a=unique[i];const auto& b=targets_[i];
-        const bool identityChanged=a.config.username!=b.config.username ||
-            a.config.password!=b.config.password || bool(a.config.router_config)!=bool(b.config.router_config) ||
-            (a.config.router_config&&b.config.router_config&&
-             (a.config.router_config->username!=b.config.router_config->username ||
-              a.config.router_config->password!=b.config.router_config->password));
-        if(identityChanged)entries_.remove(a.key);
-        if(a.key!=b.key || identityChanged)changed=true;
+    bool changed=unique.size()!=targets_.size();QSet<QString> invalidated;
+    for(int i=0;i<unique.size();++i) {
+        const auto& a=unique[i];
+        const auto previous=std::find_if(targets_.cbegin(),targets_.cend(),[&a](const auto& t){return a.key==t.key;});
+        bool identityChanged=previous==targets_.cend();
+        if(previous!=targets_.cend()) {
+            const auto& b=*previous;
+            identityChanged=a.config.username!=b.config.username||a.config.password!=b.config.password||
+                a.config.address_or_id!=b.config.address_or_id||a.config.port!=b.config.port||
+                bool(a.config.router_config)!=bool(b.config.router_config)||
+                (a.config.router_config&&b.config.router_config&&
+                 (a.config.router_config->address!=b.config.router_config->address||
+                  a.config.router_config->port!=b.config.router_config->port||
+                  a.config.router_config->username!=b.config.router_config->username||
+                  a.config.router_config->password!=b.config.router_config->password));
+        }
+        if(identityChanged) {
+            auto cached=entries_.find(a.key);
+            if(cached!=entries_.end()){cached->authorized=false;invalidated.insert(a.key);}
+        }
+        if(identityChanged||i>=targets_.size()||a.key!=targets_[i].key)changed=true;
     }
     for(const auto& target:unique) {
         const auto it=entries_.find(target.key);
-        if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target))entries_.erase(it);
+        if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target)){entries_.erase(it);invalidated.insert(target.key);}
     }
     if(changed)cancelAllRequests();
     targets_=std::move(unique);
+    for(const auto& key:invalidated)emit resultChanged(key);
     if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
 }
 void MonitoringController::setEnabled(bool enabled) {
@@ -132,11 +144,12 @@ Report MonitoringController::latest(const QString& key)const{const auto e=entrie
 QVector<MonitoringPoint> MonitoringController::points(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.points:QVector<MonitoringPoint>();}
 QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.markers:QVector<MonitoringMarker>();}
 QString MonitoringController::status(const QString& key)const{return entries_.value(key).error;}
-bool MonitoringController::historyGap(const QString& key)const{return entries_.value(key).gap;}
-bool MonitoringController::historyReceived(const QString& key)const{return entries_.value(key).history_received;}
+bool MonitoringController::historyGap(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.gap;}
+bool MonitoringController::historyReceived(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.history_received;}
 QString MonitoringController::historyStatus(const QString& key)const {
     const auto entry=entries_.value(key);
     if(!entry.error.isEmpty())return entry.error;
+    if(!entry.authorized)return tr("Permission check required to view saved history");
     if(!entry.history_note.isEmpty())return entry.history_note;
     if(!entry.history_received)return tr("History has not been requested");
     if(entry.points.isEmpty())return tr("No recorded samples in this period");
@@ -155,7 +168,7 @@ QString MonitoringController::archiveScope(const InventoryTarget& target) {
 void MonitoringController::restore(const QString& scope,const Report& report,qint64 from) {
     auto& entry=restored_[scope];const auto journal=QString::fromStdString(report.journal_id());
     if(!entry.journal.isEmpty()&&entry.journal!=journal)entry=Entry();
-    entry.scope=scope;entry.authorized=true;entry.journal=journal;entry.from=entry.from?std::min(entry.from,from):from;
+    entry.scope=scope;entry.authorized=false;entry.journal=journal;entry.from=entry.from?std::min(entry.from,from):from;
     entry.cursor=std::max<quint64>(entry.cursor,report.next_seq());entry.gap=entry.gap||report.gap();entry.history_received=true;
     for(const auto& record:report.records()) {
         if(record.has_sample()) {
@@ -218,7 +231,11 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
     }
     if(!error.isEmpty()||report.status()!=Report::SUCCESS) {
         entry.error=error.isEmpty()?failure(report.status()):error;
-        if(report.status()==Report::ACCESS_DENIED){entry=Entry();entry.error=error.isEmpty()?failure(report.status()):error;}
+        if(report.status()==Report::ACCESS_DENIED){
+            const QString scope=archiveScope(work->target);restored_.remove(scope);
+            if(archive_&&!archive_->revoke(scope))archive_available_=false;
+            entry=Entry();entry.scope=scope;entry.error=error.isEmpty()?failure(report.status()):error;
+        }
         entry.latest.set_status(report.status());
         emit resultChanged(work->target.key);finish(work);return;
     }

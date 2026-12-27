@@ -23,6 +23,7 @@
 #include "base/task_runner.h"
 #include "base/memory/byte_array.h"
 #include "base/threading/simple_thread.h"
+#include <curl/curl.h>
 
 namespace common {
 
@@ -42,6 +43,9 @@ public:
         virtual void onFileDownloaderProgress(int percentage) = 0;
     };
 
+    // Administrative Host updates require HTTPS even if a diagnostic TLS override exists.
+    void setSecureTransportRequired(bool required) { secure_transport_required_ = required; }
+
     void start(std::u16string_view url,
                std::shared_ptr<base::TaskRunner> owner_task_runner,
                Delegate* delegate);
@@ -49,10 +53,11 @@ public:
 
 private:
     void run();
+    bool secure_transport_required_ = false;
 
     static size_t writeDataCallback(void* ptr, size_t size, size_t nmemb, HttpFileDownloader* self);
     static int progressCallback(
-        HttpFileDownloader* self, double dltotal, double dlnow, double ultotal, double ulnow);
+        HttpFileDownloader* self, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow);
 
     base::SimpleThread thread_;
 

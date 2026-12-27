@@ -23,6 +23,7 @@
 #include "base/version.h"
 #include "base/memory/serializer.h"
 #include "base/net/tcp_channel.h"
+#include "base/peer/user.h"
 #include "proto/desktop_extensions.pb.h"
 #include "proto/desktop.pb.h"
 #include "proto/text_chat.pb.h"
@@ -79,6 +80,7 @@ public:
 
     void setUserName(std::string_view username);
     const std::string& userName() const { return username_; }
+    void setAuthenticatedUser(base::User user) { authenticated_user_ = std::move(user); }
 
     void setComputerName(std::string_view computer_name);
     const std::string& computerName() const;
@@ -133,6 +135,7 @@ protected:
 private:
     void finishAudit(proto::SessionAuditRecord::State state);
     AdministrativeAuthorizer administrative_authorizer_;
+    base::User authenticated_user_;
     std::shared_ptr<int> authorization_lifetime_ = std::make_shared<int>(0);
     base::HostId audit_host_id_ = base::kInvalidHostId;
     std::function<void(proto::SessionAuditRecord)> audit_callback_;

@@ -1,0 +1,508 @@
+// Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
+#include "host/shadow_copies_windows.h"
+#include "build/build_config.h"
+#if defined(OS_WIN)
+#include "common/shadow_copies_policy.h"
+#include "base/files/base_paths.h"
+#include "base/strings/unicode.h"
+#include "base/win/process_util.h"
+#include "base/win/scoped_com_initializer.h"
+#include "base/win/scoped_object.h"
+#include <Windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <vss.h>
+#include <vswriter.h>
+#include <vsbackup.h>
+#include <vsmgmt.h>
+#include <taskschd.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+namespace host {
+namespace {
+using namespace proto::system_info;
+using Microsoft::WRL::ComPtr;
+namespace policy = common::shadow_copies;
+constexpr GUID kSystemProvider = {0xb5946137, 0x7b9f, 0x4925, {0xaf,0x80,0x51,0xab,0xd6,0x0b,0x20,0xd5}};
+struct Bstr {
+    BSTR value = nullptr;
+    Bstr() = default;
+    explicit Bstr(const wchar_t* text) : value(SysAllocString(text)) {}
+    explicit Bstr(const std::wstring& text) : value(SysAllocStringLen(text.data(), static_cast<UINT>(text.size()))) {}
+    ~Bstr() { SysFreeString(value); }
+    operator BSTR() const { return value; }
+    BSTR* out() { return &value; }
+    std::wstring str() const { return value ? std::wstring(value, SysStringLen(value)) : std::wstring(); }
+};
+struct Variant {
+    VARIANT value;
+    Variant() { VariantInit(&value); }
+    explicit Variant(const wchar_t* text) : Variant() { value.vt = VT_BSTR; value.bstrVal = SysAllocString(text); }
+    ~Variant() { VariantClear(&value); }
+    operator VARIANT() const { return value; }
+};
+struct Security {
+    PSECURITY_DESCRIPTOR value = nullptr;
+    ~Security() { if (value) LocalFree(value); }
+};
+struct Handles {
+    std::vector<HANDLE> values;
+    ~Handles() { for (HANDLE handle : values) if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+};
+std::string utf8(const wchar_t* text) { return text ? base::utf8FromWide(text) : std::string(); }
+std::wstring wide(const std::string& text) { return base::wideFromUtf8(text); }
+int64_t now() { return std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()); }
+std::string guidText(const GUID& guid) {
+    wchar_t text[40]{};
+    if (!StringFromGUID2(guid, text, 40)) return {};
+    return policy::canonicalGuid(utf8(text));
+}
+std::string volumeId(const wchar_t* text) {
+    const auto value = utf8(text);
+    if (value.size() != 49 || value.substr(0, 10) != "\\\\?\\Volume" || value.back() != '\\') return {};
+    return policy::canonicalGuid(value.substr(10, 38));
+}
+HRESULT failure(ShadowCopiesReport* report, const char* code, HRESULT error) {
+    report->set_status(error == E_ACCESSDENIED || error == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED) ?
+        ShadowCopiesReport::ACCESS_DENIED : ShadowCopiesReport::FAILED);
+    report->set_error_code(code); report->set_native_error(static_cast<uint32_t>(error));
+    return error;
+}
+HRESULT initializeVss(ComPtr<IVssBackupComponents>* backup, LONG context) {
+    HRESULT hr = CreateVssBackupComponents(backup->GetAddressOf());
+    if (SUCCEEDED(hr)) hr = (*backup)->InitializeForBackup();
+    if (SUCCEEDED(hr)) hr = (*backup)->SetContext(context);
+    return hr;
+}
+bool equal(const std::wstring& a, const std::wstring& b) {
+    return CompareStringOrdinal(a.c_str(), static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+}
+// Scheduler runs only the installed Host service; neither peer nor UI supplies a command/path.
+std::wstring installedServicePath() {
+    std::filesystem::path folder;
+    if (!base::BasePaths::currentExecDir(&folder)) return {};
+    const auto expected = (folder / L"aspia_host_service.exe").native();
+    SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!manager) return {};
+    SC_HANDLE service = OpenServiceW(manager, L"aspia-host-service", SERVICE_QUERY_CONFIG);
+    CloseServiceHandle(manager);
+    if (!service) return {};
+    DWORD size = 0;
+    QueryServiceConfigW(service, nullptr, 0, &size);
+    if (size < sizeof(QUERY_SERVICE_CONFIGW) || size > 65536) { CloseServiceHandle(service); return {}; }
+    std::vector<BYTE> bytes(size);
+    auto* config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(bytes.data());
+    const bool success = QueryServiceConfigW(service, config, size, &size) != FALSE;
+    std::wstring path = success && config->lpBinaryPathName ? config->lpBinaryPathName : L"";
+    CloseServiceHandle(service);
+    if (path.size() > 2 && path.front() == L'"' && path.back() == L'"') path = path.substr(1, path.size() - 2);
+    return equal(path, expected) ? expected : std::wstring();
+}
+#define SHADOW_TRY(expression) do { hr = (expression); if (FAILED(hr)) return hr; } while (false)
+struct Scheduler {
+    ComPtr<ITaskService> service;
+    ComPtr<ITaskFolder> folder;
+    std::wstring executable;
+    HRESULT initialization = E_FAIL;
+    HRESULT initialize(bool create) {
+        executable = installedServicePath();
+        if (executable.empty()) return initialization = HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
+        HRESULT hr;
+        SHADOW_TRY(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(service.GetAddressOf())));
+        SHADOW_TRY(service->Connect(Variant(), Variant(), Variant(), Variant()));
+        hr = service->GetFolder(Bstr(L"\\Aspia\\ShadowCopies"), folder.GetAddressOf());
+        if ((hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) && create) {
+            ComPtr<ITaskFolder> root, parent;
+            SHADOW_TRY(service->GetFolder(Bstr(L"\\"), root.GetAddressOf()));
+            hr = service->GetFolder(Bstr(L"\\Aspia"), parent.GetAddressOf());
+            if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND))
+                hr = root->CreateFolder(Bstr(L"Aspia"), Variant(L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"), parent.GetAddressOf());
+            if (FAILED(hr)) return initialization = hr;
+            hr = parent->CreateFolder(Bstr(L"ShadowCopies"), Variant(L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"), folder.GetAddressOf());
+        }
+        if (!create && (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND))) hr = S_OK;
+        return initialization = hr;
+    }
+    HRESULT ownTask(const std::string& id, ComPtr<IRegisteredTask>* registered, ComPtr<ITaskDefinition>* definition,
+        unsigned* hour, unsigned* minute) {
+        if (FAILED(initialization)) return initialization;
+        if (!folder) return S_FALSE;
+        HRESULT hr = folder->GetTask(Bstr(wide(id)), registered->GetAddressOf());
+        if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) return S_FALSE;
+        if (FAILED(hr)) return hr;
+        SHADOW_TRY((*registered)->get_Definition(definition->GetAddressOf()));
+        ComPtr<IRegistrationInfo> registration; Bstr uri;
+        SHADOW_TRY((*definition)->get_RegistrationInfo(registration.GetAddressOf()));
+        SHADOW_TRY(registration->get_URI(uri.out()));
+        if (uri.str() != L"aspia://shadow-copies/v1/" + wide(id.substr(1, 36))) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        ComPtr<IPrincipal> principal; Bstr user; TASK_LOGON_TYPE logon;
+        SHADOW_TRY((*definition)->get_Principal(principal.GetAddressOf()));
+        SHADOW_TRY(principal->get_UserId(user.out())); SHADOW_TRY(principal->get_LogonType(&logon));
+        if ((!equal(user.str(), L"SYSTEM") && !equal(user.str(), L"S-1-5-18")) || logon != TASK_LOGON_SERVICE_ACCOUNT)
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        ComPtr<IActionCollection> actions; LONG count = 0;
+        SHADOW_TRY((*definition)->get_Actions(actions.GetAddressOf())); SHADOW_TRY(actions->get_Count(&count));
+        if (count != 1) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        ComPtr<IAction> action; ComPtr<IExecAction> exec; Bstr path, arguments;
+        SHADOW_TRY(actions->get_Item(1, action.GetAddressOf())); SHADOW_TRY(action.As(&exec));
+        SHADOW_TRY(exec->get_Path(path.out())); SHADOW_TRY(exec->get_Arguments(arguments.out()));
+        if (!equal(path.str(), executable) || arguments.str() != L"--shadow-copy-create=" + wide(id)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        ComPtr<ITriggerCollection> triggers; ComPtr<ITrigger> trigger; ComPtr<IDailyTrigger> daily;
+        SHADOW_TRY((*definition)->get_Triggers(triggers.GetAddressOf())); SHADOW_TRY(triggers->get_Count(&count));
+        if (count != 1) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        SHADOW_TRY(triggers->get_Item(1, trigger.GetAddressOf())); SHADOW_TRY(trigger.As(&daily));
+        short days = 0; Bstr boundary; SHADOW_TRY(daily->get_DaysInterval(&days)); SHADOW_TRY(daily->get_StartBoundary(boundary.out()));
+        if (days != 1 || !policy::dailyTime(utf8(boundary.value), hour, minute)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        ComPtr<IRepetitionPattern> repetition; Bstr repeat_interval, repeat_duration;
+        SHADOW_TRY(daily->get_Repetition(repetition.GetAddressOf()));
+        SHADOW_TRY(repetition->get_Interval(repeat_interval.out())); SHADOW_TRY(repetition->get_Duration(repeat_duration.out()));
+        if (!repeat_interval.str().empty() || !repeat_duration.str().empty()) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        return S_OK;
+    }
+    void read(ShadowCopyVolume* volume) {
+        ComPtr<IRegisteredTask> task; ComPtr<ITaskDefinition> definition; unsigned hour = 0, minute = 0;
+        const HRESULT hr = ownTask(volume->id(), &task, &definition, &hour, &minute);
+        if (FAILED(hr)) { volume->set_error_code("schedule_unavailable"); volume->set_native_error(static_cast<uint32_t>(hr)); return; }
+        volume->set_schedule_known(true);
+        if (hr == S_FALSE) return;
+        VARIANT_BOOL enabled = VARIANT_FALSE;
+        if (FAILED(task->get_Enabled(&enabled))) { volume->set_schedule_known(false); return; }
+        volume->set_schedule_present(true); volume->set_schedule_enabled(enabled != VARIANT_FALSE);
+        volume->set_hour(hour); volume->set_minute(minute);
+        LONG result = 0;
+        if (SUCCEEDED(task->get_LastTaskResult(&result))) { volume->set_schedule_last_result_known(true); volume->set_schedule_last_result(static_cast<uint32_t>(result)); }
+    }
+    HRESULT change(const ShadowCopiesRequest& request) {
+        const auto id = policy::canonicalGuid(request.volume_id());
+        ComPtr<IRegisteredTask> previous; ComPtr<ITaskDefinition> old_definition; unsigned hour = 0, minute = 0;
+        HRESULT hr = ownTask(id, &previous, &old_definition, &hour, &minute);
+        if (FAILED(hr)) return hr;
+        // Disabling touches only our verified task. It never deletes snapshots or Windows tasks.
+        if (!request.enabled()) return hr == S_FALSE ? S_OK : previous->put_Enabled(VARIANT_FALSE);
+        ComPtr<ITaskDefinition> task; SHADOW_TRY(service->NewTask(0, task.GetAddressOf()));
+        ComPtr<IRegistrationInfo> registration; SHADOW_TRY(task->get_RegistrationInfo(registration.GetAddressOf()));
+        SHADOW_TRY(registration->put_Author(Bstr(L"Aspia+")));
+        SHADOW_TRY(registration->put_URI(Bstr(L"aspia://shadow-copies/v1/" + wide(id.substr(1, 36)))));
+        SHADOW_TRY(registration->put_Description(Bstr(L"Aspia daily volume shadow copy. Disabling preserves existing copies.")));
+        ComPtr<IPrincipal> principal; SHADOW_TRY(task->get_Principal(principal.GetAddressOf()));
+        SHADOW_TRY(principal->put_UserId(Bstr(L"SYSTEM"))); SHADOW_TRY(principal->put_LogonType(TASK_LOGON_SERVICE_ACCOUNT));
+        SHADOW_TRY(principal->put_RunLevel(TASK_RUNLEVEL_HIGHEST));
+        ComPtr<ITaskSettings> settings; SHADOW_TRY(task->get_Settings(settings.GetAddressOf()));
+        SHADOW_TRY(settings->put_Enabled(VARIANT_TRUE)); SHADOW_TRY(settings->put_MultipleInstances(TASK_INSTANCES_IGNORE_NEW));
+        SHADOW_TRY(settings->put_ExecutionTimeLimit(Bstr(L"PT3M"))); SHADOW_TRY(settings->put_StartWhenAvailable(VARIANT_FALSE));
+        SHADOW_TRY(settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE)); SHADOW_TRY(settings->put_StopIfGoingOnBatteries(VARIANT_FALSE));
+        ComPtr<ITriggerCollection> triggers; ComPtr<ITrigger> trigger; ComPtr<IDailyTrigger> daily;
+        SHADOW_TRY(task->get_Triggers(triggers.GetAddressOf())); SHADOW_TRY(triggers->Create(TASK_TRIGGER_DAILY, trigger.GetAddressOf()));
+        SHADOW_TRY(trigger.As(&daily)); SHADOW_TRY(daily->put_DaysInterval(1));
+        wchar_t boundary[32]{}; swprintf_s(boundary, L"2000-01-01T%02u:%02u:00", request.hour(), request.minute());
+        SHADOW_TRY(daily->put_StartBoundary(Bstr(boundary))); SHADOW_TRY(daily->put_Enabled(VARIANT_TRUE));
+        ComPtr<IActionCollection> actions; ComPtr<IAction> action; ComPtr<IExecAction> exec;
+        SHADOW_TRY(task->get_Actions(actions.GetAddressOf())); SHADOW_TRY(actions->Create(TASK_ACTION_EXEC, action.GetAddressOf()));
+        SHADOW_TRY(action.As(&exec)); SHADOW_TRY(exec->put_Path(Bstr(executable)));
+        SHADOW_TRY(exec->put_Arguments(Bstr(L"--shadow-copy-create=" + wide(id))));
+        SHADOW_TRY(exec->put_WorkingDirectory(Bstr(std::filesystem::path(executable).parent_path().native())));
+        ComPtr<IRegisteredTask> registered;
+        return folder->RegisterTaskDefinition(Bstr(wide(id)), task.Get(), TASK_CREATE_OR_UPDATE,
+            Variant(L"SYSTEM"), Variant(), TASK_LOGON_SERVICE_ACCOUNT,
+            Variant(L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"), registered.GetAddressOf());
+    }
+};
+#undef SHADOW_TRY
+bool trustedOwner(HANDLE handle, bool private_directory, PSID allowed_reader = nullptr) {
+    PSID owner = nullptr; PACL dacl = nullptr; Security security;
+    if (GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        &owner, nullptr, &dacl, nullptr, &security.value) != ERROR_SUCCESS || !owner || !dacl) return false;
+    bool trusted = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+    if (!trusted && !private_directory) {
+        BYTE sid[SECURITY_MAX_SID_SIZE]{}; DWORD size = sizeof(sid), domain_size = 256; wchar_t domain[256]{}; SID_NAME_USE use{};
+        trusted = LookupAccountNameW(nullptr, L"NT SERVICE\\TrustedInstaller", sid, &size, domain, &domain_size, &use) && EqualSid(owner, sid);
+    }
+    if (!trusted) return false;
+    if (!private_directory) return true;
+    SECURITY_DESCRIPTOR_CONTROL control{}; DWORD revision{};
+    if (!GetSecurityDescriptorControl(security.value, &control, &revision) || !(control & SE_DACL_PROTECTED)) return false;
+    constexpr DWORD mutation = GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
+        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES | FILE_DELETE_CHILD;
+    bool system = false, administrators = false;
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        void* raw = nullptr; if (!GetAce(dacl, i, &raw)) return false;
+        const auto* header = static_cast<ACE_HEADER*>(raw);
+        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE || (header->AceFlags & INHERIT_ONLY_ACE)) return false;
+        const auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw); PSID sid = const_cast<DWORD*>(&ace->SidStart);
+        if (IsWellKnownSid(sid, WinLocalSystemSid)) system = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
+        else if (IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) administrators = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
+        else if (!allowed_reader || !EqualSid(sid, allowed_reader) || (ace->Mask & mutation)) return false;
+    }
+    return system && administrators;
+}
+bool pinDirectory(const std::filesystem::path& path, Handles* handles, bool private_directory, PSID allowed_reader = nullptr) {
+    base::win::ScopedHandle handle(CreateFileW(path.c_str(), FILE_LIST_DIRECTORY | READ_CONTROL | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    BY_HANDLE_FILE_INFORMATION info{}; wchar_t actual[32768]{};
+    if (!handle.isValid() || !GetFileInformationByHandle(handle.get(), &info) || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || !trustedOwner(handle.get(), private_directory, allowed_reader)) return false;
+    const DWORD length = GetFinalPathNameByHandleW(handle.get(), actual, 32768, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!length || length >= 32768 || !equal(actual, L"\\\\?\\" + path.lexically_normal().native())) return false;
+    handles->values.push_back(handle.release()); return true;
+}
+bool makePrivateDirectory(const std::filesystem::path& path, const std::wstring& sddl, Handles* handles, PSID reader = nullptr) {
+    Security security;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &security.value, nullptr)) return false;
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), security.value, FALSE};
+    if (!CreateDirectoryW(path.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    return pinDirectory(path, handles, true, reader);
+}
+HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& request, ShadowCopiesReport* report) {
+    GUID id{};
+    if (FAILED(CLSIDFromString(wide(request.snapshot_id()).c_str(), &id))) return E_INVALIDARG;
+    VSS_SNAPSHOT_PROP property{};
+    HRESULT hr = backup->GetSnapshotProperties(id, &property);
+    if (FAILED(hr)) return hr;
+    struct FreeSnapshot { VSS_SNAPSHOT_PROP* value; ~FreeSnapshot() { VssFreeSnapshotProperties(value); } } free{&property};
+    const auto device = utf8(property.m_pwszSnapshotDeviceObject);
+    if (volumeId(property.m_pwszOriginalVolumeName) != policy::canonicalGuid(request.volume_id()) ||
+        !(property.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_CLIENT_ACCESSIBLE) || !policy::snapshotDevice(device)) return E_ACCESSDENIED;
+    // Pin ordinary ancestors and keep every namespace handle open until link creation completes.
+    std::filesystem::path program_data;
+    if (!base::BasePaths::commonAppData(&program_data) || !program_data.is_absolute() ||
+        program_data.root_name().native().size() != 2 || GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED) return E_ACCESSDENIED;
+    Handles pinned; auto ancestor = program_data.root_path();
+    if (!pinDirectory(ancestor, &pinned, false)) return E_ACCESSDENIED;
+    for (const auto& component : program_data.lexically_relative(ancestor)) {
+        ancestor /= component; if (!pinDirectory(ancestor, &pinned, false)) return E_ACCESSDENIED;
+    }
+    const auto root = program_data / L"AspiaShadowCopies";
+    if (!makePrivateDirectory(root, L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", &pinned)) return E_ACCESSDENIED;
+    base::win::ScopedHandle token; DWORD size = 0;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token.recieve())) return HRESULT_FROM_WIN32(GetLastError());
+    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &size);
+    if (!size || size > 65536) return E_ACCESSDENIED;
+    std::vector<BYTE> bytes(size);
+    if (!GetTokenInformation(token.get(), TokenUser, bytes.data(), size, &size)) return E_ACCESSDENIED;
+    PSID user = reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid;
+    // OPEN_LOCAL is never useful in the service's SYSTEM session and is not accepted remotely.
+    if (IsWellKnownSid(user, WinLocalSystemSid)) return E_ACCESSDENIED;
+    LPWSTR sid_raw = nullptr;
+    if (!ConvertSidToStringSidW(user, &sid_raw)) return E_ACCESSDENIED;
+    const std::wstring sid(sid_raw); LocalFree(sid_raw);
+    const auto folder = root / sid;
+    const std::wstring sddl = L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;" + sid + L")";
+    if (!makePrivateDirectory(folder, sddl, &pinned, user)) return E_ACCESSDENIED;
+    WIN32_FIND_DATAW entry{};
+    HANDLE search = FindFirstFileW((folder / L"*").c_str(), &entry);
+    unsigned count = 0;
+    if (search != INVALID_HANDLE_VALUE) {
+        do { if (wcscmp(entry.cFileName, L".") && wcscmp(entry.cFileName, L"..")) ++count; } while (count <= 256 && FindNextFileW(search, &entry));
+        FindClose(search);
+    } else if (GetLastError() != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(GetLastError());
+    if (count >= 256) return HRESULT_FROM_WIN32(ERROR_TOO_MANY_NAMES);
+    GUID unique{}; if (FAILED(CoCreateGuid(&unique))) return E_FAIL;
+    const auto link = folder / wide(guidText(unique));
+    const auto target = wide(device) + L"\\";
+    // The local user's filtered Explorer token must never own this link: owners
+    // can rewrite a DACL. Set only this helper thread's default owner to Admins
+    // before creation, then give that user read/execute through the protected ACL.
+    if (!ImpersonateSelf(SecurityImpersonation)) return HRESULT_FROM_WIN32(GetLastError());
+    struct Revert { ~Revert() { RevertToSelf(); } } revert;
+    base::win::ScopedHandle thread_token;
+    if (!OpenThreadToken(GetCurrentThread(), TOKEN_ADJUST_DEFAULT | TOKEN_QUERY, TRUE, thread_token.recieve()))
+        return HRESULT_FROM_WIN32(GetLastError());
+    BYTE administrator[SECURITY_MAX_SID_SIZE]{}; DWORD administrator_size = sizeof(administrator);
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrator, &administrator_size)) return E_ACCESSDENIED;
+    TOKEN_OWNER owner{administrator};
+    if (!SetTokenInformation(thread_token.get(), TokenOwner, &owner, sizeof(owner))) return HRESULT_FROM_WIN32(GetLastError());
+    if (!CreateSymbolicLinkW(link.c_str(), target.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY)) return HRESULT_FROM_WIN32(GetLastError());
+    base::win::ScopedHandle link_handle(CreateFileW(link.c_str(), READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    Security link_security; PACL link_dacl = nullptr; BOOL present = FALSE, defaulted = FALSE;
+    if (!link_handle.isValid() || !ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &link_security.value, nullptr) ||
+        !GetSecurityDescriptorDacl(link_security.value, &present, &link_dacl, &defaulted) || !present || !link_dacl ||
+        SetSecurityInfo(link_handle.get(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, link_dacl, nullptr) != ERROR_SUCCESS || !trustedOwner(link_handle.get(), true, user)) return E_ACCESSDENIED;
+    report->set_local_explorer_path(base::utf8FromWide(link.native()));
+    return S_OK;
+}
+void storage(IVssDifferentialSoftwareSnapshotMgmt* management, ShadowCopyVolume* volume) {
+    if (!management) return;
+    const auto path = wide(policy::volumePath(volume->id()));
+    ComPtr<IVssEnumMgmtObject> entries;
+    HRESULT hr = management->QueryDiffAreasForVolume(const_cast<wchar_t*>(path.c_str()), entries.GetAddressOf());
+    if (hr == VSS_E_OBJECT_NOT_FOUND) { volume->set_storage_known(true); return; }
+    if (FAILED(hr) || !entries) return;
+    uint64_t used = 0, allocated = 0, maximum = 0; bool unlimited = false, complete = false;
+    for (unsigned i = 0; i < 128; ++i) {
+        VSS_MGMT_OBJECT_PROP object{}; ULONG fetched = 0;
+        hr = entries->Next(1, &object, &fetched);
+        if (FAILED(hr)) break;
+        if (!fetched) { complete = true; break; }
+        if (object.Type != VSS_MGMT_OBJECT_DIFF_AREA) break;
+        const auto& area = object.Obj.DiffArea;
+        bool valid = volumeId(area.m_pwszVolumeName) == volume->id() && area.m_llUsedDiffSpace >= 0 && area.m_llAllocatedDiffSpace >= 0 &&
+            (area.m_llMaximumDiffSpace >= 0 || area.m_llMaximumDiffSpace == -1);
+        if (valid && (static_cast<uint64_t>(area.m_llUsedDiffSpace) > std::numeric_limits<uint64_t>::max() - used ||
+            static_cast<uint64_t>(area.m_llAllocatedDiffSpace) > std::numeric_limits<uint64_t>::max() - allocated ||
+            (area.m_llMaximumDiffSpace >= 0 && static_cast<uint64_t>(area.m_llMaximumDiffSpace) > std::numeric_limits<uint64_t>::max() - maximum))) valid = false;
+        if (valid) {
+            used += static_cast<uint64_t>(area.m_llUsedDiffSpace); allocated += static_cast<uint64_t>(area.m_llAllocatedDiffSpace);
+            if (area.m_llMaximumDiffSpace == -1) unlimited = true; else maximum += static_cast<uint64_t>(area.m_llMaximumDiffSpace);
+        }
+        CoTaskMemFree(area.m_pwszVolumeName); CoTaskMemFree(area.m_pwszDiffAreaVolumeName);
+        if (!valid) break;
+        if (hr == S_FALSE) { complete = true; break; }
+    }
+    if (complete) {
+        volume->set_storage_known(true); volume->set_used_bytes(used); volume->set_allocated_bytes(allocated);
+        volume->set_maximum_bytes(maximum); volume->set_unlimited(unlimited);
+    }
+}
+void listVolumes(IVssBackupComponents* backup, Scheduler* scheduler, ShadowCopiesReport* report) {
+    ComPtr<IVssSnapshotMgmt> management; ComPtr<IVssDifferentialSoftwareSnapshotMgmt> differential;
+    if (SUCCEEDED(CoCreateInstance(CLSID_VssSnapshotMgmt, nullptr, CLSCTX_ALL, IID_PPV_ARGS(management.GetAddressOf()))))
+        management->GetProviderMgmtInterface(kSystemProvider, __uuidof(IVssDifferentialSoftwareSnapshotMgmt),
+            reinterpret_cast<IUnknown**>(differential.GetAddressOf()));
+    wchar_t name[1024]{}; HANDLE search = FindFirstVolumeW(name, 1024);
+    if (search == INVALID_HANDLE_VALUE) { failure(report, "volumes_unavailable", HRESULT_FROM_WIN32(GetLastError())); return; }
+    do {
+        const auto id = volumeId(name);
+        if (id.empty() || GetDriveTypeW(name) != DRIVE_FIXED) continue;
+        if (report->volumes_size() >= policy::kMaxVolumes) { report->set_truncated(true); break; }
+        auto* volume = report->add_volumes(); volume->set_id(id);
+        wchar_t label[261]{}, file_system[64]{};
+        if (GetVolumeInformationW(name, label, 261, nullptr, nullptr, nullptr, file_system, 64)) {
+            volume->set_label(utf8(label)); volume->set_label_known(true); volume->set_file_system(utf8(file_system));
+        }
+        DWORD needed = 0; wchar_t paths[32768]{};
+        if (GetVolumePathNamesForVolumeNameW(name, paths, 32768, &needed) && needed <= 32768)
+            for (const auto* path = paths; *path; path += wcslen(path) + 1) volume->add_paths(utf8(path));
+        BOOL supported = FALSE;
+        if (SUCCEEDED(backup->IsVolumeSupported(kSystemProvider, name, &supported))) {
+            volume->set_support_known(true); volume->set_supported(supported != FALSE && _wcsicmp(file_system, L"NTFS") == 0);
+        }
+        storage(differential.Get(), volume); scheduler->read(volume);
+    } while (FindNextVolumeW(search, name, 1024));
+    const DWORD last_error = GetLastError(); FindVolumeClose(search);
+    if (!report->truncated() && last_error != ERROR_NO_MORE_FILES) report->set_truncated(true);
+}
+void listSnapshots(IVssBackupComponents* backup, ShadowCopiesReport* report) {
+    ComPtr<IVssEnumObject> entries;
+    HRESULT hr = backup->Query(GUID_NULL, VSS_OBJECT_NONE, VSS_OBJECT_SNAPSHOT, entries.GetAddressOf());
+    if (hr == S_FALSE) { for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true); return; }
+    if (FAILED(hr) || !entries) { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_unavailable"); report->set_native_error(static_cast<uint32_t>(hr)); return; }
+    bool complete = false;
+    for (int i = 0; i <= policy::kMaxSnapshots; ++i) {
+        VSS_OBJECT_PROP object{}; ULONG fetched = 0;
+        hr = entries->Next(1, &object, &fetched);
+        if (FAILED(hr)) break;
+        if (!fetched) { complete = true; break; }
+        if (object.Type != VSS_OBJECT_SNAPSHOT) break;
+        auto& snapshot = object.Obj.Snap;
+        const auto id = guidText(snapshot.m_SnapshotId), volume_id = volumeId(snapshot.m_pwszOriginalVolumeName);
+        if (i == policy::kMaxSnapshots) { VssFreeSnapshotProperties(&snapshot); report->set_truncated(true); break; }
+        if (!id.empty() && !volume_id.empty()) {
+            auto* entry = report->add_snapshots(); entry->set_id(id); entry->set_volume_id(volume_id);
+            constexpr int64_t epoch = 116444736000000000LL;
+            if (snapshot.m_tsCreationTimestamp >= epoch) entry->set_created_at((snapshot.m_tsCreationTimestamp - epoch) / 10000000);
+            entry->set_client_accessible((snapshot.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_CLIENT_ACCESSIBLE) != 0);
+            entry->set_writers_involved((snapshot.m_lSnapshotAttributes & VSS_VOLSNAP_ATTR_NO_WRITERS) == 0);
+            entry->set_local_browse_supported(entry->client_accessible() && policy::snapshotDevice(utf8(snapshot.m_pwszSnapshotDeviceObject)));
+            for (auto& volume : *report->mutable_volumes()) if (volume.id() == volume_id) volume.set_snapshot_count(volume.snapshot_count() + 1);
+        }
+        VssFreeSnapshotProperties(&snapshot);
+        if (hr == S_FALSE) { complete = true; break; }
+    }
+    if (complete) for (auto& volume : *report->mutable_volumes()) volume.set_snapshots_known(true);
+    else { report->set_status(ShadowCopiesReport::PARTIAL); report->set_error_code("snapshots_incomplete"); }
+}
+HRESULT createSnapshot(const std::string& id, ShadowCopiesReport* report) {
+    ComPtr<IVssBackupComponents> backup;
+    HRESULT hr = initializeVss(&backup, VSS_CTX_CLIENT_ACCESSIBLE);
+    if (FAILED(hr)) return hr;
+    const auto volume = wide(policy::volumePath(id)); BOOL supported = FALSE;
+    hr = backup->IsVolumeSupported(kSystemProvider, const_cast<wchar_t*>(volume.c_str()), &supported);
+    if (FAILED(hr) || !supported) return FAILED(hr) ? hr : VSS_E_VOLUME_NOT_SUPPORTED;
+    hr = backup->SetBackupState(FALSE, FALSE, VSS_BT_COPY, FALSE);
+    VSS_ID set{}, snapshot{};
+    if (SUCCEEDED(hr)) hr = backup->StartSnapshotSet(&set);
+    if (SUCCEEDED(hr)) hr = backup->AddToSnapshotSet(const_cast<wchar_t*>(volume.c_str()), kSystemProvider, &snapshot);
+    ComPtr<IVssAsync> operation;
+    if (SUCCEEDED(hr)) hr = backup->DoSnapshotSet(operation.GetAddressOf());
+    if (FAILED(hr)) return hr;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(150);
+    while (std::chrono::steady_clock::now() < deadline) {
+        HRESULT state = VSS_S_ASYNC_PENDING;
+        hr = operation->QueryStatus(&state, nullptr);
+        if (FAILED(hr)) { report->set_mutation_outcome_unknown(true); return hr; }
+        if (state == VSS_S_ASYNC_FINISHED || state == S_OK) { report->set_created_snapshot_id(guidText(snapshot)); return S_OK; }
+        if (state != VSS_S_ASYNC_PENDING) return state == VSS_S_ASYNC_CANCELLED ? HRESULT_FROM_WIN32(ERROR_CANCELLED) : FAILED(state) ? state : E_UNEXPECTED;
+        operation->Wait(200);
+    }
+    // Cancellation is advisory: report uncertainty, never automatic retry or cleanup of snapshots.
+    operation->Cancel(); report->set_mutation_outcome_unknown(true);
+    return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+}
+} // namespace
+ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request) {
+    ShadowCopiesReport report; report.set_collected_at(now());
+    if (!policy::valid(request, true)) { report.set_status(ShadowCopiesReport::INVALID_REQUEST); report.set_error_code("invalid_request"); return report; }
+    if (!base::win::isProcessElevated()) { report.set_status(ShadowCopiesReport::ACCESS_DENIED); report.set_error_code("elevation_required"); return report; }
+    base::win::ScopedCOMInitializer com(base::win::ScopedCOMInitializer::kMTA);
+    if (!com.isSucceeded()) { failure(&report, "com_unavailable", E_FAIL); return report; }
+    CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
+    Security security;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"O:BAG:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)", SDDL_REVISION_1, &security.value, nullptr)) {
+        failure(&report, "lock_unavailable", HRESULT_FROM_WIN32(GetLastError())); return report;
+    }
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), security.value, FALSE};
+    base::win::ScopedHandle mutex(CreateMutexW(&attributes, FALSE, L"Global\\AspiaShadowCopiesV1"));
+    if (!mutex.isValid()) { failure(&report, "lock_unavailable", HRESULT_FROM_WIN32(GetLastError())); return report; }
+    const auto lock = WaitForSingleObject(mutex.get(), 0);
+    if (lock != WAIT_OBJECT_0 && lock != WAIT_ABANDONED) { report.set_status(ShadowCopiesReport::BUSY); report.set_error_code("busy"); return report; }
+    struct Unlock { HANDLE value; ~Unlock() { ReleaseMutex(value); } } unlock{mutex.get()};
+    ComPtr<IVssBackupComponents> backup;
+    HRESULT hr = initializeVss(&backup, VSS_CTX_ALL);
+    if (FAILED(hr)) { failure(&report, "vss_unavailable", hr); return report; }
+    report.set_status(ShadowCopiesReport::SUCCESS);
+    Scheduler scheduler; scheduler.initialization = scheduler.initialize(request.action() == ShadowCopiesRequest::SET_SCHEDULE && request.enabled());
+    if (request.action() == ShadowCopiesRequest::OPEN_LOCAL) {
+        hr = browseSnapshot(backup.Get(), request, &report);
+        if (FAILED(hr)) failure(&report, "browse_failed", hr);
+        return report;
+    }
+    if (request.action() != ShadowCopiesRequest::LIST) {
+        const auto volume = wide(policy::volumePath(request.volume_id())); wchar_t filesystem[64]{};
+        if (GetDriveTypeW(volume.c_str()) != DRIVE_FIXED || !GetVolumeInformationW(volume.c_str(), nullptr, 0, nullptr, nullptr, nullptr, filesystem, 64) || _wcsicmp(filesystem, L"NTFS")) {
+            failure(&report, "volume_unavailable", HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED)); return report;
+        }
+        if (request.action() == ShadowCopiesRequest::CREATE) hr = createSnapshot(request.volume_id(), &report);
+        else hr = scheduler.change(request);
+        if (FAILED(hr)) { failure(&report, request.action() == ShadowCopiesRequest::CREATE ? "create_failed" : "schedule_failed", hr); return report; }
+        report.set_operation_completed(true);
+    }
+    listVolumes(backup.Get(), &scheduler, &report);
+    if (report.status() == ShadowCopiesReport::FAILED || report.status() == ShadowCopiesReport::ACCESS_DENIED) {
+        if (report.operation_completed()) report.set_status(ShadowCopiesReport::PARTIAL);
+        return report;
+    }
+    listSnapshots(backup.Get(), &report);
+    if (report.truncated() && report.status() == ShadowCopiesReport::SUCCESS) report.set_status(ShadowCopiesReport::PARTIAL);
+    return report;
+}
+} // namespace host
+
+#else
+namespace host {
+proto::system_info::ShadowCopiesReport collectWindowsShadowCopies(
+    const proto::system_info::ShadowCopiesRequest&) {
+    proto::system_info::ShadowCopiesReport report;
+    report.set_status(proto::system_info::ShadowCopiesReport::UNAVAILABLE);
+    return report;
+}
+}
+#endif

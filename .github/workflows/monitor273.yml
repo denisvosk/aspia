@@ -164,7 +164,7 @@ jobs:
           path: C:/aspia-vcpkg-cache
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Build
-        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests aspia_diagnostic_report_tests aspia_monitor_journal_tests aspia_router_authorization_tests aspia_cleanup_windows_tests aspia_monitoring_model_tests aspia_network_resources_tests
+        run: cmake --build --preset ninja-multi-vcpkg-ci-release --parallel 4 --target aspia_computer_visual_tests aspia_monitoring_controller_tests aspia_network_diagnostics_tests aspia_shadow_copies_policy_tests aspia_host_update_control_tests aspia_console aspia_router aspia_host aspia_host_service aspia_desktop_agent aspia_file_transfer_agent aspia_base_tests aspia_clipboard_tests aspia_audit_tests aspia_inventory_tests aspia_audit_ui_tests aspia_inventory_report_tests aspia_diagnostic_report_tests aspia_monitor_journal_tests aspia_router_authorization_tests aspia_cleanup_windows_tests aspia_monitoring_model_tests aspia_network_resources_tests
       - name: Tests
         run: ctest --preset ninja-multi-vcpkg-ci-release --output-on-failure
         env:

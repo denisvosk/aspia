@@ -1218,6 +1218,21 @@
         <source>Network resources</source>
         <translation>Сетевые ресурсы</translation>
     </message>
+    <message><source>Architecture</source><translation>Разрядность</translation></message>
+    <message><source>CPU</source><translation>Процессор</translation></message>
+    <message><source>Cannot open shadow copy management</source><translation>Не удалось открыть управление теневыми копиями</translation></message>
+    <message><source>Cores</source><translation>Ядер</translation></message>
+    <message><source>Manage shadow copies of the selected computer...</source><translation>Управление теневыми копиями выбранного компьютера…</translation></message>
+    <message><source>Media</source><translation>Носитель</translation></message>
+    <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
+    <message><source>Physical cores</source><translation>Физических ядер</translation></message>
+    <message><source>RAM</source><translation>ОЗУ</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>Shadow copies...</source><translation>Теневые копии…</translation></message>
+    <message><source>Threads</source><translation>Потоков</translation></message>
+    <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
+    <message><source>Volume label</source><translation>Метка тома</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1690,6 +1705,21 @@
         <source>Network resources</source>
         <translation>Сетевые ресурсы</translation>
     </message>
+    <message><source>Architecture</source><translation>Разрядность</translation></message>
+    <message><source>CPU</source><translation>Процессор</translation></message>
+    <message><source>Cannot open shadow copy management</source><translation>Не удалось открыть управление теневыми копиями</translation></message>
+    <message><source>Cores</source><translation>Ядер</translation></message>
+    <message><source>Manage shadow copies of the selected computer...</source><translation>Управление теневыми копиями выбранного компьютера…</translation></message>
+    <message><source>Media</source><translation>Носитель</translation></message>
+    <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
+    <message><source>Physical cores</source><translation>Физических ядер</translation></message>
+    <message><source>RAM</source><translation>ОЗУ</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>Shadow copies...</source><translation>Теневые копии…</translation></message>
+    <message><source>Threads</source><translation>Потоков</translation></message>
+    <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
+    <message><source>Volume label</source><translation>Метка тома</translation></message>
 </context>
 <context>
     <name>console::MruAction</name>
@@ -2189,6 +2219,7 @@
         <source>CSV files (*.csv)</source>
         <translation>Файлы CSV (*.csv)</translation>
     </message>
+    <message><source>Saved inventory requires a fresh Router permission check.</source><translation>Для сохранённых сведений нужна проверка прав Router.</translation></message>
 </context>
 <context>
     <name>console::DiagnosticWidget</name>
@@ -2360,6 +2391,26 @@
         <source>Cleanup is unavailable</source>
         <translation>Очистка недоступна</translation>
     </message>
+    <message><source>Architecture</source><translation>Разрядность</translation></message>
+    <message><source>CPU</source><translation>Процессор</translation></message>
+    <message><source>Cannot open shadow copy management</source><translation>Не удалось открыть управление теневыми копиями</translation></message>
+    <message><source>Cores</source><translation>Ядер</translation></message>
+    <message><source>Manage shadow copies of the selected computer...</source><translation>Управление теневыми копиями выбранного компьютера…</translation></message>
+    <message><source>Media</source><translation>Носитель</translation></message>
+    <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
+    <message><source>Physical cores</source><translation>Физических ядер</translation></message>
+    <message><source>RAM</source><translation>ОЗУ</translation></message>
+    <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
+    <message><source>Shadow copies...</source><translation>Теневые копии…</translation></message>
+    <message><source>Threads</source><translation>Потоков</translation></message>
+    <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
+    <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message><source>Processor</source><translation>Процессор</translation></message>
+    <message><source>System</source><translation>Система</translation></message>
+    <message><source>Installed memory</source><translation>Установлено памяти</translation></message>
+    <message><source>Usable memory; installed capacity is unavailable.</source><translation>Доступная память; установленный объём неизвестен.</translation></message>
+    <message><source>Windows</source><translation>Windows</translation></message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -2478,6 +2529,32 @@
     <message><source>The Router did not confirm current administrator access for this request.</source><translation>Маршрутизатор не подтвердил действующие права администратора для этого запроса.</translation></message>
     <message><source>Windows could not read the event metadata. Already received events are retained.</source><translation>Windows не удалось прочитать описание события. Уже полученные события сохранены.</translation></message>
     <message><source>Windows returned an unexpected event structure. Already received events are retained.</source><translation>Windows вернула неожиданную структуру события. Уже полученные события сохранены.</translation></message>
+    <message><source>Architecture</source><translation>Разрядность</translation></message>
+    <message><source>Cores</source><translation>Ядер</translation></message>
+    <message><source>Disk</source><translation>Диск</translation></message>
+    <message><source>Free</source><translation>Свободно</translation></message>
+    <message><source>Media</source><translation>Носитель</translation></message>
+    <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
+    <message><source>No label</source><translation>Без метки</translation></message>
+    <message><source>Processor</source><translation>Процессор</translation></message>
+    <message><source>RAM</source><translation>ОЗУ</translation></message>
+    <message><source>Size</source><translation>Размер</translation></message>
+    <message><source>Threads</source><translation>Потоков</translation></message>
+    <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message><source>
+Processor: %1; cores: %2; threads: %3
+RAM: %4
+System: %5 (%6)
+</source><translation>
+Процессор: %1; ядер: %2; потоков: %3
+ОЗУ: %4
+Система: %5 (%6)
+</translation></message>
+    <message><source>%1 usable</source><translation>%1 доступно</translation></message>
+    <message><source>Volume label: %1; media: %2
+</source><translation>Метка тома: %1; носитель: %2
+</translation></message>
+    <message><source>Windows</source><translation>Windows</translation></message>
 </context>
 <context>
     <name>ComputerItem</name>
@@ -2874,6 +2951,7 @@
         <source>History download stopped; received data retained</source>
         <translation>Загрузка истории остановлена; полученные данные сохранены</translation>
     </message>
+    <message><source>Permission check required to view saved history</source><translation>Для сохранённой истории нужна проверка прав</translation></message>
 </context>
 
 <context>
@@ -3601,5 +3679,376 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
         <source>Windows events: starts / shutdowns / logons / logoffs / locks / unlocks.</source>
         <translation>События Windows: запуски / выключения / входы / выходы / блокировки / разблокировки.</translation>
     </message>
+</context>
+<context>
+    <name>console::NetworkDiagnosticsWidget</name>
+    <message><source>%1/%2 · %3</source><translation>%1/%2 · %3</translation></message>
+    <message><source>A network test is running in another address book</source><translation>Сетевой тест уже идёт в другой адресной книге</translation></message>
+    <message><source>Adapters</source><translation>Сетевые адаптеры</translation></message>
+    <message><source>Available local share</source><translation>Доступная сетевая папка</translation></message>
+    <message><source>CSV (*.csv)</source><translation>CSV (*.csv)</translation></message>
+    <message><source>Connect</source><translation>Подключиться</translation></message>
+    <message><source>Connected</source><translation>Подключен</translation></message>
+    <message><source>Could not save the report: %1</source><translation>Не удалось сохранить отчёт: %1</translation></message>
+    <message><source>Details</source><translation>Подробности</translation></message>
+    <message><source>Disconnected</source><translation>Отключен</translation></message>
+    <message><source>Download from update server</source><translation>Скачать с сервера обновлений</translation></message>
+    <message><source>Enter a UNC share such as \\server\share.</source><translation>Укажите сетевую папку, например \\server\share.</translation></message>
+    <message><source>Excel (CSV)...</source><translation>Excel (CSV)…</translation></message>
+    <message><source>Finished · %1/%2</source><translation>Готово · %1/%2</translation></message>
+    <message><source>Fit map</source><translation>Вместить карту</translation></message>
+    <message><source>Gateway</source><translation>Шлюз</translation></message>
+    <message><source>Gateway ping</source><translation>Пинг шлюза</translation></message>
+    <message><source>HTML (*.html)</source><translation>HTML (*.html)</translation></message>
+    <message><source>HTML with map...</source><translation>HTML с картой…</translation></message>
+    <message><source>IP / prefix</source><translation>IP / префикс</translation></message>
+    <message><source>Internet download</source><translation>Скачивание из интернета</translation></message>
+    <message><source>LAN receive</source><translation>ЛВС: приём</translation></message>
+    <message><source>LAN receive and send</source><translation>ЛВС: приём и отдача</translation></message>
+    <message><source>LAN send</source><translation>ЛВС: отдача</translation></message>
+    <message><source>Leave empty to choose one accessible file server in the computer's subnet.</source><translation>Пусто — выбрать доступный сервер в подсети компьютера.</translation></message>
+    <message><source>Logical connections · wheel to zoom</source><translation>Логические связи · масштаб колёсиком</translation></message>
+    <message><source>Measurement</source><translation>Замер</translation></message>
+    <message><source>Network report</source><translation>Отчёт по сети</translation></message>
+    <message><source>Network test settings</source><translation>Настройки сетевого теста</translation></message>
+    <message><source>No computers or tests selected</source><translation>Выберите компьютеры и тесты</translation></message>
+    <message><source>Not running</source><translation>Не запущено</translation></message>
+    <message><source>Only this computer: %1</source><translation>Только этот компьютер: %1</translation></message>
+    <message><source>Parameters checked</source><translation>Параметры получены</translation></message>
+    <message><source>Preferred share</source><translation>Предпочтительная папка</translation></message>
+    <message><source>Previous results retained</source><translation>Показаны предыдущие результаты</translation></message>
+    <message><source>Read adapters and available local file servers without transferring test files.</source><translation>Получить параметры адаптеров и доступные локальные серверы.</translation></message>
+    <message><source>Reading...</source><translation>Получение данных…</translation></message>
+    <message><source>Refresh parameters</source><translation>Обновить параметры</translation></message>
+    <message><source>Result</source><translation>Результат</translation></message>
+    <message><source>Save network report</source><translation>Сохранить отчёт по сети</translation></message>
+    <message><source>Select a computer</source><translation>Выберите компьютер</translation></message>
+    <message><source>Server packet loss</source><translation>Потери до сервера</translation></message>
+    <message><source>Server ping</source><translation>Пинг сервера</translation></message>
+    <message><source>Speed</source><translation>Частота</translation></message>
+    <message><source>State</source><translation>Состояние</translation></message>
+    <message><source>Stop</source><translation>Остановить</translation></message>
+    <message><source>Stopped</source><translation>Остановлено</translation></message>
+    <message><source>Stopped · %1/%2</source><translation>Остановлено · %1/%2</translation></message>
+    <message><source>Test computer</source><translation>Проверить компьютер</translation></message>
+    <message><source>Test list</source><translation>Проверить список</translation></message>
+    <message><source>Test selected</source><translation>Проверить выбранные</translation></message>
+    <message><source>Test settings...</source><translation>Настройки теста…</translation></message>
+    <message><source>Test the displayed computers one at a time.</source><translation>Проверить компьютеры списка по очереди.</translation></message>
+    <message><source>Test: %1</source><translation>Тест: %1</translation></message>
+    <message><source>Testing...</source><translation>Идёт тест…</translation></message>
+    <message><source>Tests run on the Host, one computer at a time. Temporary test files use the Aspia-NetTest folder.</source><translation>Тесты выполняются по очереди. Временные файлы — в папке Aspia-NetTest.</translation></message>
+    <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
+    <message><source>Update server (local)</source><translation>Сервер обновлений (локальный)</translation></message>
+    <message><source>Use group settings</source><translation>Настройки группы</translation></message>
+    <message><source>Wi-Fi signal</source><translation>Сигнал Wi-Fi</translation></message>
+    <message><source>Adapter</source><translation>Адаптер</translation></message>
+    <message><source>Connection</source><translation>Подключение</translation></message>
+    <message><source>List</source><translation>Список</translation></message>
+    <message><source>Map</source><translation>Карта</translation></message>
+    <message><source>Note</source><translation>Примечание</translation></message>
+    <message><source>Report</source><translation>Отчёт</translation></message>
+    <message><source>Results</source><translation>Результаты</translation></message>
+    <message><source>Target</source><translation>Назначение</translation></message>
+    <message><source>Access denied</source><translation>Доступ запрещен</translation></message>
+    <message><source>Not tested</source><translation>Тест не проводился</translation></message>
+    <message><source>%1 in %2 s</source><translation>%1 за %2 с</translation></message>
+    <message><source>%1/%2 replies · min %3 / max %4 ms</source><translation>Ответов %1/%2 · мин. %3 / макс. %4 мс</translation></message>
+    <message><source>Error %1</source><translation>Ошибка %1</translation></message>
+    <message><source>Mbit/s</source><translation>Мбит/с</translation></message>
+    <message><source>Run a network test to view speed samples</source><translation>Запустите сетевой тест для графика скорости</translation></message>
+    <message><source>s</source><translation>с</translation></message>
+</context>
+<context>
+    <name>console::NetworkDiagnosticsRequest</name>
+    <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>
+    <message><source>Host disconnected (code %1)</source><translation>Host отключился (код %1)</translation></message>
+    <message><source>Host is unavailable</source><translation>Host недоступен</translation></message>
+    <message><source>Incompatible Host version</source><translation>Несовместимая версия Host</translation></message>
+    <message><source>Invalid network diagnostic response</source><translation>Некорректный ответ сетевой диагностики</translation></message>
+    <message><source>Network diagnostic request timed out</source><translation>Сетевая диагностика не ответила вовремя</translation></message>
+    <message><source>Network diagnostic session ended</source><translation>Сеанс сетевой диагностики завершён</translation></message>
+    <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
+    <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
+    <message><source>This Host does not support network diagnostics, or returned an invalid response</source><translation>Host не поддерживает сетевую диагностику или вернул некорректный ответ</translation></message>
+</context>
+<context>
+    <name>NetworkDiagnostics</name>
+    <message><source>%1 / %2</source><translation>%1 / %2</translation></message>
+    <message><source>%1 Gbit/s</source><translation>%1 Гбит/с</translation></message>
+    <message><source>%1 Mbit/s</source><translation>%1 Мбит/с</translation></message>
+    <message><source>%1 ms</source><translation>%1 мс</translation></message>
+    <message><source>Access denied</source><translation>Доступ запрещен</translation></message>
+    <message><source>Computer</source><translation>Компьютер</translation></message>
+    <message><source>Configured gateway</source><translation>Настроенный шлюз</translation></message>
+    <message><source>Details</source><translation>Подробности</translation></message>
+    <message><source>Download URL</source><translation>Адрес скачивания</translation></message>
+    <message><source>Download destination</source><translation>Источник скачивания</translation></message>
+    <message><source>Download time, ms</source><translation>Время скачивания, мс</translation></message>
+    <message><source>Downloaded bytes</source><translation>Скачано, байт</translation></message>
+    <message><source>Ethernet</source><translation>Ethernet</translation></message>
+    <message><source>File server: %1</source><translation>Файловый сервер: %1</translation></message>
+    <message><source>Gateway</source><translation>Шлюз</translation></message>
+    <message><source>Gateway loss</source><translation>Потери до шлюза</translation></message>
+    <message><source>Gateway ping</source><translation>Пинг шлюза</translation></message>
+    <message><source>Group</source><translation>Группа</translation></message>
+    <message><source>Host is busy</source><translation>Host занят</translation></message>
+    <message><source>ID / address</source><translation>ID / адрес</translation></message>
+    <message><source>Internet download</source><translation>Скачивание из интернета</translation></message>
+    <message><source>LAN receive</source><translation>ЛВС: приём</translation></message>
+    <message><source>LAN send</source><translation>ЛВС: отдача</translation></message>
+    <message><source>Local IP</source><translation>Локальный IP</translation></message>
+    <message><source>Local network</source><translation>Локальная сеть</translation></message>
+    <message><source>Local server</source><translation>Локальный сервер</translation></message>
+    <message><source>Local: </source><translation>Локально: </translation></message>
+    <message><source>Logical network map</source><translation>Логическая карта сети</translation></message>
+    <message><source>Loss</source><translation>Потери</translation></message>
+    <message><source>Measured paths and times are shown for each computer. The map shows known subnets and logical connections.</source><translation>Для каждого компьютера указаны источник и время замера. На карте — известные подсети и логические связи.</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
+    <message><source>Network test</source><translation>Сетевой тест</translation></message>
+    <message><source>No local server</source><translation>Нет локального сервера</translation></message>
+    <message><source>No reply</source><translation>Нет ответа</translation></message>
+    <message><source>Not checked</source><translation>Не проверено</translation></message>
+    <message><source>Not tested</source><translation>Тест не проводился</translation></message>
+    <message><source>Offline</source><translation>Не в сети</translation></message>
+    <message><source>Online</source><translation>В сети</translation></message>
+    <message><source>Parameters checked</source><translation>Параметры получены</translation></message>
+    <message><source>Parameters read</source><translation>Параметры получены</translation></message>
+    <message><source>Ping</source><translation>Пинг</translation></message>
+    <message><source>Receive time, ms</source><translation>Время приёма, мс</translation></message>
+    <message><source>Received bytes</source><translation>Получено, байт</translation></message>
+    <message><source>Send time, ms</source><translation>Время отдачи, мс</translation></message>
+    <message><source>Sent bytes</source><translation>Отправлено, байт</translation></message>
+    <message><source>Server IP</source><translation>IP сервера</translation></message>
+    <message><source>Share</source><translation>Сетевая папка</translation></message>
+    <message><source>Short sample</source><translation>Короткий замер</translation></message>
+    <message><source>Stopped</source><translation>Остановлено</translation></message>
+    <message><source>Subnet unknown</source><translation>Подсеть неизвестна</translation></message>
+    <message><source>Test started</source><translation>Начало теста</translation></message>
+    <message><source>Timed out</source><translation>Нет ответа вовремя</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Wi-Fi</source><translation>Wi-Fi</translation></message>
+    <message><source>Windows name</source><translation>Имя в Windows</translation></message>
+    <message><source>Adapter</source><translation>Адаптер</translation></message>
+    <message><source>Connection</source><translation>Подключение</translation></message>
+    <message><source>Partial</source><translation>Частично</translation></message>
+    <message><source>Ready</source><translation>Готово</translation></message>
+    <message><source>Unavailable</source><translation>Недоступно</translation></message>
+    <message><source>Update server</source><translation>Сервер обновлений</translation></message>
+</context>
+<context>
+    <name>console::HostUpdateRequest</name>
+    <message><source> (code %1)</source><translation> (код %1)</translation></message>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>
+    <message><source>Automatic update was disabled during the operation</source><translation>Автообновление отключено во время операции</translation></message>
+    <message><source>Cannot retrieve update information</source><translation>Не удалось проверить обновления</translation></message>
+    <message><source>Cannot start or complete installation</source><translation>Не удалось запустить или завершить установку</translation></message>
+    <message><source>Checking for updates…</source><translation>Проверка обновлений…</translation></message>
+    <message><source>Connecting…</source><translation>Подключение…</translation></message>
+    <message><source>Downloading %1 — %2%</source><translation>Скачивание %1 — %2%</translation></message>
+    <message><source>Host disconnected (code %1)</source><translation>Host отключился (код %1)</translation></message>
+    <message><source>Host is unavailable</source><translation>Host недоступен</translation></message>
+    <message><source>Host reconnected. Check the installed version.</source><translation>Host подключился. Проверьте установленную версию.</translation></message>
+    <message><source>Host update request timed out</source><translation>Host не ответил на запрос обновления</translation></message>
+    <message><source>Host update session ended</source><translation>Сеанс обновления Host завершён</translation></message>
+    <message><source>Host updated to %1</source><translation>Host обновлён до %1</translation></message>
+    <message><source>Incompatible Host version</source><translation>Несовместимая версия Host</translation></message>
+    <message><source>Installed: %1</source><translation>Установлено: %1</translation></message>
+    <message><source>Installer finished. Check the installed version after Host restarts.</source><translation>Установщик завершил работу. Проверьте версию после перезапуска Host.</translation></message>
+    <message><source>Installer started. Waiting for Host…</source><translation>Установщик запущен. Ожидание Host…</translation></message>
+    <message><source>Invalid Host update response</source><translation>Некорректный ответ обновления Host</translation></message>
+    <message><source>Invalid update information</source><translation>Некорректные данные обновления</translation></message>
+    <message><source>Latest version is already installed</source><translation>Установлена последняя версия</translation></message>
+    <message><source>Ready to check for an update</source><translation>Готово к проверке обновления</translation></message>
+    <message><source>Remote update is unavailable on this Host</source><translation>Удалённое обновление этого Host недоступно</translation></message>
+    <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
+    <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
+    <message><source>Starting update…</source><translation>Запуск обновления…</translation></message>
+    <message><source>This Host does not support remote updates, or returned an invalid response</source><translation>Host не поддерживает удалённое обновление или вернул некорректный ответ</translation></message>
+    <message><source>Unknown update state</source><translation>Состояние обновления неизвестно</translation></message>
+    <message><source>Update</source><translation>Обновить</translation></message>
+    <message><source>Update Host — %1</source><translation>Обновление Host — %1</translation></message>
+    <message><source>Update download failed</source><translation>Не удалось скачать обновление</translation></message>
+    <message><source>Uses the update server configured on this Host. Installation may disconnect the session.</source><translation>Используется сервер обновлений Host. При установке связь может прерваться.</translation></message>
+    <message><source>Waiting for Host to reconnect…</source><translation>Ожидание подключения Host…</translation></message>
+</context>
+<context>
+    <name>console::HostUpdateDialog</name>
+    <message><source> (code %1)</source><translation> (код %1)</translation></message>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>
+    <message><source>Automatic update was disabled during the operation</source><translation>Автообновление отключено во время операции</translation></message>
+    <message><source>Cannot retrieve update information</source><translation>Не удалось проверить обновления</translation></message>
+    <message><source>Cannot start or complete installation</source><translation>Не удалось запустить или завершить установку</translation></message>
+    <message><source>Checking for updates…</source><translation>Проверка обновлений…</translation></message>
+    <message><source>Connecting…</source><translation>Подключение…</translation></message>
+    <message><source>Downloading %1 — %2%</source><translation>Скачивание %1 — %2%</translation></message>
+    <message><source>Host disconnected (code %1)</source><translation>Host отключился (код %1)</translation></message>
+    <message><source>Host is unavailable</source><translation>Host недоступен</translation></message>
+    <message><source>Host reconnected. Check the installed version.</source><translation>Host подключился. Проверьте установленную версию.</translation></message>
+    <message><source>Host update request timed out</source><translation>Host не ответил на запрос обновления</translation></message>
+    <message><source>Host update session ended</source><translation>Сеанс обновления Host завершён</translation></message>
+    <message><source>Host updated to %1</source><translation>Host обновлён до %1</translation></message>
+    <message><source>Incompatible Host version</source><translation>Несовместимая версия Host</translation></message>
+    <message><source>Installed: %1</source><translation>Установлено: %1</translation></message>
+    <message><source>Installer finished. Check the installed version after Host restarts.</source><translation>Установщик завершил работу. Проверьте версию после перезапуска Host.</translation></message>
+    <message><source>Installer started. Waiting for Host…</source><translation>Установщик запущен. Ожидание Host…</translation></message>
+    <message><source>Invalid Host update response</source><translation>Некорректный ответ обновления Host</translation></message>
+    <message><source>Invalid update information</source><translation>Некорректные данные обновления</translation></message>
+    <message><source>Latest version is already installed</source><translation>Установлена последняя версия</translation></message>
+    <message><source>Ready to check for an update</source><translation>Готово к проверке обновления</translation></message>
+    <message><source>Remote update is unavailable on this Host</source><translation>Удалённое обновление этого Host недоступно</translation></message>
+    <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
+    <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
+    <message><source>Starting update…</source><translation>Запуск обновления…</translation></message>
+    <message><source>This Host does not support remote updates, or returned an invalid response</source><translation>Host не поддерживает удалённое обновление или вернул некорректный ответ</translation></message>
+    <message><source>Unknown update state</source><translation>Состояние обновления неизвестно</translation></message>
+    <message><source>Update</source><translation>Обновить</translation></message>
+    <message><source>Update Host — %1</source><translation>Обновление Host — %1</translation></message>
+    <message><source>Update download failed</source><translation>Не удалось скачать обновление</translation></message>
+    <message><source>Uses the update server configured on this Host. Installation may disconnect the session.</source><translation>Используется сервер обновлений Host. При установке связь может прерваться.</translation></message>
+    <message><source>Waiting for Host to reconnect…</source><translation>Ожидание подключения Host…</translation></message>
+</context>
+<context>
+    <name>console::ShadowCopiesRequest</name>
+    <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>
+    <message><source>Host disconnected (code %1)</source><translation>Host отключился (код %1)</translation></message>
+    <message><source>Host is unavailable</source><translation>Host недоступен</translation></message>
+    <message><source>Incompatible Host version</source><translation>Несовместимая версия Host</translation></message>
+    <message><source>Invalid shadow copy request</source><translation>Некорректный запрос теневых копий</translation></message>
+    <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
+    <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
+    <message><source>Shadow copy request timed out; refresh before retrying</source><translation>Время ожидания истекло. Обновите список перед повтором.</translation></message>
+    <message><source>Shadow copy session ended</source><translation>Сеанс теневых копий завершён</translation></message>
+    <message><source>This Host does not support shadow copy management</source><translation>Host не поддерживает управление теневыми копиями</translation></message>
+</context>
+<context>
+    <name>console::ShadowCopiesDialog</name>
+    <message><source>Operation in progress</source><translation>Операция выполняется</translation></message>
+    <message><source>Shadow copies — %1</source><translation>Теневые копии — %1</translation></message>
+    <message><source>The operation may still finish on the Host. Close this window?</source><translation>Операция ещё может завершиться на Host. Закрыть окно?</translation></message>
+</context>
+<context>
+    <name>QDialog</name>
+    <message><source>Operation in progress</source><translation>Операция выполняется</translation></message>
+    <message><source>Shadow copies — %1</source><translation>Теневые копии — %1</translation></message>
+    <message><source>The operation may still finish on the Host. Close this window?</source><translation>Операция ещё может завершиться на Host. Закрыть окно?</translation></message>
+</context>
+<context>
+    <name>qt_base::ShadowCopiesWidget</name>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Allocated</source><translation>Выделено</translation></message>
+    <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
+    <message><source>Apply schedule</source><translation>Сохранить расписание</translation></message>
+    <message><source>Aspia schedule</source><translation>Расписание Aspia</translation></message>
+    <message><source>B</source><translation>Б</translation></message>
+    <message><source>Copies</source><translation>Копий</translation></message>
+    <message><source>Copies: %1</source><translation>Копий: %1</translation></message>
+    <message><source>Could not open the snapshot. Its original file permissions still apply.</source><translation>Не удалось открыть копию. Сохраняются исходные права доступа к файлам.</translation></message>
+    <message><source>Create a copy of the selected volume now? Open databases may require their own backup tools.</source><translation>Создать копию выбранного тома? Для открытых баз данных может требоваться штатное резервное копирование.</translation></message>
+    <message><source>Create now</source><translation>Создать сейчас</translation></message>
+    <message><source>Create shadow copy</source><translation>Создать теневую копию</translation></message>
+    <message><source>Created</source><translation>Создан</translation></message>
+    <message><source>Creating shadow copy...</source><translation>Создание теневой копии…</translation></message>
+    <message><source>Daily %1</source><translation>Ежедневно %1</translation></message>
+    <message><source>Daily at</source><translation>Ежедневно в</translation></message>
+    <message><source>GB</source><translation>ГБ</translation></message>
+    <message><source>Host local time</source><translation>Местное время компьютера</translation></message>
+    <message><source>Invalid request</source><translation>Неверный запрос</translation></message>
+    <message><source>KB</source><translation>КБ</translation></message>
+    <message><source>Label</source><translation>Метка</translation></message>
+    <message><source>Last Aspia task result: 0x%1</source><translation>Результат задания Aspia: 0x%1</translation></message>
+    <message><source>List limit reached</source><translation>Достигнут лимит списка</translation></message>
+    <message><source>MB</source><translation>МБ</translation></message>
+    <message><source>No label</source><translation>Без метки</translation></message>
+    <message><source>Not allocated</source><translation>Не выделено</translation></message>
+    <message><source>Open in Explorer</source><translation>Открыть в Проводнике</translation></message>
+    <message><source>Partial data</source><translation>Неполные данные</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
+    <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
+    <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>
+    <message><source>Shadow copy created</source><translation>Теневая копия создана</translation></message>
+    <message><source>Snapshot ID</source><translation>ID копии</translation></message>
+    <message><source>Snapshot list is incomplete</source><translation>Список копий неполный</translation></message>
+    <message><source>Snapshot opened read-only</source><translation>Копия открыта для чтения</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Storage is shared by all copies of a volume. Disabling the schedule keeps existing copies. Windows manages retention.</source><translation>Место общее для копий тома. Отключение расписания сохраняет копии. Хранением управляет Windows.</translation></message>
+    <message><source>TB</source><translation>ТБ</translation></message>
+    <message><source>The result is unknown. Refresh before repeating the operation.</source><translation>Результат неизвестен. Обновите список перед повтором.</translation></message>
+    <message><source>Type</source><translation>Тип</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Unlimited</source><translation>Без ограничений</translation></message>
+    <message><source>Used</source><translation>Занято</translation></message>
+    <message><source>Volume</source><translation>Том</translation></message>
+    <message><source>With application writers</source><translation>С участием приложений</translation></message>
+    <message><source>Without application writers</source><translation>Без участия приложений</translation></message>
+    <message><source>Working...</source><translation>Выполняется…</translation></message>
+    <message><source>Available</source><translation>Доступно</translation></message>
+    <message><source>Limit</source><translation>Лимит</translation></message>
+    <message><source>Off</source><translation>Выключено</translation></message>
+    <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
+    <message><source>Unavailable</source><translation>Недоступно</translation></message>
+    <message><source>Updated</source><translation>Обновлено</translation></message>
+</context>
+<context>
+    <name>ShadowCopiesWidget</name>
+    <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
+    <message><source>Allocated</source><translation>Выделено</translation></message>
+    <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
+    <message><source>Apply schedule</source><translation>Сохранить расписание</translation></message>
+    <message><source>Aspia schedule</source><translation>Расписание Aspia</translation></message>
+    <message><source>B</source><translation>Б</translation></message>
+    <message><source>Copies</source><translation>Копий</translation></message>
+    <message><source>Copies: %1</source><translation>Копий: %1</translation></message>
+    <message><source>Could not open the snapshot. Its original file permissions still apply.</source><translation>Не удалось открыть копию. Сохраняются исходные права доступа к файлам.</translation></message>
+    <message><source>Create a copy of the selected volume now? Open databases may require their own backup tools.</source><translation>Создать копию выбранного тома? Для открытых баз данных может требоваться штатное резервное копирование.</translation></message>
+    <message><source>Create now</source><translation>Создать сейчас</translation></message>
+    <message><source>Create shadow copy</source><translation>Создать теневую копию</translation></message>
+    <message><source>Created</source><translation>Создан</translation></message>
+    <message><source>Creating shadow copy...</source><translation>Создание теневой копии…</translation></message>
+    <message><source>Daily %1</source><translation>Ежедневно %1</translation></message>
+    <message><source>Daily at</source><translation>Ежедневно в</translation></message>
+    <message><source>GB</source><translation>ГБ</translation></message>
+    <message><source>Host local time</source><translation>Местное время компьютера</translation></message>
+    <message><source>Invalid request</source><translation>Неверный запрос</translation></message>
+    <message><source>KB</source><translation>КБ</translation></message>
+    <message><source>Label</source><translation>Метка</translation></message>
+    <message><source>Last Aspia task result: 0x%1</source><translation>Результат задания Aspia: 0x%1</translation></message>
+    <message><source>List limit reached</source><translation>Достигнут лимит списка</translation></message>
+    <message><source>MB</source><translation>МБ</translation></message>
+    <message><source>No label</source><translation>Без метки</translation></message>
+    <message><source>Not allocated</source><translation>Не выделено</translation></message>
+    <message><source>Open in Explorer</source><translation>Открыть в Проводнике</translation></message>
+    <message><source>Partial data</source><translation>Неполные данные</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
+    <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
+    <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>
+    <message><source>Shadow copy created</source><translation>Теневая копия создана</translation></message>
+    <message><source>Snapshot ID</source><translation>ID копии</translation></message>
+    <message><source>Snapshot list is incomplete</source><translation>Список копий неполный</translation></message>
+    <message><source>Snapshot opened read-only</source><translation>Копия открыта для чтения</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Storage is shared by all copies of a volume. Disabling the schedule keeps existing copies. Windows manages retention.</source><translation>Место общее для копий тома. Отключение расписания сохраняет копии. Хранением управляет Windows.</translation></message>
+    <message><source>TB</source><translation>ТБ</translation></message>
+    <message><source>The result is unknown. Refresh before repeating the operation.</source><translation>Результат неизвестен. Обновите список перед повтором.</translation></message>
+    <message><source>Type</source><translation>Тип</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Unlimited</source><translation>Без ограничений</translation></message>
+    <message><source>Used</source><translation>Занято</translation></message>
+    <message><source>Volume</source><translation>Том</translation></message>
+    <message><source>With application writers</source><translation>С участием приложений</translation></message>
+    <message><source>Without application writers</source><translation>Без участия приложений</translation></message>
+    <message><source>Working...</source><translation>Выполняется…</translation></message>
+    <message><source>Available</source><translation>Доступно</translation></message>
+    <message><source>Limit</source><translation>Лимит</translation></message>
+    <message><source>Off</source><translation>Выключено</translation></message>
+    <message><source>Operation failed</source><translation>Ошибка операции</translation></message>
+    <message><source>Unavailable</source><translation>Недоступно</translation></message>
+    <message><source>Updated</source><translation>Обновлено</translation></message>
 </context>
 </TS>

@@ -19,6 +19,10 @@
 #include "host/server.h"
 #include "host/monitor_service.h"
 #include "host/cleanup_service.h"
+#include "host/update_control.h"
+#include "base/version.h"
+#include "base/strings/unicode.h"
+#include <algorithm>
 
 #include "base/logging.h"
 #include "base/task_runner.h"
@@ -28,6 +32,7 @@
 #include "base/files/file_path_watcher.h"
 #include "base/net/tcp_channel.h"
 #include "common/update_info.h"
+#include "common/update_staging_policy.h"
 #include "host/client_session.h"
 #include "host/win/updater_launcher.h"
 
@@ -35,6 +40,9 @@
 #include "base/files/file_util.h"
 #include "base/net/firewall_manager.h"
 #include "base/win/process_util.h"
+#include <sddl.h>
+#include <aclapi.h>
+#include <vector>
 #endif // defined(OS_WIN)
 
 namespace host {
@@ -45,6 +53,196 @@ const wchar_t kFirewallRuleName[] = L"Aspia Host Service";
 const wchar_t kFirewallRuleDecription[] = L"Allow incoming TCP connections";
 
 } // namespace
+
+#if defined(OS_WIN)
+// The installer path is service-owned. All ancestors are pinned against rename,
+// and the package remains open read-only until msiexec exits. A service restart
+// leaves the in-use package for bounded, age-checked cleanup on a later start.
+class UpdateStaging
+{
+public:
+    ~UpdateStaging()
+    {
+        package_.reset();
+        if (!keep_for_installer_ && owned_file_)
+            removeFile(path_);
+        pins_.clear();
+        if (!keep_for_installer_ && created_root_)
+            RemoveDirectoryW(root_.c_str()); // Empty directory only; never recursive.
+    }
+
+    bool prepare()
+    {
+        std::filesystem::path program_data;
+        if (!base::BasePaths::commonAppData(&program_data) || !program_data.is_absolute() ||
+            program_data.native().size() > 512 || program_data != program_data.lexically_normal() ||
+            program_data.root_name().native().size() != 2 ||
+            GetDriveTypeW(program_data.root_path().c_str()) != DRIVE_FIXED)
+            return false;
+        auto ancestor = program_data.root_path();
+        if (!pinDirectory(ancestor, false)) return false;
+        unsigned depth = 0;
+        for (const auto& component : program_data.lexically_relative(ancestor))
+        {
+            if (++depth > 16 || component == L"..") return false;
+            ancestor /= component;
+            if (!pinDirectory(ancestor, false)) return false;
+        }
+        root_ = program_data / L"AspiaHostUpdates";
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1, &descriptor, nullptr))
+            return false;
+        SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+        created_root_ = CreateDirectoryW(root_.c_str(), &attributes) != FALSE;
+        const DWORD error = GetLastError();
+        LocalFree(descriptor);
+        if (!created_root_ && error != ERROR_ALREADY_EXISTS) return false;
+        return pinDirectory(root_, true);
+    }
+
+    void prune()
+    {
+        // Only exact owned basenames, private ACLs, regular single-link files and
+        // a 24-hour age threshold qualify. Active installers retain a file handle.
+        WIN32_FIND_DATAW data{};
+        HANDLE search = FindFirstFileW((root_ / L"aspia-host-*.msi").c_str(), &data);
+        if (search == INVALID_HANDLE_VALUE) return;
+        FILETIME now_file{}; GetSystemTimeAsFileTime(&now_file);
+        const uint64_t now = (static_cast<uint64_t>(now_file.dwHighDateTime) << 32) | now_file.dwLowDateTime;
+        constexpr uint64_t day = 24ULL * 60 * 60 * 10000000;
+        unsigned count = 0;
+        do
+        {
+            if (++count > 64) break;
+            const uint64_t modified = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) |
+                data.ftLastWriteTime.dwLowDateTime;
+            if (common::isOwnedUpdateStagingName(data.cFileName) &&
+                !(data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+                now > modified && now - modified > day)
+                removeFile(root_ / data.cFileName);
+        } while (FindNextFileW(search, &data));
+        FindClose(search);
+    }
+
+    bool save(const base::ByteArray& data)
+    {
+        if (data.empty() || data.size() > 512ULL * 1024 * 1024) return false;
+        path_ = root_ / (L"aspia-host-" + base::wideFromUtf8(
+            base::toHex(base::Random::byteArray(16))) + L".msi");
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)", SDDL_REVISION_1, &descriptor, nullptr)) return false;
+        SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+        base::win::ScopedHandle writer(CreateFileW(path_.c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES,
+            0, &attributes, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr));
+        LocalFree(descriptor);
+        if (!writer.isValid()) return false;
+        owned_file_ = true;
+        BY_HANDLE_FILE_INFORMATION original{};
+        DWORD written = 0;
+        if (!GetFileInformationByHandle(writer.get(), &original) ||
+            !WriteFile(writer.get(), data.data(), static_cast<DWORD>(data.size()), &written, nullptr) ||
+            written != data.size() || !FlushFileBuffers(writer.get())) return false;
+        writer.reset();
+        // The pinned, protected parent closes the namespace gap when reopening.
+        package_.reset(CreateFileW(path_.c_str(), GENERIC_READ | READ_CONTROL,
+            FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        BY_HANDLE_FILE_INFORMATION actual{};
+        return package_.isValid() && regularOwnedFile(package_.get(), &actual) &&
+            actual.dwVolumeSerialNumber == original.dwVolumeSerialNumber &&
+            actual.nFileIndexHigh == original.nFileIndexHigh && actual.nFileIndexLow == original.nFileIndexLow;
+    }
+
+    const std::filesystem::path& path() const { return path_; }
+    void installerStarted() { keep_for_installer_ = true; }
+    void installerFinished() { keep_for_installer_ = false; }
+
+private:
+    static bool trustedSid(PSID sid, bool allow_installer)
+    {
+        if (IsWellKnownSid(sid, WinLocalSystemSid) || IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) return true;
+        if (!allow_installer) return false;
+        BYTE installer[SECURITY_MAX_SID_SIZE]{}; DWORD size = sizeof(installer), domain_size = 256;
+        wchar_t domain[256]{}; SID_NAME_USE use{};
+        return LookupAccountNameW(nullptr, L"NT SERVICE\\TrustedInstaller", installer, &size,
+            domain, &domain_size, &use) && EqualSid(sid, installer);
+    }
+
+    static bool trustedAcl(HANDLE handle, bool private_object)
+    {
+        PSID owner = nullptr; PACL dacl = nullptr; PSECURITY_DESCRIPTOR descriptor = nullptr;
+        if (GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &owner, nullptr, &dacl, nullptr, &descriptor) != ERROR_SUCCESS) return false;
+        bool valid = owner && dacl && trustedSid(owner, !private_object);
+        SECURITY_DESCRIPTOR_CONTROL control{}; DWORD revision{};
+        if (valid && private_object)
+            valid = GetSecurityDescriptorControl(descriptor, &control, &revision) && (control & SE_DACL_PROTECTED);
+        bool system = false, administrators = false;
+        for (DWORD i = 0; valid && i < dacl->AceCount; ++i)
+        {
+            void* raw = nullptr;
+            if (!GetAce(dacl, i, &raw)) { valid = false; break; }
+            const auto* header = static_cast<ACE_HEADER*>(raw);
+            if (header->AceFlags & INHERIT_ONLY_ACE) continue;
+            if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) { valid = false; break; }
+            const auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+            PSID sid = const_cast<DWORD*>(&ace->SidStart);
+            if (private_object)
+            {
+                if (!trustedSid(sid, false)) { valid = false; break; }
+                if (IsWellKnownSid(sid, WinLocalSystemSid)) system = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
+                if (IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) administrators = (ace->Mask & FILE_ALL_ACCESS) == FILE_ALL_ACCESS;
+            }
+            else if (!trustedSid(sid, true) &&
+                (ace->Mask & (GENERIC_ALL | DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD)))
+                valid = false;
+        }
+        LocalFree(descriptor);
+        return valid && (!private_object || (system && administrators));
+    }
+
+    bool pinDirectory(const std::filesystem::path& path, bool private_directory)
+    {
+        base::win::ScopedHandle handle(CreateFileW(path.c_str(), FILE_LIST_DIRECTORY | READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        BY_HANDLE_FILE_INFORMATION info{}; wchar_t actual[32768]{};
+        if (!handle.isValid() || !GetFileInformationByHandle(handle.get(), &info) ||
+            !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+            (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || !trustedAcl(handle.get(), private_directory)) return false;
+        const DWORD length = GetFinalPathNameByHandleW(handle.get(), actual, 32768, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        const std::wstring expected = L"\\\\?\\" + path.native();
+        if (!length || length >= 32768 || CompareStringOrdinal(actual, static_cast<int>(length),
+            expected.c_str(), static_cast<int>(expected.size()), TRUE) != CSTR_EQUAL) return false;
+        pins_.push_back(std::move(handle));
+        return true;
+    }
+
+    static bool regularOwnedFile(HANDLE handle, BY_HANDLE_FILE_INFORMATION* info)
+    {
+        return GetFileInformationByHandle(handle, info) && info->nNumberOfLinks == 1 &&
+            !(info->dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) && trustedAcl(handle, true);
+    }
+
+    static void removeFile(const std::filesystem::path& path)
+    {
+        if (!common::isOwnedUpdateStagingName(path.filename().native())) return;
+        base::win::ScopedHandle file(CreateFileW(path.c_str(), DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!file.isValid() || !regularOwnedFile(file.get(), &info)) return;
+        FILE_DISPOSITION_INFO disposition{TRUE};
+        SetFileInformationByHandle(file.get(), FileDispositionInfo, &disposition, sizeof(disposition));
+    }
+
+    std::filesystem::path root_, path_;
+    std::vector<base::win::ScopedHandle> pins_;
+    base::win::ScopedHandle package_;
+    bool created_root_ = false, owned_file_ = false, keep_for_installer_ = false;
+};
+#endif
 
 //--------------------------------------------------------------------------------------------------
 Server::Server(std::shared_ptr<base::TaskRunner> task_runner)
@@ -64,6 +262,10 @@ Server::~Server()
     authenticator_manager_.reset();
     user_session_manager_.reset();
     audit_lifetime_.reset();
+    UpdateControl::instance().detach();
+    update_timer_.reset();
+    update_checker_.reset();
+    update_downloader_.reset();
     cleanup_service_.reset();
     MonitorService::instance().stop();
     server_.reset();
@@ -84,6 +286,10 @@ void Server::start()
 
     LOG(LS_INFO) << "Starting the host server";
 
+#if defined(OS_WIN)
+    { UpdateStaging stale; if (stale.prepare()) stale.prune(); }
+#endif
+
     std::filesystem::path settings_file = settings_.filePath();
     LOG(LS_INFO) << "Configuration file path: " << settings_file;
 
@@ -92,6 +298,9 @@ void Server::start()
     {
         LOG(LS_ERROR) << "Configuration file does not exist";
     }
+
+    UpdateControl::instance().attach(task_runner_, audit_lifetime_,
+        [this](const proto::system_info::HostUpdateRequest& request) { return controlUpdate(request); });
 
     update_timer_ = std::make_unique<base::WaitableTimer>(
         base::WaitableTimer::Type::REPEATED, task_runner_);
@@ -246,6 +455,7 @@ void Server::onNewSession(base::ServerAuthenticatorManager::SessionInfo&& sessio
         session->setComputerName(session_info.computer_name);
         session->setDisplayName(session_info.display_name);
         session->setUserName(session_info.user_name);
+        session->setAuthenticatedUser(std::move(session_info.authenticated_user));
         session->setAllowedSessionTypes(session_info.allowed_session_types);
         if (!audit_router_identity.empty())
         {
@@ -324,113 +534,135 @@ void Server::onUserListChanged()
 }
 
 //--------------------------------------------------------------------------------------------------
+void Server::setUpdateStatus(proto::system_info::HostUpdateReport::Status status,
+    const char* error, uint32_t native_error)
+{
+    update_status_.set_status(status);
+    update_status_.set_error_code(error);
+    update_status_.set_native_error(native_error);
+    update_status_.set_changed_at(std::time(nullptr));
+}
+
+void Server::refreshUpdateProcess()
+{
+#if defined(OS_WIN)
+    using Report = proto::system_info::HostUpdateReport;
+    if (update_process_.isValid())
+    {
+        DWORD exit_code = STILL_ACTIVE;
+        if (GetExitCodeProcess(update_process_, &exit_code) && exit_code != STILL_ACTIVE)
+        {
+            update_process_.reset();
+            if (update_staging_) update_staging_->installerFinished();
+            update_staging_.reset();
+            // Launching msiexec is not proof of installation. Report its actual exit code;
+            // the Console confirms the new version only after reconnecting to the Host.
+            setUpdateStatus(exit_code == ERROR_SUCCESS || exit_code == ERROR_SUCCESS_REBOOT_REQUIRED ?
+                Report::INSTALLER_FINISHED : Report::FAILED, "installer_exit", exit_code);
+        }
+    }
+#endif
+}
+
+proto::system_info::HostUpdateReport Server::controlUpdate(const proto::system_info::HostUpdateRequest& request)
+{
+    update_status_.set_current_version(base::utf8FromUtf16(base::Version::kCurrentFullVersion.toString(4)));
+    refreshUpdateProcess();
+#if defined(OS_WIN)
+    if (request.action() == proto::system_info::HostUpdateRequest::UPDATE &&
+        !update_checker_ && !update_downloader_ && !update_process_.isValid()) beginUpdate(true);
+#else
+    setUpdateStatus(proto::system_info::HostUpdateReport::UNAVAILABLE);
+#endif
+    return update_status_;
+}
+
 void Server::onUpdateCheckedFinished(const base::ByteArray& result)
 {
-    if (!settings_.isAutoUpdateEnabled())
-    {
-        task_runner_->deleteSoon(std::move(update_checker_));
-        return;
-    }
-    if (result.empty())
-    {
-        LOG(LS_ERROR) << "Error while retrieving update information";
-    }
+    using Report = proto::system_info::HostUpdateReport;
+    if (!manual_update_ && !settings_.isAutoUpdateEnabled()) setUpdateStatus(Report::FAILED, "disabled");
+    else if (result.empty()) setUpdateStatus(Report::FAILED, "check_failed");
     else
     {
-        common::UpdateInfo update_info = common::UpdateInfo::fromXml(result);
-        if (!update_info.isValid())
+        const auto info = common::UpdateInfo::fromXml(result);
+        if (!info.isValid()) setUpdateStatus(Report::FAILED, "invalid_manifest");
+        else if (!info.version().isValid() && info.url().empty())
+            setUpdateStatus(Report::UP_TO_DATE); // Legacy server's valid <update/> response.
+        else if (!info.version().isValid()) setUpdateStatus(Report::FAILED, "invalid_manifest");
+        else if (info.version() > base::Version::kCurrentFullVersion)
         {
-            LOG(LS_INFO) << "No updates available";
-        }
-        else
-        {
-            const base::Version& current_version = base::Version::kCurrentFullVersion;
-            const base::Version& update_version = update_info.version();
-
-            if (update_version > current_version)
-            {
-                LOG(LS_INFO) << "New version available: " << update_version.toString();
-
-                update_downloader_ = std::make_unique<common::HttpFileDownloader>();
-                update_downloader_->start(update_info.url(), task_runner_, this);
-            }
+            if (info.url().empty()) setUpdateStatus(Report::FAILED, "invalid_manifest");
             else
             {
-                LOG(LS_INFO) << "No available updates";
+                update_status_.set_available_version(base::utf8FromUtf16(info.version().toString(4)));
+                setUpdateStatus(Report::DOWNLOADING);
+                update_downloader_ = std::make_unique<common::HttpFileDownloader>();
+                update_downloader_->setSecureTransportRequired(manual_update_);
+                update_downloader_->start(info.url(), task_runner_, this);
             }
         }
+        else setUpdateStatus(Report::UP_TO_DATE);
     }
-
     task_runner_->deleteSoon(std::move(update_checker_));
 }
 
-//--------------------------------------------------------------------------------------------------
 void Server::onFileDownloaderError(int error_code)
 {
     LOG(LS_ERROR) << "Unable to download update: " << error_code;
+    setUpdateStatus(proto::system_info::HostUpdateReport::FAILED, "download_failed", error_code);
     task_runner_->deleteSoon(std::move(update_downloader_));
 }
 
-//--------------------------------------------------------------------------------------------------
 void Server::onFileDownloaderCompleted()
 {
-    if (!settings_.isAutoUpdateEnabled())
+    using Report = proto::system_info::HostUpdateReport;
+    if (!manual_update_ && !settings_.isAutoUpdateEnabled())
     {
-        task_runner_->deleteSoon(std::move(update_downloader_));
-        return;
+        setUpdateStatus(Report::FAILED, "disabled");
+        task_runner_->deleteSoon(std::move(update_downloader_)); return;
     }
 #if defined(OS_WIN)
-    std::error_code error_code;
-    std::filesystem::path file_path = std::filesystem::temp_directory_path(error_code);
-    if (error_code)
+    bool started = false;
+    DWORD native_error = ERROR_ACCESS_DENIED;
+    update_staging_ = std::make_unique<UpdateStaging>();
+    if (update_staging_->prepare())
     {
-        LOG(LS_ERROR) << "Unable to get temp directory: "
-                      << base::utf16FromLocal8Bit(error_code.message());
-    }
-    else
-    {
-        file_path.append("aspia_host_" + base::toHex(base::Random::byteArray(16)) + ".msi");
-
-        if (!base::writeFile(file_path, update_downloader_->data()))
+        update_staging_->prune();
+        if (update_staging_->save(update_downloader_->data()))
         {
-            LOG(LS_ERROR) << "Unable to write file '" << file_path << "'";
-        }
-        else
-        {
-            std::u16string arguments;
-
-            arguments += u"/i "; // Normal install.
-            arguments += file_path.u16string(); // MSI package file.
-            arguments += u" /qn"; // No UI during the installation process.
-
-            if (base::win::createProcess(u"msiexec",
-                                         arguments,
-                                         base::win::ProcessExecuteMode::ELEVATE))
+            wchar_t directory[MAX_PATH] = {};
+            const UINT length = GetSystemDirectoryW(directory, MAX_PATH);
+            if (length && length < MAX_PATH)
             {
-                LOG(LS_INFO) << "Update process started (cmd: " << arguments << ")";
-            }
-            else
-            {
-                LOG(LS_ERROR) << "Unable to create update process (cmd: " << arguments << ")";
-
-                // If the update fails, delete the temporary file.
-                if (!std::filesystem::remove(file_path, error_code))
+                const auto executable = std::filesystem::path(directory) / L"msiexec.exe";
+                std::wstring command = L"\"" + executable.wstring() + L"\" /i \"" +
+                    update_staging_->path().wstring() + L"\" /qn /norestart";
+                STARTUPINFOW startup{}; startup.cb = sizeof(startup);
+                PROCESS_INFORMATION process{};
+                started = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr,
+                    FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process) != FALSE;
+                native_error = started ? ERROR_SUCCESS : GetLastError();
+                if (started)
                 {
-                    LOG(LS_ERROR) << "Unable to remove installer file: "
-                                  << base::utf16FromLocal8Bit(error_code.message());
+                    CloseHandle(process.hThread);
+                    update_process_.reset(process.hProcess);
+                    update_staging_->installerStarted();
                 }
             }
+            else native_error = GetLastError();
         }
+        else native_error = GetLastError();
     }
-#endif // defined(OS_WIN)
-
+    if (!started) update_staging_.reset();
+    setUpdateStatus(started ? Report::INSTALLING : Report::FAILED,
+        started ? "" : "installer_start_failed", native_error);
+#endif
     task_runner_->deleteSoon(std::move(update_downloader_));
 }
 
-//--------------------------------------------------------------------------------------------------
 void Server::onFileDownloaderProgress(int percentage)
 {
-    LOG(LS_INFO) << "Update downloading progress: " << percentage << "%";
+    update_status_.set_progress(static_cast<uint32_t>(std::clamp(percentage, 0, 100)));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -651,7 +883,8 @@ void Server::disconnectFromRouter()
 void Server::checkForUpdates()
 {
 #if defined(OS_WIN)
-    if (!settings_.isAutoUpdateEnabled()) return;
+    refreshUpdateProcess();
+    if (!settings_.isAutoUpdateEnabled() || update_checker_ || update_downloader_ || update_process_.isValid()) return;
     int64_t last_timepoint = settings_.lastUpdateCheck();
     int64_t current_timepoint = std::time(nullptr);
 
@@ -680,15 +913,21 @@ void Server::checkForUpdates()
 
     settings_.setLastUpdateCheck(current_timepoint);
 
-    LOG(LS_INFO) << "Start checking for updates";
+    beginUpdate(false);
+#endif // defined(OS_WIN)
+}
 
+void Server::beginUpdate(bool manual)
+{
+    manual_update_ = manual;
+    update_status_.Clear();
+    update_status_.set_current_version(base::utf8FromUtf16(base::Version::kCurrentFullVersion.toString(4)));
+    setUpdateStatus(proto::system_info::HostUpdateReport::CHECKING);
     update_checker_ = std::make_unique<common::UpdateChecker>();
-
+    update_checker_->setSecureTransportRequired(manual);
     update_checker_->setUpdateServer(settings_.updateServer());
     update_checker_->setPackageName(u"host");
-
     update_checker_->start(task_runner_, this);
-#endif // defined(OS_WIN)
 }
 
 proto::HostStatus Server::hostStatus(base::HostId host_id) const

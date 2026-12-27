@@ -150,6 +150,10 @@ MainWindow::MainWindow(const QString& file_path)
     connect(network_action, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showNetworkResources();
     });
+    auto* network_diagnostics_action = ui.menuTools->addAction(tr("Network diagnostics"));
+    connect(network_diagnostics_action, &QAction::triggered, this, [this]() {
+        if (auto* tab = currentAddressBookTab()) tab->showNetworkDiagnostics();
+    });
     connect(ui.action_equipment_report, &QAction::triggered, this, [this]()
     {
         AddressBookTab* tab = currentAddressBookTab();
@@ -1145,6 +1149,17 @@ void MainWindow::onComputerContextMenu(ComputerItem* computer_item, const QPoint
         menu.addAction(ui.action_file_transfer_connect);
         menu.addAction(ui.action_text_chat_connect);
         menu.addAction(ui.action_system_info_connect);
+        if (auto* tab = currentAddressBookTab()) {
+            client::Config config;
+            config.router_config = tab->routerConfig();
+            config.address_or_id = QString::fromStdString(computer_item->computer()->address()).toStdU16String();
+            config.port = static_cast<uint16_t>(computer_item->computer()->port());
+            const QString key = inventoryEndpointKey(config);
+            auto* shadow_copies = menu.addAction(tr("Shadow copies..."));
+            connect(shadow_copies, &QAction::triggered, tab, [tab, key]() { tab->requestShadowCopies(key); });
+            auto* update_host = menu.addAction(tr("Update Host..."));
+            connect(update_host, &QAction::triggered, tab, [tab, key]() { tab->requestHostUpdate(key); });
+        }
         menu.addSeparator();
         menu.addAction(ui.action_modify_computer);
         menu.addAction(ui.action_copy_computer);
