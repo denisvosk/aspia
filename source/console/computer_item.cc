@@ -21,7 +21,7 @@
 #include "base/net/address.h"
 #include "base/strings/unicode.h"
 #include "console/computer_group_item.h"
-#include "console/ui_units.h"
+#include "console/display_units.h"
 
 #include <QCollator>
 #include <QDateTime>

@@ -3,7 +3,7 @@
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_request.h"
 #include "console/cleanup_request.h"
-#include "console/ui_metrics.h"
+#include "console/capacity_delegate.h"
 #include <QRegularExpression>
 #include "console/diagnostic_report.h"
 #include "common/diagnostic_policy.h"

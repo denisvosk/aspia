@@ -27,7 +27,10 @@ jobs:
           "$RUNNER_TEMP/aspia-wire-tests/bin/python" -m pip install grpcio-tools==1.86.1
           "$RUNNER_TEMP/aspia-wire-tests/bin/python" ci/test-live-status-wire.py
       - name: Build audit and inventory tests
-        run: cmake -S ci/audit-tests -B build-audit -DCMAKE_BUILD_TYPE=Debug && cmake --build build-audit --parallel 4
+        run: |
+          cmake -S ci/audit-tests -B build-audit -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build-audit --target console_autouic_probe_autogen
+          cmake --build build-audit --parallel 4
       - name: Run audit and inventory tests
         run: ctest --test-dir build-audit --output-on-failure --timeout 60
       - name: Verify release helper behavior

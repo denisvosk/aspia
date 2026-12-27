@@ -14,6 +14,24 @@ find_path(ASIO_INCLUDE_DIR asio/ip/tcp.hpp REQUIRED)
 add_compile_definitions(QT_NO_CAST_TO_ASCII QT_NO_CAST_FROM_BYTEARRAY
     QT_USE_QSTRINGBUILDER ASIO_STANDALONE ASIO_NO_DEPRECATED)
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+# Exercise the same include scanner as the production Console. qt5_wrap_ui alone
+# cannot detect a handwritten ui_*.h being mistaken for a generated form header.
+# Build only console_autouic_probe_autogen: no Console C++ or video dependencies.
+file(GLOB CONSOLE_UIC_SCAN CONFIGURE_DEPENDS
+    "${ROOT}/source/console/*.cc"
+    "${ROOT}/source/console/*.cpp"
+    "${ROOT}/source/console/*.h"
+    "${ROOT}/source/console/*.hpp")
+add_library(console_autouic_probe OBJECT ${CONSOLE_UIC_SCAN})
+set_target_properties(console_autouic_probe PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    AUTOMOC OFF
+    AUTOUIC ON
+    AUTORCC OFF
+    AUTOUIC_SEARCH_PATHS "${ROOT}/source/console")
+target_link_libraries(console_autouic_probe PRIVATE Qt5::Widgets)
+
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proto")
 set(PROTO_SOURCES)
 set(PROTO_NAMES common desktop address_book system_info session_audit inventory

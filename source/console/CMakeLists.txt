@@ -92,8 +92,8 @@ list(APPEND SOURCE_CONSOLE
     network_resources_model.h
     network_resources_request.cc
     network_resources_request.h
-    ui_units.h
-    ui_metrics.h
+    display_units.h
+    capacity_delegate.h
     diagnostic_request.cc
     diagnostic_request.h
     diagnostic_report.cc

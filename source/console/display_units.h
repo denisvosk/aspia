@@ -1,7 +1,7 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef CONSOLE_UI_UNITS_H
-#define CONSOLE_UI_UNITS_H
+#ifndef CONSOLE_DISPLAY_UNITS_H
+#define CONSOLE_DISPLAY_UNITS_H
 #include <QCoreApplication>
 #include <QLocale>
 #include <QStringList>

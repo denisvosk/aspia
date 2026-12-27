@@ -1,8 +1,8 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef CONSOLE_UI_METRICS_H
-#define CONSOLE_UI_METRICS_H
-#include "console/ui_units.h"
+#ifndef CONSOLE_CAPACITY_DELEGATE_H
+#define CONSOLE_CAPACITY_DELEGATE_H
+#include "console/display_units.h"
 #include <QApplication>
 #include <QStyle>
 #include <QLocale>

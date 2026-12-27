@@ -1,7 +1,7 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_report.h"
-#include "console/ui_units.h"
+#include "console/display_units.h"
 #include "common/diagnostic_policy.h"
 #include <QCoreApplication>
 #include <QDateTime>

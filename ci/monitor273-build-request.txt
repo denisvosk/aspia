@@ -6,3 +6,4 @@ Request 3: fix Windows platform detection in the journal test; retain bounded re
 Request 4: expand the native cleanup fixture's short temporary path; run the real Windows storage and cleanup primitives before the dependency build, with explicit failure details.
 Request 5: require data/list-directory access for Windows storage sharing locks; verify active-reader rejection and directory pinning before the full build.
 Request 6: next test release - compact persistent Console tools, per-computer 32px history tracks and input-idle timers, file-server-only network resources, guarded manual cleanup, opt-out-preserving defaults and legacy 2.7 Router manager compatibility.
+Request 7: fix Qt AUTOUIC helper-header name collisions; require the actual Console AUTOUIC scan in the Linux gate before Windows compilation.
