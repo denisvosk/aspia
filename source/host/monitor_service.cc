@@ -321,8 +321,10 @@ int runMonitoringSelfTest() {
         probe.handles.push_back(pinned);probe.path=pinned_path;
         {
             common::MonitorJournal protected_journal(QString::fromStdWString(pinned_path.wstring()),protect,unprotect);
-            if(!protected_journal.open()||!protected_journal.append(QDateTime::currentSecsSinceEpoch(),QByteArray("pinned")))
-                return fail(13,"write journal inside pinned directory");
+            if(!protected_journal.open())
+                return fail(13,"open journal inside pinned directory");
+            if(!protected_journal.append(QDateTime::currentSecsSinceEpoch(),QByteArray("pinned")))
+                return fail(15,"append journal inside pinned directory");
             const auto page=protected_journal.read(0,0);
             if(page.records.size()!=1||page.records.front().payload!=QByteArray("pinned"))
                 return fail(14,"read journal inside pinned directory");
