@@ -39,6 +39,7 @@ class DiagnosticWidget;
 class MonitoringController;
 class MonitoringWidget;
 class NetworkResourcesWidget;
+class SupportWidget;
 class NetworkDiagnosticsWidget;
 
 class AddressBookTab final
@@ -97,6 +98,7 @@ public slots:
     void stopOnlineChecker();
     void showDiagnostics();
     void showStatistics();
+    void showSupport();
     void showNetworkResources();
     void showNetworkDiagnostics();
     void requestHostUpdate(const QString& key);
@@ -160,6 +162,7 @@ private:
     QTabWidget* diagnostic_tabs_ = nullptr;
     DiagnosticWidget* diagnostics_ = nullptr;
     MonitoringController* monitoring_ = nullptr;
+    SupportWidget* support_ = nullptr;
     MonitoringWidget* statistics_ = nullptr;
     NetworkResourcesWidget* network_resources_ = nullptr;
     NetworkDiagnosticsWidget* network_diagnostics_ = nullptr;

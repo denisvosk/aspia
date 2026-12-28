@@ -39,16 +39,19 @@ void MonitoringRequest::readNext(const proto::system_info::MonitoringRequest& qu
     if(done_ || waiting_ || !control_)return;
     request_=query; waiting_=true;
     proto::system_info::SystemInfoRequest request;
-    request.set_category("monitoring.v1"); *request.mutable_monitoring()=query;
+    request.set_category(query.has_support_change()?"support-policy.v1":"monitoring.v1"); *request.mutable_monitoring()=query;
     timer_.start(20000);control_->onSystemInfoRequest(request);
 }
 void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
     if(done_ || !waiting_)return;
-    if(info.ByteSizeLong()>272*1024 || !info.has_monitoring() || info.footer().category()!="monitoring.v1") {
+    if(info.ByteSizeLong()>272*1024 || !info.has_monitoring() || info.footer().category()!=(request_.has_support_change()?"support-policy.v1":"monitoring.v1")) {
         finish({},tr("This Host does not support monitoring, or returned an invalid response"));return;
     }
     const auto& report=info.monitoring();
-    if(report.records_size()>256 || report.journal_id().size()>128 || report.current().sessions_size()>64 ||
+    for(const auto& user:report.support_state().active_rdp_accounts())if(user.size()>1024){
+        finish({},tr("Invalid monitoring response"));return;
+    }
+    if(report.support_state().active_rdp_accounts_size()>32 || report.support_state().revision().size()>16 || report.records_size()>256 || report.journal_id().size()>128 || report.current().sessions_size()>64 ||
        report.current().network_size()>64 || report.current().active_remote_size()>128 ||
        report.current().duration_ms()>120000 || report.current().time_utc()<0 ||
        report.current().time_utc()>253402300799LL) {
@@ -62,7 +65,7 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
         if(!record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
            record.time_utc()<=0 || record.time_utc()>253402300799LL ||
            record.sample().sessions_size()>64 || record.sample().network_size()>64 ||
-           record.sample().duration_ms()>120000 || record.event().connection_id().size()>256) {
+           record.sample().duration_ms()>120000 || record.event().connection_id().size()>256 || record.event().support().ByteSizeLong()>1024) {
             finish({},tr("Invalid monitoring history"));return;
         }
         previous=record.seq();

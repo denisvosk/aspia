@@ -34,6 +34,7 @@
 #include "host/ui/settings_util.h"
 #include "host/service_constants.h"
 #include "host/system_settings.h"
+#include "host/support_guard.h"
 #include "host/cleanup_service.h"
 #include "common/ui/update_dialog.h"
 
@@ -106,6 +107,28 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostics_scroll->setWidgetResizable(true);
     diagnostics_scroll->setWidget(diagnostics_page);
     ui.tab_bar->addTab(diagnostics_scroll, tr("Diagnostics"));
+#if defined(OS_WIN)
+    auto* support_page = new QWidget(this);
+    auto* layout = new QVBoxLayout(support_page);
+    auto* description = new QLabel(tr("Only selected remote support programs are restricted. Monitoring and filtering are independent."),support_page);
+    description->setWordWrap(true);
+    layout->addWidget(description);
+    QStringList options{tr("Allow Router administrators to change these settings from Console"),
+        tr("Record remote access events and TCP activity"), tr("Enable application filter"),
+        tr("Block AnyDesk"),tr("Block RustDesk"),tr("Block TeamViewer"),tr("Block RuDesktop"),tr("Block Kontur Admin"),tr("Block RuDesk"),
+        tr("Use WinDivert FLOW for TCP/UDP when recording (local pilot driver, Windows 10+)")};
+    for (int i=0;i<options.size();++i) {
+        auto* box = new QCheckBox(options[i],support_page);
+        support_options_[i] = box;
+        layout->addWidget(box);
+        connect(box,&QCheckBox::toggled,this,[this]() { support_changed_=true;onConfigChanged(); });
+    }
+    auto* note = new QLabel(tr("Filters apply to standard installations while the Host service runs. Portable copies are not covered. RDP and Aspia are never blocked. See Console for applied rules."),support_page);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    layout->addStretch();
+    ui.tab_bar->addTab(support_page,tr("Remote access control"));
+#endif
     connect(diagnostic_disk_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
     connect(diagnostic_shadows_, QOverload<int>::of(&QSpinBox::valueChanged), this, &ConfigDialog::onConfigChanged);
 
@@ -783,6 +806,27 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
         settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
         settings.flush();
+#if defined(OS_WIN)
+        if (support_changed_) {
+            support::Change change;
+            change.set_expected_revision(support_revision_);
+            change.set_enabled(support_options_[1]->isChecked());
+            change.set_filter_enabled(support_options_[2]->isChecked());
+            for (int i=0;i<6;++i) if (support_options_[3+i]->isChecked())
+                change.set_block_mask(change.block_mask() | (1u<<i));
+            if (change.filter_enabled() && !change.block_mask()) {
+                QMessageBox::warning(this,tr("Remote access control"),tr("Select at least one program to block."));
+                return;
+            }
+            if (!support::save(change,true,support_options_[0]->isChecked(),support_options_[9]->isChecked())) {
+                QMessageBox::warning(this,tr("Remote access control"),
+                    tr("Remote access settings changed or could not be saved. Reopen settings and check permissions."));
+                return;
+            }
+            support_revision_=support::settings().revision();
+            support_changed_=false;
+        }
+#endif
 
         setConfigChanged(FROM_HERE, false);
 
@@ -876,6 +920,16 @@ void ConfigDialog::reloadCleanupStatus()
 //--------------------------------------------------------------------------------------------------
 void ConfigDialog::reloadAll()
 {
+#if defined(OS_WIN)
+    const auto policy = support::settings();
+    support_revision_=policy.revision();
+    support_options_[0]->setChecked(policy.manageable());
+    support_options_[1]->setChecked(policy.enabled());
+    support_options_[2]->setChecked(policy.filter_enabled());
+    support_options_[9]->setChecked(policy.flow_enabled());
+    for (int i=0;i<6;++i) support_options_[3+i]->setChecked(policy.block_mask() & (1u<<i));
+    support_changed_=false;
+#endif
     SystemSettings settings;
     for (int i = 0; i < 6; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());

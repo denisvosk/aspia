@@ -1,0 +1,1 @@
+Pilot 1: Windows x64 only, separate from the monitoring update packages. Host with opt-in FLOW companion and matching Console. No releases or update feeds.

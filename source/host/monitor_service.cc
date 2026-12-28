@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/monitor_service.h"
+#include "host/support_guard.h"
 #include "proto/common.pb.h"
 #include "base/logging.h"
 #include "build/build_config.h"
@@ -210,6 +211,7 @@ void MonitorService::run(){
     event(Event::HOST_START);
     // Boot is recorded only when observed near OS startup; service restart is not an OS reboot.
     if(GetTickCount64()<120000)event(Event::BOOT);
+    support::Guard guard;
     Counters counters;Snapshot current,minute;unsigned sample_slots=0,cpu_count=0;uint64_t cpu_sum=0;
     auto last=Clock::now(),next=last;
     // Only actual Windows session events establish a lock-state timestamp. Service
@@ -243,6 +245,12 @@ void MonitorService::run(){
             // Sleep/provider stall creates a visible gap, not hours of fabricated observations.
             const bool stalled=elapsed>7500;
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
+            guard.poll([&](const Event& e) {
+                Record r;
+                r.set_time_utc(QDateTime::currentSecsSinceEpoch());
+                *r.mutable_event()=e;
+                write(std::move(r));
+            });
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
             for(const auto& entry:remote)*current.add_active_remote()=entry.second;
             for(auto& s:*current.mutable_sessions()) {
@@ -276,6 +284,7 @@ void MonitorService::run(){
         }
         for(auto& query:queries){
             Report report;report.set_status(Report::SUCCESS);*report.mutable_current()=current;report.set_target_session_id(query.session);
+            *report.mutable_support_state()=guard.status();
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){

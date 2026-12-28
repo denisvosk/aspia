@@ -30,6 +30,7 @@
 
 #if defined(OS_WIN)
 #include "host/system_info.h"
+#include "host/support_guard.h"
 #endif // defined(OS_WIN)
 
 namespace host {
@@ -132,9 +133,42 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
         }
         return;
     }
+    else if (request.category() == "support-policy.v1")
+    {
+        using Report = proto::system_info::MonitoringReport;
+        auto reply = [this](Report::Status result) {
+            proto::system_info::SystemInfo response;
+            response.mutable_footer()->set_category("support-policy.v1");
+            response.mutable_monitoring()->set_status(result);
+            sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+        };
+        if (support_requested_ || request.ByteSizeLong()>128 ||
+            !request.monitoring().has_support_change() || request.monitoring().history())
+        {
+            reply(Report::UNAVAILABLE);
+            return;
+        }
+        support_requested_ = true;
+        const auto change = request.monitoring().support_change();
+        authorizeAdministrativeAccess([this, change, reply](bool allowed) {
+            if (!allowed || SystemSettings().connConfirm()) {
+                reply(Report::ACCESS_DENIED); return;
+            }
+            const auto current = SystemSettings().userList()->find(base::utf16FromUtf8(userName()));
+            if (!canManageSupport(current)) {
+                reply(Report::ACCESS_DENIED); return;
+            }
+            const bool saved = support::save(change, false, false);
+            LOG(LS_INFO) << "Support policy request Host user=" << userName()
+                         << " saved=" << saved << " filter=" << change.filter_enabled()
+                         << " mask=" << change.block_mask() << " observations=" << change.enabled();
+            reply(saved ? Report::SUCCESS : Report::UNAVAILABLE);
+        });
+        return;
+    }
     else if (request.category() == "monitoring.v1")
     {
-        if (request.ByteSizeLong() <= 4096) onMonitoringRequest(request.monitoring());
+        if (!request.monitoring().has_support_change() && request.ByteSizeLong() <= 4096) onMonitoringRequest(request.monitoring());
         return;
     }
     else if (request.category() == "cleanup.v1")

@@ -29,6 +29,9 @@ list(APPEND SOURCE_CONSOLE
     monitoring_model.h
     monitoring_report.cc
     monitoring_report.h
+    support_widget.cc
+    support_widget.h
+    support_history.h
     monitoring_widget.cc
     monitoring_widget.h
     address_book_dialog.cc
@@ -239,7 +242,7 @@ add_executable(aspia_diagnostic_report_tests diagnostic_report.cc diagnostic_rep
 target_link_libraries(aspia_diagnostic_report_tests PRIVATE aspia_proto Qt5::Core GTest::gtest_main)
 add_test(NAME aspia_diagnostic_report_tests COMMAND aspia_diagnostic_report_tests)
 
-add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc
+add_executable(aspia_monitoring_model_tests monitoring_model.cc monitoring_model_unittest.cc support_history_unittest.cc
     monitoring_report.cc monitoring_report_unittest.cc inventory_report.cc
     ../client/client_config.cc ../client/router_config.cc)
 target_link_libraries(aspia_monitoring_model_tests PRIVATE aspia_proto aspia_base

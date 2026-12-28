@@ -12,7 +12,7 @@
 #include <memory>
 namespace client { class ClientProxy; class StatusWindowProxy; class SystemInfoWindowProxy; }
 namespace console {
-// One authenticated, read-only request. All callbacks and deletion occur on the UI thread.
+// One authenticated request. Policy writes use a distinct category, without reconnect. All callbacks and deletion occur on the UI thread.
 class MonitoringRequest final : public QObject, public client::StatusWindow, public client::SystemInfoWindow {
     Q_OBJECT
 public:

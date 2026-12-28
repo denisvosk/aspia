@@ -146,6 +146,10 @@ MainWindow::MainWindow(const QString& file_path)
     connect(statistics_action, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showStatistics();
     });
+    auto* support_action = ui.menuTools->addAction(tr("Remote access control"));
+    connect(support_action, &QAction::triggered, this, [this]() {
+        if (auto* tab = currentAddressBookTab()) tab->showSupport();
+    });
     auto* network_action = ui.menuTools->addAction(tr("Network resources"));
     connect(network_action, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showNetworkResources();

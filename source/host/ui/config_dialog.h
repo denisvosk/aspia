@@ -71,6 +71,9 @@ private:
     QSpinBox* diagnostic_disk_ = nullptr;
     QSpinBox* diagnostic_shadows_ = nullptr;
     QCheckBox* automatic_cleanup_ = nullptr;
+    QCheckBox* support_options_[10] = {};
+    std::string support_revision_;
+    bool support_changed_ = false;
     QLabel* cleanup_status_ = nullptr;
 
     enum class ServiceState { NOT_INSTALLED, ACCESS_DENIED, NOT_STARTED, STARTED };

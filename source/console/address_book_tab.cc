@@ -39,6 +39,7 @@
 #include "console/diagnostic_report.h"
 #include "console/monitoring_controller.h"
 #include "console/monitoring_widget.h"
+#include "console/support_widget.h"
 #include "console/network_resources_widget.h"
 #include "console/network_diagnostics_widget.h"
 #include "console/host_update_request.h"
@@ -1302,6 +1303,10 @@ void AddressBookTab::ensureDiagnostics()
     monitoring_ = new MonitoringController(this);
     statistics_ = new MonitoringWidget(monitoring_, diagnostic_tabs_);
     statistics_->hide();
+    support_ = new SupportWidget(monitoring_,diagnostic_tabs_);
+    support_->hide();
+    connect(this,&AddressBookTab::sig_targetsChanged,support_,&SupportWidget::setTargets);
+    connect(this,&AddressBookTab::sig_endpointSelected,support_,&SupportWidget::selectEndpoint);
     network_resources_ = new NetworkResourcesWidget(diagnostic_tabs_);
     network_resources_->hide();
     connect(this, &AddressBookTab::sig_targetsChanged, network_resources_, &NetworkResourcesWidget::setTargets);
@@ -1358,7 +1363,7 @@ QTabWidget* AddressBookTab::toolTabs()
 QVector<QWidget*> AddressBookTab::toolControls()
 {
     ensureDiagnostics();
-    return {monitoring_controls_, diagnostics_->controlsWidget(), statistics_->controlsWidget(), network_resources_->controlsWidget(), network_diagnostics_->controlsWidget()};
+    return {monitoring_controls_, diagnostics_->controlsWidget(), statistics_->controlsWidget(), network_resources_->controlsWidget(), network_diagnostics_->controlsWidget(),support_->controlsWidget()};
 }
 
 int AddressBookTab::activeToolIndex() const
@@ -1369,6 +1374,7 @@ int AddressBookTab::activeToolIndex() const
     if (page == statistics_) return 2;
     if (page == network_resources_) return 3;
     if (page == network_diagnostics_) return 4;
+    if (page == support_) return 5;
     return 0;
 }
 
@@ -1480,6 +1486,10 @@ void AddressBookTab::showStatistics()
 {
     ensureDiagnostics(); refreshToolTargets(); openTool(statistics_, tr("Statistics"));
 }
+void AddressBookTab::showSupport()
+{
+    ensureDiagnostics(); refreshToolTargets(); openTool(support_, tr("Remote access control"));
+}
 void AddressBookTab::showNetworkResources()
 {
     ensureDiagnostics(); refreshToolTargets(); openTool(network_resources_, tr("Network resources"));
@@ -1578,6 +1588,7 @@ void AddressBookTab::retranslateUi()
         diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(ui.tree_computer), tr("Computers"));
         diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(diagnostics_), tr("Diagnostics"));
         if (statistics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(statistics_), tr("Statistics"));
+        if (support_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(support_), tr("Remote access control"));
         if (network_diagnostics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(network_diagnostics_), tr("Network diagnostics"));
     }
 

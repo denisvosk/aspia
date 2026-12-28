@@ -73,6 +73,7 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/console/network_plot_unittest.cc
     ${ROOT}/source/console/monitoring_model.cc
     ${ROOT}/source/console/monitoring_model_unittest.cc
+    ${ROOT}/source/console/support_history_unittest.cc
     ${ROOT}/source/console/monitoring_report.cc
     ${ROOT}/source/console/monitoring_report_unittest.cc
     ${ROOT}/source/client/client_config.cc
@@ -149,6 +150,8 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/console/monitoring_request.h
     ${ROOT}/source/console/monitoring_controller.cc
     ${ROOT}/source/console/monitoring_controller.h
+    ${ROOT}/source/console/support_widget.cc
+    ${ROOT}/source/console/support_widget.h
     ${ROOT}/source/console/monitoring_widget.cc
     ${ROOT}/source/console/monitoring_widget.h
     ${ROOT}/source/console/monitoring_model.cc)

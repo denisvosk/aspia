@@ -1233,6 +1233,10 @@
     <message><source>Threads</source><translation>Потоков</translation></message>
     <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
     <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message>
+        <source>Remote access control</source>
+        <translation>Контроль удалённого доступа</translation>
+    </message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1720,6 +1724,10 @@
     <message><source>Threads</source><translation>Потоков</translation></message>
     <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
     <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message>
+        <source>Remote access control</source>
+        <translation>Контроль удалённого доступа</translation>
+    </message>
 </context>
 <context>
     <name>console::MruAction</name>
@@ -4219,5 +4227,282 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Created by Aspia, manually or by its schedule.</source><translation>Создано Aspia вручную или по расписанию.</translation></message>
     <message><source>No Aspia creation record. Includes older copies and copies made by Windows or other software.</source><translation>Отметки Aspia нет. Сюда входят старые копии и копии Windows или других программ.</translation></message>
     <message><source>Copy created, but its Aspia source label could not be saved.</source><translation>Копия создана, но сохранить отметку источника Aspia не удалось.</translation></message>
+</context>
+<context>
+    <name>console::SupportWidget</name>
+    <message>
+        <source> · Last %1 of %2</source>
+        <translation> · Последние %1 из %2</translation>
+    </message>
+    <message>
+        <source>%1 events</source>
+        <translation>Событий: %1</translation>
+    </message>
+    <message>
+        <source>%1 flow (WinDivert)</source>
+        <translation>Поток %1 (WinDivert)</translation>
+    </message>
+    <message>
+        <source>%1 flow ended</source>
+        <translation>Завершён поток %1</translation>
+    </message>
+    <message>
+        <source>24 hours</source>
+        <translation>Сутки</translation>
+    </message>
+    <message>
+        <source>35 days</source>
+        <translation>35 дней</translation>
+    </message>
+    <message>
+        <source>7 days</source>
+        <translation>7 дней</translation>
+    </message>
+    <message>
+        <source>Accepted</source>
+        <translation>Принято</translation>
+    </message>
+    <message>
+        <source>Active RDP session</source>
+        <translation>Обнаружен сеанс RDP</translation>
+    </message>
+    <message>
+        <source>Apply to one computer?</source>
+        <translation>Применить к одному компьютеру?</translation>
+    </message>
+    <message>
+        <source>Block AnyDesk</source>
+        <translation>Запрет: AnyDesk</translation>
+    </message>
+    <message>
+        <source>Block Kontur</source>
+        <translation>Запрет: Контур</translation>
+    </message>
+    <message>
+        <source>Block RuDesk</source>
+        <translation>Запрет: RuDesk</translation>
+    </message>
+    <message>
+        <source>Block RuDesktop</source>
+        <translation>Запрет: RuDesktop</translation>
+    </message>
+    <message>
+        <source>Block RustDesk</source>
+        <translation>Запрет: RustDesk</translation>
+    </message>
+    <message>
+        <source>Block TeamViewer</source>
+        <translation>Запрет: TeamViewer</translation>
+    </message>
+    <message>
+        <source>Check the Host status.</source>
+        <translation>Проверьте состояние Host.</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Компьютер</translation>
+    </message>
+    <message>
+        <source>Computer: %1 (%2)
+%3: %4
+Filter: %5
+%6</source>
+        <translation>Компьютер: %1 (%2)
+%3: %4
+Фильтр: %5
+%6</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>Длительность</translation>
+    </message>
+    <message>
+        <source>End / observed</source>
+        <translation>Конец / замечено</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Событие</translation>
+    </message>
+    <message>
+        <source>Events: %1 · %2 · Available logs: %3</source>
+        <translation>Журнал: %1 · %2 · Журналы программ: %3</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Фильтр</translation>
+    </message>
+    <message>
+        <source>Filter error %1</source>
+        <translation>Ошибка фильтра %1</translation>
+    </message>
+    <message>
+        <source>Host status</source>
+        <translation>Состояние Host</translation>
+    </message>
+    <message>
+        <source>ID / address</source>
+        <translation>ID / адрес</translation>
+    </message>
+    <message>
+        <source>Incoming accepted</source>
+        <translation>Принято подключение</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Установлена</translation>
+    </message>
+    <message>
+        <source>Kontur Admin</source>
+        <translation>Контур.Админ</translation>
+    </message>
+    <message>
+        <source>Monitor</source>
+        <translation>Журнал</translation>
+    </message>
+    <message>
+        <source>No product logs</source>
+        <translation>Нет журналов программ</translation>
+    </message>
+    <message>
+        <source>Not applied</source>
+        <translation>Нет правила</translation>
+    </message>
+    <message>
+        <source>Not saved: refresh settings</source>
+        <translation>Не сохранено — обновите настройки</translation>
+    </message>
+    <message>
+        <source>Observation gap</source>
+        <translation>Пропуск данных</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Вкл.</translation>
+    </message>
+    <message>
+        <source>PID</source>
+        <translation>PID</translation>
+    </message>
+    <message>
+        <source>Partial data</source>
+        <translation>Неполные данные</translation>
+    </message>
+    <message>
+        <source>Peer ID</source>
+        <translation>ID партнёра</translation>
+    </message>
+    <message>
+        <source>Permission denied</source>
+        <translation>Нет прав</translation>
+    </message>
+    <message>
+        <source>Ports: local / remote</source>
+        <translation>Порты: свой / удалённый</translation>
+    </message>
+    <message>
+        <source>Product log time</source>
+        <translation>Время в журнале ПО</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Программа</translation>
+    </message>
+    <message>
+        <source>RDP account</source>
+        <translation>Пользователь RDP</translation>
+    </message>
+    <message>
+        <source>RDP at poll: %1</source>
+        <translation>RDP при опросе: %1</translation>
+    </message>
+    <message>
+        <source>RDP no longer observed</source>
+        <translation>Сеанс RDP не виден</translation>
+    </message>
+    <message>
+        <source>RDP seen</source>
+        <translation>Сеансы RDP</translation>
+    </message>
+    <message>
+        <source>Read only</source>
+        <translation>Только чтение</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Обновить</translation>
+    </message>
+    <message>
+        <source>Request, result unknown</source>
+        <translation>Запрос без результата</translation>
+    </message>
+    <message>
+        <source>Rule</source>
+        <translation>Правило</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Запущена</translation>
+    </message>
+    <message>
+        <source>Saved. Waiting for Host status.</source>
+        <translation>Сохранено. Ожидание данных Host.</translation>
+    </message>
+    <message>
+        <source>Saving...</source>
+        <translation>Сохранение…</translation>
+    </message>
+    <message>
+        <source>Select programs before enabling the filter.</source>
+        <translation>Сначала отметьте программы для блокировки.</translation>
+    </message>
+    <message>
+        <source>Settings changed</source>
+        <translation>Настройки изменены</translation>
+    </message>
+    <message>
+        <source>Settings error</source>
+        <translation>Ошибка настроек</translation>
+    </message>
+    <message>
+        <source>Start / observed</source>
+        <translation>Начало / замечено</translation>
+    </message>
+    <message>
+        <source>Starting WinDivert</source>
+        <translation>Запуск WinDivert</translation>
+    </message>
+    <message>
+        <source>TCP / UDP</source>
+        <translation>TCP / UDP</translation>
+    </message>
+    <message>
+        <source>TCP no longer observed</source>
+        <translation>TCP не виден</translation>
+    </message>
+    <message>
+        <source>TCP observed</source>
+        <translation>TCP-соединение</translation>
+    </message>
+    <message>
+        <source>TCP/UDP activity does not prove a login. ~ is observed duration. A dash means no data. Blocking covers standard installations only.</source>
+        <translation>TCP/UDP не означает вход. Знак ~ обозначает время наблюдения, прочерк — нет данных. Фильтр действует только на стандартные установки.</translation>
+    </message>
+    <message>
+        <source>Unclear</source>
+        <translation>Запросы (?)</translation>
+    </message>
+    <message>
+        <source>Update Host</source>
+        <translation>Обновите Host</translation>
+    </message>
+    <message>
+        <source>WinDivert error %1: TCP polling</source>
+        <translation>WinDivert: ошибка %1, опрос TCP</translation>
+    </message>
 </context>
 </TS>

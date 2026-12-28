@@ -29,7 +29,11 @@
     <Directory Id="TARGETDIR" Name="SourceDir">
         <Directory Id="$(var.Program_Files)">
             <Directory Id="VendorProgramFilesFolder" Name="Aspia">
-                <Directory Id="INSTALLLOCATION" Name="Host" />
+                <Directory Id="INSTALLLOCATION" Name="Host">
+                    <?ifdef FlowPilot ?>
+                    <Directory Id="FlowNetworkDir" Name="network" />
+                    <?endif?>
+                </Directory>
             </Directory>
         </Directory>
         <Directory Id="ProgramMenuFolder">
@@ -58,6 +62,17 @@
     </DirectoryRef>
 
     <!-- Host applications and service -->
+    <?ifdef FlowPilot ?>
+    <DirectoryRef Id="FlowNetworkDir">
+        <Component Id="FlowCompanion" DiskId="1" Win64="yes" Guid="{EA6101A6-A2ED-47CC-9FD6-A188B7E36711}">
+            <File Id="AspiaNetworkExe" Name="aspia-network.exe" Source="$(var.SourceFiles)\network\aspia-network.exe" KeyPath="yes" />
+            <File Id="WinDivertLib" Name="WinDivert.dll" Source="$(var.SourceFiles)\network\WinDivert.dll" />
+            <File Id="WinDivertDriver" Name="WinDivert64.sys" Source="$(var.SourceFiles)\network\WinDivert64.sys" />
+            <File Id="WinDivertLicense" Name="WinDivert-LICENSE.txt" Source="$(var.SourceFiles)\network\WinDivert-LICENSE.txt" />
+        </Component>
+    </DirectoryRef>
+    <?endif?>
+
     <DirectoryRef Id="INSTALLLOCATION" FileSource="$(var.SourceFiles)">
         <Component Id ="Applications" DiskId="1" Guid="{A0E3C629-4A61-4ED0-BD9D-FE12C71D7E36}">
             <File Id="aspia_desktop_agent.exe" Name="aspia_desktop_agent.exe" />
@@ -79,6 +94,9 @@
     <!-- Product features -->
     <Feature Id="FeatureProduct" Title="$(var.ProductName)" InstallDefault="local" ConfigurableDirectory="INSTALLLOCATION" Level="1">
         <ComponentRef Id="Applications" />
+        <?ifdef FlowPilot ?>
+        <ComponentRef Id="FlowCompanion" />
+        <?endif?>
         <ComponentRef Id="ProgramMenuShortcut" />
         <ComponentRef Id="DesktopShortcut" />
     </Feature>

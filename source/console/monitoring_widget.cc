@@ -1,5 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_widget.h"
+#include "console/support_widget.h"
+#include "console/support_history.h"
 #include "console/monitoring_controller.h"
 #include "console/monitoring_report.h"
 #include "console/computer_visual.h"
@@ -45,7 +47,11 @@ namespace {
 using Event=proto::system_info::MonitoringEvent;
 constexpr int kHeader=36,kName=280,kRow=32,kIdWidth=58,kStateWidth=26;
 QColor markerColor(Event::Kind kind) {
-    switch(kind){case Event::LOGON:case Event::UNLOCK:return QColor(22,119,57);
+    switch(kind){
+    case Event::SUPPORT_ACCEPTED:case Event::SUPPORT_RDP_SEEN:return QColor(137,63,190);
+    case Event::SUPPORT_TCP_SEEN:case Event::SUPPORT_TCP_GONE:return QColor(40,119,200);
+    case Event::SUPPORT_REQUEST:case Event::SUPPORT_GAP:return QColor(210,133,18);
+    case Event::LOGON:case Event::UNLOCK:return QColor(22,119,57);
     case Event::LOCK:case Event::LOGOFF:return QColor(182,49,49);
     case Event::SHUTDOWN:return QColor(65,77,94);
     case Event::BOOT:return QColor(38,98,185);
@@ -181,10 +187,22 @@ protected:
                 painter.setBrush(QColor(color.red(),color.green(),color.blue(),120));
                 painter.drawRect(QRect(x(from),y+27,std::max(1,x(to)-x(from)),3));
             };
+            for(const auto& row:supportHistory(markers,0).rows) {
+                qint64 begin=0,end=0;bool exact=false;
+                if(!supportInterval(row,begin,end,exact)||end<start_||begin>start_+span_)continue;
+                painter.setPen(QPen(QColor(137,63,190),2,exact?Qt::SolidLine:Qt::DashLine));
+                painter.drawLine(x(begin),y+25,x(end),y+25);
+                any=true;
+            }
             for(const auto& marker:markers) {
                 const auto& e=marker.event;
                 if(e.kind()!=Event::REMOTE_START&&e.kind()!=Event::REMOTE_END&&marker.utc>=start_&&marker.utc<=start_+span_) {
-                    const int px=x(marker.utc);painter.setPen(QPen(markerColor(e.kind()),1));painter.drawLine(px,y+1,px,y+30);
+                    const int px=x(supportTime(marker));
+                    if(e.kind()==Event::SUPPORT_TCP_SEEN || e.kind()==Event::SUPPORT_TCP_GONE) {
+                        painter.fillRect(QRect(px-1,y+20,3,3),markerColor(e.kind()));any=true;continue;
+                    }
+                    if(e.kind()>=Event::SUPPORT_TCP_SEEN)any=true;
+                    painter.setPen(QPen(markerColor(e.kind()),1));painter.drawLine(px,y+1,px,y+30);
                     painter.setBrush(markerColor(e.kind()));
                     const QPolygon arrow({QPoint(px-3,y+1),QPoint(px+3,y+1),QPoint(px,y+5)});
                     painter.drawPolygon(arrow);
@@ -235,7 +253,16 @@ protected:
         if(row<0||row>=targets_.size())return;
         const auto utc=qint64(start_+(e->pos().x()-kName)*span_/std::max(1,viewport()->width()-kName));
         QString tip=QDateTime::fromSecsSinceEpoch(utc).toLocalTime().toString(QStringLiteral("dd.MM.yyyy hh:mm:ss"));
-        for(const auto& marker:controller_->markers(targets_[row].key))if(std::abs(x(marker.utc)-e->pos().x())<=4){tip+=QLatin1Char('\n')+markerText(marker.event.kind());break;}
+        for(const auto& marker:controller_->markers(targets_[row].key))if(std::abs(x(supportTime(marker))-e->pos().x())<=4){tip+=QLatin1Char('\n')+(marker.event.kind()>=Event::SUPPORT_TCP_SEEN?
+            SupportWidget::tooltip(marker.event):markerText(marker.event.kind()));break;}
+        for(const auto& r:supportHistory(controller_->markers(targets_[row].key),0).rows) {
+            qint64 a=0,b=0;bool exact=false;
+            if(!supportInterval(r,a,b,exact) || utc<a || utc>b)continue;
+            const auto time=[](qint64 t){return QDateTime::fromSecsSinceEpoch(t).toString(QStringLiteral("dd.MM hh:mm:ss"));};
+            tip+=QLatin1Char('\n')+SupportWidget::tooltip(r.marker.event)+QStringLiteral("  ")+
+                 (exact?QString():QStringLiteral("~"))+time(a)+QStringLiteral(" – ")+time(b);
+            break;
+        }
         NetworkPlotSegment sample;
         for(const auto& segment:network_segments_.value(targets_[row].key))if(utc>=segment.from&&utc<segment.to){sample=segment;break;}
         tip+=QLatin1Char('\n')+networkTooltip(sample,threshold_);

@@ -24,6 +24,7 @@
 #include "base/memory/serializer.h"
 #include "base/net/tcp_channel.h"
 #include "base/peer/user.h"
+#include "proto/common.pb.h"
 #include "proto/desktop_extensions.pb.h"
 #include "proto/desktop.pb.h"
 #include "proto/text_chat.pb.h"
@@ -79,6 +80,10 @@ public:
     const base::Version& clientVersion() const { return version_; }
 
     void setUserName(std::string_view username);
+    bool canManageSupport(const base::User& current) const {
+        return (authenticated_user_.sessions & proto::SESSION_TYPE_DESKTOP_MANAGE) &&
+               (current.sessions & proto::SESSION_TYPE_DESKTOP_MANAGE);
+    }
     const std::string& userName() const { return username_; }
     void setAuthenticatedUser(base::User user) { authenticated_user_ = std::move(user); }
 

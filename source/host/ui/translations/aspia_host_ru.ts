@@ -922,6 +922,66 @@ Examined: %3</source><translation>Удалено файлов: %1
     <message><source>
 Windows error %1: %2</source><translation>
 Ошибка Windows %1: %2</translation></message>
+    <message>
+        <source>Allow Router administrators to change these settings from Console</source>
+        <translation>Разрешить администраторам Router менять настройки из консоли</translation>
+    </message>
+    <message>
+        <source>Block AnyDesk</source>
+        <translation>Запрет: AnyDesk</translation>
+    </message>
+    <message>
+        <source>Block Kontur Admin</source>
+        <translation>Запрет: Контур.Админ</translation>
+    </message>
+    <message>
+        <source>Block RuDesk</source>
+        <translation>Запрет: RuDesk</translation>
+    </message>
+    <message>
+        <source>Block RuDesktop</source>
+        <translation>Запрет: RuDesktop</translation>
+    </message>
+    <message>
+        <source>Block RustDesk</source>
+        <translation>Запрет: RustDesk</translation>
+    </message>
+    <message>
+        <source>Block TeamViewer</source>
+        <translation>Запрет: TeamViewer</translation>
+    </message>
+    <message>
+        <source>Enable application filter</source>
+        <translation>Включить фильтр программ</translation>
+    </message>
+    <message>
+        <source>Filters apply to standard installations while the Host service runs. Portable copies are not covered. RDP and Aspia are never blocked. See Console for applied rules.</source>
+        <translation>Фильтр действует при работающей службе Host для стандартных установок. Он не затрагивает переносные копии, RDP и Aspia. Результат применения правил виден в консоли.</translation>
+    </message>
+    <message>
+        <source>Only selected remote support programs are restricted. Monitoring and filtering are independent.</source>
+        <translation>Журнал и фильтр работают независимо. Для наблюдения без блокировки включите только журнал.</translation>
+    </message>
+    <message>
+        <source>Record remote access events and TCP activity</source>
+        <translation>Вести журнал удалённого доступа и TCP-соединений</translation>
+    </message>
+    <message>
+        <source>Remote access control</source>
+        <translation>Контроль удалённого доступа</translation>
+    </message>
+    <message>
+        <source>Remote access settings changed or could not be saved. Reopen settings and check permissions.</source>
+        <translation>Настройки изменились или не сохранились. Откройте параметры заново и проверьте права.</translation>
+    </message>
+    <message>
+        <source>Select at least one program to block.</source>
+        <translation>Выберите хотя бы одну программу для блокировки.</translation>
+    </message>
+    <message>
+        <source>Use WinDivert FLOW for TCP/UDP when recording (local pilot driver, Windows 10+)</source>
+        <translation>При записи использовать WinDivert FLOW для TCP/UDP (тестовый драйвер на этом ПК, Windows 10+)</translation>
+    </message>
 </context>
 <context>
     <name>host::ConnectConfirmDialog</name>

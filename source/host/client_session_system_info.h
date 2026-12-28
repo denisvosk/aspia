@@ -56,6 +56,7 @@ private:
     bool cleanup_inflight_ = false;
     bool network_inflight_ = false;
     bool diagnostic_inflight_ = false;
+    bool support_requested_ = false;
     bool monitoring_inflight_ = false;
     DiagnosticCollector diagnostics_;
     CleanupTask cleanup_;
