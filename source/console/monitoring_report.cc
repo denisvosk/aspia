@@ -133,6 +133,7 @@ MonitoringReportRow summarize(const Prepared& data, qint64 from, qint64 to, bool
     for (const auto& marker : data.markers) {
         if (marker.utc < from || marker.utc >= to) continue;
         switch (marker.event.kind()) {
+            case Event::CLOCK_CHANGE: ++row.clock_changes; break;
             case Event::BOOT: ++row.boots; break;
             case Event::SHUTDOWN: ++row.shutdowns; break;
             case Event::LOGON: ++row.logons; break;
@@ -162,7 +163,8 @@ QStringList csvFields(const MonitoringComputerReport& computer, const Monitoring
         count(row.boots, row.events_available), count(row.shutdowns, row.events_available),
         count(row.logons, row.events_available), count(row.logoffs, row.events_available),
         count(row.locks, row.events_available), count(row.unlocks, row.events_available),
-        count(row.remote_starts, row.events_available), row.events_available ? seconds(row.remote_ms) : QString(), computer.status};
+        count(row.remote_starts, row.events_available), row.events_available ? seconds(row.remote_ms) : QString(), computer.status,
+        count(row.clock_changes,row.events_available)};
 }
 QString cell(QString text) { return QStringLiteral("<td>") + text.toHtmlEscaped() + QStringLiteral("</td>"); }
 QString elapsed(quint64 value, bool available = true) {
@@ -177,7 +179,7 @@ QString htmlMetrics(const MonitoringReportRow& row) {
         cell(row.network_ms ? monitoringBytes(row.rx_bytes) : QStringLiteral("\u2014")) +
         cell(row.network_ms ? monitoringBytes(row.tx_bytes) : QStringLiteral("\u2014")) +
         cell(elapsed(row.network_ms)) + cell(events) + cell(count(row.remote_starts, row.events_available)) +
-        cell(elapsed(row.remote_ms, row.events_available));
+        cell(elapsed(row.remote_ms, row.events_available)) + cell(count(row.clock_changes, row.events_available));
 }
 QString tableHeader(const QStringList& columns) {
     QString html = QStringLiteral("<thead><tr>");
@@ -187,7 +189,8 @@ QString tableHeader(const QStringList& columns) {
 QStringList metricHeaders() {
     return {QCoreApplication::translate("MonitoringReport", "Observed"), QCoreApplication::translate("MonitoringReport", "Input activity"), QCoreApplication::translate("MonitoringReport", "Without input"), QCoreApplication::translate("MonitoringReport", "No input observations"),
         QCoreApplication::translate("MonitoringReport", "Received"), QCoreApplication::translate("MonitoringReport", "Sent"), QCoreApplication::translate("MonitoringReport", "Network observed"), QCoreApplication::translate("MonitoringReport", "Windows events"),
-        QCoreApplication::translate("MonitoringReport", "Remote connections"), QCoreApplication::translate("MonitoringReport", "Remote time (confirmed)")};
+        QCoreApplication::translate("MonitoringReport", "Remote connections"), QCoreApplication::translate("MonitoringReport", "Remote time (confirmed)"),
+        QCoreApplication::translate("MonitoringReport", "Clock changes")};
 }
 } // namespace
 
@@ -210,6 +213,9 @@ MonitoringExportReport buildMonitoringReport(const QVector<MonitoringReportSourc
         computer.status = notes.join(QStringLiteral("; "));
         const bool events_available = source.history_received || !source.markers.isEmpty();
         computer.total = summarize(data, from, to, events_available);
+        for (const auto& marker:data.markers)
+            if (marker.event.kind()==Event::CLOCK_CHANGE && marker.utc>=from && marker.utc<to)
+                computer.clock_changes.push_back(marker);
         for (qint64 begin = from; begin < to;) {
             const QDate day = QDateTime::fromSecsSinceEpoch(begin, report.timezone).date();
             // startOfDay handles local DST transitions and skipped midnights.
@@ -233,7 +239,8 @@ QByteArray monitoringReportCsv(const MonitoringExportReport& report) {
         QCoreApplication::translate("MonitoringReport", "From (local time)"), QCoreApplication::translate("MonitoringReport", "To (exclusive, local time)"), QCoreApplication::translate("MonitoringReport", "Observed (s)"), QCoreApplication::translate("MonitoringReport", "Input activity (s)"),
         QCoreApplication::translate("MonitoringReport", "Without input (s)"), QCoreApplication::translate("MonitoringReport", "No input observations (s)"), QCoreApplication::translate("MonitoringReport", "Network observed (s)"),
         QCoreApplication::translate("MonitoringReport", "Received (bytes)"), QCoreApplication::translate("MonitoringReport", "Sent (bytes)"), QCoreApplication::translate("MonitoringReport", "Windows starts"), QCoreApplication::translate("MonitoringReport", "Shutdowns"), QCoreApplication::translate("MonitoringReport", "Logons"),
-        QCoreApplication::translate("MonitoringReport", "Logoffs"), QCoreApplication::translate("MonitoringReport", "Locks"), QCoreApplication::translate("MonitoringReport", "Unlocks"), QCoreApplication::translate("MonitoringReport", "Remote connections"), QCoreApplication::translate("MonitoringReport", "Remote time confirmed (s)"), QCoreApplication::translate("MonitoringReport", "Data status")});
+        QCoreApplication::translate("MonitoringReport", "Logoffs"), QCoreApplication::translate("MonitoringReport", "Locks"), QCoreApplication::translate("MonitoringReport", "Unlocks"), QCoreApplication::translate("MonitoringReport", "Remote connections"), QCoreApplication::translate("MonitoringReport", "Remote time confirmed (s)"), QCoreApplication::translate("MonitoringReport", "Data status"),
+        QCoreApplication::translate("MonitoringReport", "Clock changes")});
     for (const auto& computer : report.computers) {
         output += inventoryCsvRow(csvFields(computer, computer.total, report.timezone));
         for (const auto& row : computer.days) output += inventoryCsvRow(csvFields(computer, row, report.timezone));
@@ -266,6 +273,23 @@ QByteArray monitoringReportHtml(const MonitoringExportReport& report) {
         QStringList columns{QCoreApplication::translate("MonitoringReport", "Date")}; columns += metricHeaders(); html += tableHeader(columns) + QStringLiteral("<tbody>");
         for (const auto& row : computer.days) html += QStringLiteral("<tr>") + cell(row.day.toString(Qt::ISODate)) + htmlMetrics(row) + QStringLiteral("</tr>");
         html += QStringLiteral("<tr class=\"total\">") + cell(QCoreApplication::translate("MonitoringReport", "Total")) + htmlMetrics(computer.total) + QStringLiteral("</tr></tbody></table></div>");
+        if (!computer.clock_changes.isEmpty()) {
+            html += QStringLiteral("<h3>") + QCoreApplication::translate("MonitoringReport", "Clock changes").toHtmlEscaped() +
+                    QStringLiteral("</h3><div class=\"table\"><table>");
+            html += tableHeader({QCoreApplication::translate("MonitoringReport","Detected (timeline)"),
+                                 QCoreApplication::translate("MonitoringReport","Previous Host reading"),
+                                 QCoreApplication::translate("MonitoringReport","Next Host reading"),
+                                 QCoreApplication::translate("MonitoringReport","Clock step (s)")});
+            html += QStringLiteral("<tbody>");
+            for (const auto& marker:computer.clock_changes) {
+                const auto& e=marker.event;
+                html += QStringLiteral("<tr>") + cell(dateTime(marker.utc,report.timezone)) +
+                    cell(dateTime(e.previous_clock_utc(),report.timezone)) +
+                    cell(dateTime(e.observed_clock_utc(),report.timezone)) +
+                    cell(QString::number(qint64(e.clock_step_seconds()))) + QStringLiteral("</tr>");
+            }
+            html += QStringLiteral("</tbody></table></div>");
+        }
     }
     return (html + QStringLiteral("</body></html>")).toUtf8();
 }

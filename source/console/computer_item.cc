@@ -22,6 +22,7 @@
 #include "base/strings/unicode.h"
 #include "console/computer_group_item.h"
 #include "console/computer_visual.h"
+#include "console/clock_display.h"
 #include "console/display_units.h"
 
 #include <QCollator>
@@ -93,10 +94,10 @@ void ComputerItem::updateItem()
 }
 
 void ComputerItem::setDesktopState(uint32_t state, bool active, qint64 changed_at,
-                                  qint64 observed_at, bool stale, bool input_known)
+                                  qint64 observed_at, bool stale, bool input_known, qint64 elapsed)
 {
     const auto presentation = desktopPresentation(state, active, input_known,
-        changed_at, observed_at, stale, QDateTime::currentSecsSinceEpoch());
+        changed_at, observed_at, stale, observed_at + elapsed);
     setIcon(COLUMN_INDEX_DESKTOP, presentation.icon);
     setText(COLUMN_INDEX_DESKTOP, presentation.text);
     setToolTip(COLUMN_INDEX_DESKTOP, presentation.tooltip);
@@ -110,7 +111,7 @@ void ComputerItem::clearMonitoring()
     }
 }
 
-void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& report, bool stale)
+void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& report, bool stale, qint64 received, qint64 age)
 {
     using Report=proto::system_info::MonitoringReport;
     if (!report.has_current() || report.current().time_utc()==0) return;
@@ -124,13 +125,12 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     if(session) {
         // Advance the last observed idle time only while this snapshot is fresh.
         // A new Host sample corrects the estimate if input happened between polls.
-        const quint64 age = static_cast<quint64>(qMax<qint64>(0,
-            QDateTime::currentSecsSinceEpoch() - sample.time_utc()));
-        const quint64 idle_seconds = session->idle_ms() / 1000 + (stale ? 0 : qMin<quint64>(age, 60));
+        const qint64 elapsed_seconds = stale ? 0 : qBound<qint64>(0,age,60);
+        const quint64 idle_seconds = session->idle_ms() / 1000 + elapsed_seconds;
         const bool known_input = !stale && session->input_known();
         inactive = known_input && idle_seconds >= 600;
         setDesktopState(session->desktop_state(), known_input && !inactive,
-            session->state_changed_at(), sample.time_utc(), stale, known_input);
+            session->state_changed_at(), sample.time_utc(), stale, known_input, elapsed_seconds);
         setText(COLUMN_INDEX_WINDOWS_USER,QString::fromStdString(session->user_name()));
         const QString elapsed = elapsedLabel(static_cast<qint64>(idle_seconds));
         setText(COLUMN_INDEX_IDLE, !known_input ? unknown : inactive ?
@@ -151,13 +151,17 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     auto speed=[&](quint64 value){return sample.network_known() && sample.duration_ms()?displayBytes(static_cast<quint64>(double(value)*1000.0/sample.duration_ms())) + QCoreApplication::translate("ConsoleUnits", "/s"):unknown;};
     setText(COLUMN_INDEX_RX,speed(rx));setText(COLUMN_INDEX_TX,speed(tx));
     setData(COLUMN_INDEX_RX,Qt::UserRole,QVariant::fromValue<qulonglong>(rx));setData(COLUMN_INDEX_TX,Qt::UserRole,QVariant::fromValue<qulonglong>(tx));
-    const QString time=QLocale().toString(QDateTime::fromSecsSinceEpoch(sample.time_utc()),QLocale::ShortFormat);
-    const QString tip=QCoreApplication::translate("ComputerItem","Observed: %1").arg(time)+(stale?
-        QCoreApplication::translate("ComputerItem"," (stale)"):QString());
+    const qint64 host=sample.host_time_utc() ? sample.host_time_utc() : sample.time_utc();
+    QString tip=clockComparison(host,received);
+    if (stale) tip+=QLatin1Char('\n')+QCoreApplication::translate("ComputerItem","Data is stale.");
     for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
         setToolTip(col,tip);setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
     }
     if (inactive) setForeground(COLUMN_INDEX_IDLE, QBrush(QColor(165, 75, 30)));
+    if (!stale && common::monitor_clock::warning(host-received)) {
+        setText(COLUMN_INDEX_IDLE,text(COLUMN_INDEX_IDLE)+QStringLiteral("  [")+clockDifference(host-received)+QLatin1Char(']'));
+        setForeground(COLUMN_INDEX_IDLE,QBrush(QColor(190,44,30)));
+    }
     setToolTip(COLUMN_INDEX_IDLE,
         text(COLUMN_INDEX_IDLE) + QLatin1Char('\n') +
         QCoreApplication::translate("ComputerItem", "Time since the last mouse or keyboard input. Inactive after 10 minutes.") +

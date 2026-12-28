@@ -694,6 +694,8 @@ message MonitoringSnapshot {
     uint64 uptime_ms = 10;
     bool network_known = 11;
     repeated MonitoringRemote active_remote = 12;
+    // Raw system clock at sampling time. If present, time_utc is the uptime-based timeline.
+    int64 host_time_utc = 13;
 }
 message MonitoringRemote {
     bytes connection_id = 1;
@@ -704,19 +706,24 @@ message MonitoringRemote {
 message MonitoringEvent {
     enum Kind { UNKNOWN = 0; HOST_START = 1; HOST_STOP = 2;
         LOGON = 3; LOGOFF = 4; LOCK = 5; UNLOCK = 6; SUSPEND = 7; RESUME = 8;
-        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; SHUTDOWN = 12; }
+        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; SHUTDOWN = 12; CLOCK_CHANGE = 13; }
     Kind kind = 1;
     uint32 session_id = 2;
     bytes connection_id = 3;
     uint32 router_role = 4; // Authenticated Router role at connection time; zero unknown.
     uint64 duration_s = 5;
     bool exact_end = 6;
+    // Observed times, not an attribution or an exact instant of the change.
+    int64 previous_clock_utc = 7;
+    int64 observed_clock_utc = 8;
+    sint64 clock_step_seconds = 9;
 }
 message MonitoringRecord {
     uint64 seq = 1;
     int64 time_utc = 2;
     MonitoringSnapshot sample = 3;
     MonitoringEvent event = 4;
+    int64 host_time_utc = 5; // Preserve original wall time even when the timeline is adjusted.
 }
 message MonitoringRequest {
     bool history = 1;
@@ -724,6 +731,7 @@ message MonitoringRequest {
     uint64 after_seq = 3;
     int64 from_utc = 4;
     uint32 limit = 5; // <=256 records, <=256 KiB plaintext response.
+    uint32 lookback_seconds = 6; // Relative window for this Host run, limited to retention.
 }
 message MonitoringReport {
     enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3; BUSY = 4; }
@@ -737,6 +745,7 @@ message MonitoringReport {
     bool gap = 8;
     string note = 9;
     uint32 target_session_id = 10;
+    uint64 run_after_seq = 11; // Only newer records belong to the current clock anchor.
 }
 
 // Fixed-root maintenance. No peer-supplied paths, scripts or deletion flags.

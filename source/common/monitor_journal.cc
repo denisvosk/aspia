@@ -301,7 +301,8 @@ bool MonitorJournal::trim(qint64 now, quint64 incoming)
     return fits();
 }
 
-MonitorJournal::Page MonitorJournal::read(quint64 after, qint64 from, size_t count, size_t bytes)
+MonitorJournal::Page MonitorJournal::read(quint64 after, qint64 from, size_t count, size_t bytes,
+                                          quint64 run_after, qint64 run_from)
 {
     Page page;
     page.next = after;
@@ -313,7 +314,8 @@ MonitorJournal::Page MonitorJournal::read(quint64 after, qint64 from, size_t cou
         [](quint64 seq, const Entry& entry) { return seq < entry.seq; });
     for (; it != index_.end(); ++it)
     {
-        if (it->utc < from) { page.next = it->seq; continue; }
+        const auto cutoff = run_from > 0 && it->seq > run_after ? run_from : from;
+        if (it->utc < cutoff) { page.next = it->seq; continue; }
         if (page.records.size() >= count || visited++ >= 512) { page.more = true; break; }
         QFile file(it->file);
         if (!safeFile(it->file) || !file.open(QIODevice::ReadOnly) || !safeHandle(file) || !file.seek(it->offset))

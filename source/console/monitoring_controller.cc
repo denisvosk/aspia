@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_controller.h"
 #include "console/monitoring_request.h"
+#include "common/monitor_clock.h"
 #include "console/monitoring_archive.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -141,6 +142,15 @@ void MonitoringController::continuePending() {
     else emitProgress();
 }
 Report MonitoringController::latest(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.latest:Report();}
+qint64 MonitoringController::liveAgeSeconds(const QString& key) const {
+    const auto it=entries_.constFind(key);
+    if (it==entries_.cend() || !it->authorized || !it->since_receipt.isValid()) return -1;
+    return it->since_receipt.elapsed()/1000;
+}
+qint64 MonitoringController::receivedUtc(const QString& key) const {
+    const auto it=entries_.constFind(key);
+    return it!=entries_.cend() && it->authorized ? it->receipt_utc : 0;
+}
 QVector<MonitoringPoint> MonitoringController::points(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.points:QVector<MonitoringPoint>();}
 QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.markers:QVector<MonitoringMarker>();}
 QString MonitoringController::status(const QString& key)const{return entries_.value(key).error;}
@@ -223,7 +233,8 @@ void MonitoringController::next(const std::shared_ptr<Work>& work) {
     query.set_from_utc(history_from_);query.set_limit(256);work->previous_cursor=entry.cursor;
     work->request->readNext(query);
 }
-void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& report,const QString& error) {
+void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& incoming,const QString& error) {
+    Report report=incoming;
     if(!running_.contains(work))return;
     auto& entry=entries_[work->target.key];entry.last_access=QDateTime::currentMSecsSinceEpoch();
     if(report.status()==Report::BUSY&&error.isEmpty()&&work->busy_retries++<2) {
@@ -240,7 +251,30 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         emit resultChanged(work->target.key);finish(work);return;
     }
     work->busy_retries=0;
-    entry.error.clear();entry.authorized=true;entry.latest=report;entry.latest.clear_records();
+    entry.error.clear();entry.authorized=true;
+    // Do not refresh aged counters merely because the same snapshot was echoed.
+    const auto& current=report.current();
+    const auto& last=entry.latest.current();
+    const bool same_run=report.journal_id()==entry.latest.journal_id() &&
+        report.run_after_seq()==entry.latest.run_after_seq();
+    if (current.time_utc()>0) {
+        const auto now=QDateTime::currentSecsSinceEpoch();
+        const bool anchored=current.host_time_utc()>0;
+        const bool changed=common::monitor_clock::newReading(
+            {last.host_time_utc() ? last.host_time_utc() : last.time_utc(), last.uptime_ms()},
+            {anchored ? current.host_time_utc() : current.time_utc(), current.uptime_ms()});
+        if (!same_run || !entry.since_receipt.isValid() || changed) {
+            entry.projection=anchored ? common::monitor_clock::projection(
+                now,current.time_utc(),same_run ? entry.projection : 0) : 0;
+            entry.receipt_utc=now;
+            entry.since_receipt.start();
+        }
+        if (entry.projection) projectMonitoringRun(report,entry.projection);
+    } else {
+        entry.receipt_utc=0;
+        entry.since_receipt.invalidate();
+    }
+    entry.latest=report;entry.latest.clear_records();
     const auto journal=QString::fromStdString(report.journal_id());
     if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {
         entry.points.clear();entry.markers.clear();entry.cursor=0;entry.gap=true;

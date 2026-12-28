@@ -4,6 +4,7 @@
 #include "base/logging.h"
 #include "build/build_config.h"
 #include "common/monitor_journal.h"
+#include "common/monitor_clock.h"
 #include "base/crypto/os_crypt.h"
 #include "base/files/base_paths.h"
 #include <QDateTime>
@@ -97,6 +98,7 @@ Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
 }
 #endif
 void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
+    minute.set_host_time_utc(now.host_time_utc());
     minute.set_time_utc(now.time_utc());minute.set_duration_ms(minute.duration_ms()+now.duration_ms());
     minute.set_ram_total(now.ram_total());minute.set_ram_used(now.ram_used());minute.set_uptime_ms(now.uptime_ms());
     minute.set_cpu_peak_permille(std::max(minute.cpu_peak_permille(),now.cpu_permille()));
@@ -175,6 +177,10 @@ void MonitorService::run(){
         void clear(){for(auto h:values)if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);values.clear();}
         ~Guards(){clear();}
     } guards;
+    namespace mc = common::monitor_clock;
+    mc::Timeline timeline({QDateTime::currentSecsSinceEpoch(), GetTickCount64()});
+    QString run_journal;
+    quint64 run_after = 0;
     QString storage_note;
     bool storage_failed=false;
     auto reopenStorage=[&]() {
@@ -196,11 +202,21 @@ void MonitorService::run(){
             storage_note=QStringLiteral("history.journal");journal.reset();
             LOG(LS_ERROR)<<"Monitoring journal could not be opened";return;
         }
+        if (run_journal != journal->identity()) {
+            run_journal = journal->identity();
+            run_after = journal->newest();
+        }
         storage_note.clear();
     };
     reopenStorage();
     auto storage_retry=Clock::now()+std::chrono::minutes(1);
     auto write=[&](Record record){
+        if (record.has_sample()) {
+            record.set_host_time_utc(record.sample().host_time_utc());
+        } else {
+            record.set_host_time_utc(record.time_utc());
+            record.set_time_utc(timeline.at(GetTickCount64()));
+        }
         if(!journal || !journal->append(record.time_utc(),QByteArray::fromStdString(record.SerializeAsString()))) {
             storage_failed=true;
             if(storage_note.isEmpty())storage_note=QStringLiteral("history.write");
@@ -215,6 +231,7 @@ void MonitorService::run(){
     // Only actual Windows session events establish a lock-state timestamp. Service
     // startup or first polling observation must never be presented as an unlock.
     std::map<uint32_t,std::pair<uint32_t,qint64>> state_changes;
+    std::map<std::string,qint64> remote_starts;
     while(true) {
         std::deque<Record> events;std::deque<Query> queries;std::map<uint32_t,Input> inputs;std::map<std::string,proto::system_info::MonitoringRemote> remote;
         bool exiting=false;
@@ -226,9 +243,13 @@ void MonitorService::run(){
         }
         for(auto& r:events) {
             const auto& e=r.event();
-            if(e.kind()==Event::LOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_LOCKED,r.time_utc()};
-            else if(e.kind()==Event::UNLOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_UNLOCKED,r.time_utc()};
-            else if(e.kind()==Event::LOGOFF)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_SIGNED_OUT,r.time_utc()};
+            const auto at = timeline.at(GetTickCount64());
+            if (e.kind()==Event::REMOTE_START && remote_starts.size()<128)
+                remote_starts.emplace(e.connection_id(),at);
+            if (e.kind()==Event::REMOTE_END) remote_starts.erase(e.connection_id());
+            if(e.kind()==Event::LOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_LOCKED,at};
+            else if(e.kind()==Event::UNLOCK)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_UNLOCKED,at};
+            else if(e.kind()==Event::LOGOFF)state_changes[e.session_id()]={proto::HostStatus::DESKTOP_SIGNED_OUT,at};
             else if(e.kind()==Event::LOGON)state_changes.erase(e.session_id());
             write(std::move(r));
         }
@@ -244,7 +265,30 @@ void MonitorService::run(){
             const bool stalled=elapsed>7500;
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
-            for(const auto& entry:remote)*current.add_active_remote()=entry.second;
+            const auto step = timeline.observe({current.time_utc(), current.uptime_ms()});
+            current.set_host_time_utc(current.time_utc());
+            current.set_time_utc(timeline.at(current.uptime_ms()));
+            if (step.seconds) {
+                Record change;
+                change.set_time_utc(step.after);
+                auto* e = change.mutable_event();
+                e->set_kind(Event::CLOCK_CHANGE);
+                e->set_previous_clock_utc(step.before);
+                e->set_observed_clock_utc(step.after);
+                e->set_clock_step_seconds(step.seconds);
+                write(std::move(change));
+            }
+            for (auto it=remote_starts.begin(); it!=remote_starts.end();) {
+                if (!remote.count(it->first)) it=remote_starts.erase(it);
+                else ++it;
+            }
+            for (const auto& entry:remote) {
+                const auto start=remote_starts.find(entry.first);
+                if (start==remote_starts.end()) continue;
+                auto* active=current.add_active_remote();
+                *active=entry.second;
+                active->set_started_at(start->second);
+            }
             for(auto& s:*current.mutable_sessions()) {
                 const auto changed=state_changes.find(s.session_id());
                 if(changed!=state_changes.end()) {
@@ -279,12 +323,16 @@ void MonitorService::run(){
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
+                report.set_run_after_seq(run_after);
                 report.set_journal_id(journal->identity().toStdString());report.set_oldest_seq(journal->oldest());
                 if(query.request.history()){
                     auto after=query.request.after_seq();
                     if(query.request.journal_id()!=report.journal_id() || after>journal->newest()){report.set_gap(report.gap()||after!=0);after=0;}
-                    const qint64 from=std::max<qint64>(query.request.from_utc(),QDateTime::currentSecsSinceEpoch()-35LL*86400);
-                    auto page=journal->read(after,from,std::clamp<unsigned>(query.request.limit(),1,256),240*1024);
+                    const qint64 now=timeline.at(GetTickCount64());
+                    const qint64 from=std::max<qint64>(query.request.from_utc(),now-mc::kRetention);
+                    const qint64 window=std::min<qint64>(query.request.lookback_seconds(),mc::kRetention);
+                    auto page=journal->read(after,from,std::clamp<unsigned>(query.request.limit(),1,256),
+                                            240*1024,run_after,window ? now-window : 0);
                     report.set_next_seq(page.next);report.set_more(page.more);report.set_gap(report.gap()||page.gap);
                     for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);*report.add_records()=std::move(r);}
                 }

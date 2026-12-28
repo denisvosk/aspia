@@ -1376,7 +1376,6 @@ void AddressBookTab::updateMonitoring(const QString& key)
 {
     if (!monitoring_) return;
     const ScopedComputerSortPause sort_pause(ui.tree_computer);
-    const auto now = QDateTime::currentSecsSinceEpoch();
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
         client::Config config; config.router_config = routerConfig();
@@ -1398,11 +1397,11 @@ void AddressBookTab::updateMonitoring(const QString& key)
         // history has no current snapshot and cannot take this path.
         if (!key.isEmpty() && report.status() == proto::system_info::MonitoringReport::SUCCESS &&
             report.current().time_utc() > 0) monitoring_offline_.remove(endpoint);
-        const auto age = now - report.current().time_utc();
+        const auto age = monitoring_->liveAgeSeconds(endpoint);
         const bool stale = monitoring_offline_.contains(endpoint) ||
             report.status() != proto::system_info::MonitoringReport::SUCCESS ||
-            age > qBound(5, monitoring_->intervalSeconds() * 2, 60) || age < -300;
-        item->setMonitoring(report, stale);
+            age < 0 || age > qBound(5, monitoring_->intervalSeconds() * 2, 60);
+        item->setMonitoring(report, stale, monitoring_->receivedUtc(endpoint), age);
         if (monitoring_offline_.contains(endpoint)) {
             item->setDesktopState(0);
             item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,

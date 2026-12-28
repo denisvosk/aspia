@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
 #include <algorithm>
+#include "common/monitor_clock.h"
 #include <QCoreApplication>
 #include <limits>
 #include <map>
@@ -92,6 +93,23 @@ MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const Q
         if(marker.event.kind()==proto::system_info::MonitoringEvent::LOCK)++total.locks;
     }
     return total;
+}
+// Incoming timestamps are still retained in host_time_utc for inspection.
+// Records from previous service runs have their own anchor and must never move.
+void projectMonitoringRun(proto::system_info::MonitoringReport& report, qint64 offset) {
+    if (!report.current().host_time_utc() || !offset) return;
+    auto shift=[offset](qint64 t){return common::monitor_clock::shifted(t,offset);};
+    auto* sample=report.mutable_current();
+    sample->set_time_utc(shift(sample->time_utc()));
+    for (auto& s:*sample->mutable_sessions())
+        s.set_state_changed_at(shift(s.state_changed_at()));
+    for (auto& r:*sample->mutable_active_remote())
+        r.set_started_at(shift(r.started_at()));
+    for (auto& r:*report.mutable_records()) {
+        if (r.seq()<=report.run_after_seq() || !r.host_time_utc()) continue;
+        r.set_time_utc(shift(r.time_utc()));
+        if (r.has_sample()) r.mutable_sample()->set_time_utc(r.time_utc());
+    }
 }
 QString monitoringBytes(quint64 value) {
     const char* units[]={"B","KB","MB","GB","TB"};double n=double(value);int unit=0;

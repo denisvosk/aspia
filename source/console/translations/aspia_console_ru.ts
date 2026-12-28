@@ -2223,6 +2223,7 @@
 </context>
 <context>
     <name>console::DiagnosticWidget</name>
+    <message><source>Clock offset</source><translation>Расхождение времени</translation></message>
     <message><source> min</source><translation> мин</translation></message>
     <message><source>Address / ID</source><translation>Адрес / ID</translation></message>
     <message><source>Automatic checks</source><translation>Автоопрос</translation></message>
@@ -2606,6 +2607,8 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>System clock change: %1. Last reading: %2. New reading: %3.</source><translation>Скачок часов: %1. Предыдущий замер: %2. Новый замер: %3.</translation></message>
+    <message><source>Clock changes: %1. Last detected at %2. %3</source><translation>Изменений времени: %1. Последнее на шкале: %2. %3</translation></message>
     <message>
       <source>1 hour</source>
       <translation>1 час</translation>
@@ -3047,6 +3050,7 @@ System: %5 (%6)
 </context>
 <context>
     <name>DiagnosticWidget</name>
+    <message><source>Clock offset</source><translation>Расхождение времени</translation></message>
     <message>
         <source>System</source>
         <translation>Системный</translation>
@@ -3581,6 +3585,8 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
 </context>
 <context>
     <name>MonitoringWidget</name>
+    <message><source>System clock change: %1. Last reading: %2. New reading: %3.</source><translation>Скачок часов: %1. Предыдущий замер: %2. Новый замер: %3.</translation></message>
+    <message><source>Clock changes: %1. Last detected at %2. %3</source><translation>Изменений времени: %1. Последнее на шкале: %2. %3</translation></message>
     <message>
         <source>B</source>
         <translation>Б</translation>
@@ -3620,6 +3626,11 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
 </context>
 <context>
     <name>MonitoringReport</name>
+    <message><source>Clock changes</source><translation>Изменений времени</translation></message>
+    <message><source>Detected (timeline)</source><translation>Обнаружено (по шкале)</translation></message>
+    <message><source>Previous Host reading</source><translation>Предыдущий замер Host</translation></message>
+    <message><source>Next Host reading</source><translation>Новый замер Host</translation></message>
+    <message><source>Clock step (s)</source><translation>Скачок часов (с)</translation></message>
     <message>
         <source>Day</source>
         <translation>День</translation>
@@ -4219,5 +4230,14 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Created by Aspia, manually or by its schedule.</source><translation>Создано Aspia вручную или по расписанию.</translation></message>
     <message><source>No Aspia creation record. Includes older copies and copies made by Windows or other software.</source><translation>Отметки Aspia нет. Сюда входят старые копии и копии Windows или других программ.</translation></message>
     <message><source>Copy created, but its Aspia source label could not be saved.</source><translation>Копия создана, но сохранить отметку источника Aspia не удалось.</translation></message>
+</context>
+<context>
+    <name>ClockDisplay</name>
+    <message><source>%1 d %2</source><translation>%1 дн. %2</translation></message>
+    <message><source>Host: %1
+Received: %2
+Approximate clock offset: %3 (Host minus Console)</source><translation>Время Host: %1
+Получено: %2
+Примерное расхождение времени: %3 (Host минус Console)</translation></message>
 </context>
 </TS>

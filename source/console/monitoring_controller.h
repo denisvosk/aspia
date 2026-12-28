@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QQueue>
 #include <QTimer>
+#include <QElapsedTimer>
 namespace console {
 class MonitoringRequest;
 class MonitoringArchive;
@@ -29,6 +30,8 @@ public:
     void refresh(bool history=false);
     void stop();
     proto::system_info::MonitoringReport latest(const QString& key) const;
+    qint64 liveAgeSeconds(const QString& key) const;
+    qint64 receivedUtc(const QString& key) const;
     QVector<MonitoringPoint> points(const QString& key) const;
     QVector<MonitoringMarker> markers(const QString& key) const;
     QString status(const QString& key) const;
@@ -50,6 +53,8 @@ private:
         QString journal, error, scope, history_note;
         quint64 cursor=0;
         qint64 from=0, last_access=0;
+        QElapsedTimer since_receipt;
+        qint64 receipt_utc=0, projection=0;
         bool gap=false, authorized=false, history_received=false;
     };
     struct Work {

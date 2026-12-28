@@ -17,6 +17,24 @@ MonitoringMarker marker(quint64 seq, qint64 utc, proto::system_info::MonitoringE
 }
 qint64 utc(const char* text) { return QDateTime::fromString(QString::fromLatin1(text), Qt::ISODate).toSecsSinceEpoch(); }
 }
+TEST(MonitoringReport, ClockCorrectionsAreCountedOnceAndKeepBothReadings) {
+    const auto now=utc("2026-12-28T08:42:00Z");
+    auto change=marker(17,now,proto::system_info::MonitoringEvent::CLOCK_CHANGE);
+    change.event.set_previous_clock_utc(now-5);
+    change.event.set_observed_clock_utc(now-259200);
+    change.event.set_clock_step_seconds(-259200);
+    MonitoringReportSource source;
+    source.history_received=true; source.markers={change,change};
+    auto next=change;
+    next.seq=18; next.utc=now+60;
+    source.markers.append(next);
+    const auto report=buildMonitoringReport({source},now-60,now+60,QTimeZone::utc());
+    ASSERT_EQ(report.computers.size(),1);
+    EXPECT_EQ(report.computers.front().total.clock_changes,1);
+    EXPECT_EQ(report.computers.front().clock_changes.size(),1);
+    EXPECT_TRUE(monitoringReportHtml(report).contains("-259200"));
+    EXPECT_TRUE(monitoringReportCsv(report).contains("Clock changes"));
+}
 TEST(MonitoringReport, ClipsAtMidnightAndKeepsDailyByteSumsExact) {
     const qint64 midnight = utc("2026-12-27T00:00:00Z");
     MonitoringReportSource source; source.history_received = true;

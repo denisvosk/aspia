@@ -1,6 +1,9 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_request.h"
+#include "common/monitor_clock.h"
+#include <QDateTime>
+#include <algorithm>
 #include "client/client_system_info.h"
 #include "client/client_proxy.h"
 #include "client/client_session_state.h"
@@ -40,6 +43,11 @@ void MonitoringRequest::readNext(const proto::system_info::MonitoringRequest& qu
     request_=query; waiting_=true;
     proto::system_info::SystemInfoRequest request;
     request.set_category("monitoring.v1"); *request.mutable_monitoring()=query;
+    if (query.history()) {
+        const auto window=QDateTime::currentSecsSinceEpoch()-query.from_utc();
+        request.mutable_monitoring()->set_lookback_seconds(static_cast<uint32_t>(
+            std::clamp<qint64>(window,1,common::monitor_clock::kRetention)));
+    }
     timer_.start(20000);control_->onSystemInfoRequest(request);
 }
 void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
@@ -51,7 +59,8 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
     if(report.records_size()>256 || report.journal_id().size()>128 || report.current().sessions_size()>64 ||
        report.current().network_size()>64 || report.current().active_remote_size()>128 ||
        report.current().duration_ms()>120000 || report.current().time_utc()<0 ||
-       report.current().time_utc()>253402300799LL) {
+       report.current().time_utc()>common::monitor_clock::kMaxUtc ||
+       (report.current().host_time_utc() && !common::monitor_clock::valid(report.current().host_time_utc()))) {
         finish({},tr("Invalid monitoring response"));return;
     }
     for(const auto& remote:report.current().active_remote())if(remote.connection_id().size()>256) {
@@ -60,7 +69,13 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
     quint64 previous=0;
     for(const auto& record:report.records()) {
         if(!record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
-           record.time_utc()<=0 || record.time_utc()>253402300799LL ||
+           !common::monitor_clock::valid(record.time_utc()) ||
+           (record.host_time_utc() && !common::monitor_clock::valid(record.host_time_utc())) ||
+           (record.event().kind()==proto::system_info::MonitoringEvent::CLOCK_CHANGE &&
+            (!common::monitor_clock::valid(record.event().previous_clock_utc()) ||
+             !common::monitor_clock::valid(record.event().observed_clock_utc()) ||
+             record.event().clock_step_seconds() < -common::monitor_clock::kMaxUtc ||
+             record.event().clock_step_seconds() > common::monitor_clock::kMaxUtc)) ||
            record.sample().sessions_size()>64 || record.sample().network_size()>64 ||
            record.sample().duration_ms()>120000 || record.event().connection_id().size()>256) {
             finish({},tr("Invalid monitoring history"));return;

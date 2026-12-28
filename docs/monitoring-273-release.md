@@ -174,6 +174,17 @@ Host service start/stop, observed Windows shutdown and accepted remote sessions.
 The shutdown marker does not distinguish power-off from restart. An OS boot is marked only
 when observed close to system startup; a service restart is not labelled a reboot.
 Abrupt power loss or missing events cannot prove the exact shutdown time/reason.
+A clock change marker compares consecutive UTC readings against Windows uptime
+while the Host service is running (step of at least 30 seconds in either direction).
+It records both readings and the estimated step, not who changed the time or why.
+The chart uses elapsed time from service start and keeps the original system time.
+Only records from the current service run can be aligned to the Console when the
+Host already started with incorrect time. A reboot or service gap is not a clock event.
+Older Hosts support receipt-based freshness but cannot supply clock markers.
+Diagnostics compares the Host collection timestamp to Console receipt, so the
+offset includes collection and transport latency. Values beyond five minutes
+are highlighted. The software never changes the system clock.
+
 Physical connected Ethernet/Wi-Fi traffic includes LAN and Internet; virtual/VPN
 interfaces are excluded to avoid duplicate totals. This is not Internet-only
 attribution or per-process traffic accounting.

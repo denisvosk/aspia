@@ -37,6 +37,19 @@ quint64 directoryBytes(const QString& path)
 }
 }
 
+TEST(MonitorJournal, RelativeLookbackDoesNotRebaseEarlierServiceRuns)
+{
+    QTemporaryDir directory; ASSERT_TRUE(directory.isValid());
+    MonitorJournal journal(directory.path(), identityCodec, identityCodec);
+    ASSERT_TRUE(journal.open());
+    quint64 before=0;
+    ASSERT_TRUE(journal.append(kNow-2*86400, QByteArray("old"), &before));
+    ASSERT_TRUE(journal.append(kNow-3*86400, QByteArray("new")));
+    const auto page=journal.read(0,kNow-3600,256,240*1024,before,kNow-3*86400-3600);
+    ASSERT_EQ(page.records.size(),1u);
+    EXPECT_EQ(page.records.front().payload,QByteArray("new"));
+    EXPECT_TRUE(journal.read(page.next,kNow-3600,256,240*1024,before,kNow-3*86400-3600).records.empty());
+}
 TEST(MonitorJournal, IndependentReadersRetriesAndRestartReservation)
 {
     QTemporaryDir directory; ASSERT_TRUE(directory.isValid());

@@ -23,7 +23,8 @@ public:
     quint64 oldest() const;
     quint64 newest() const;
     bool append(qint64 utc, const QByteArray& payload, quint64* sequence = nullptr);
-    Page read(quint64 after, qint64 from, size_t count = 256, size_t bytes = 256 * 1024);
+    Page read(quint64 after, qint64 from, size_t count = 256, size_t bytes = 256 * 1024,
+              quint64 run_after = 0, qint64 run_from = 0);
     bool healthy() const { return healthy_; }
 private:
     struct Entry { QString file; qint64 offset; quint32 size; quint64 seq; qint64 utc; };

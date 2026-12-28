@@ -82,6 +82,53 @@ void MonitoringRequest::onVersionMismatch() {}
 void MonitoringRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode) {}
 void MonitoringRequest::onRouterError(const client::RouterController::Error&) {}
 
+TEST_F(MonitoringControllerTest, CorrectOnlyCurrentRunAndPreserveOriginalClock) {
+    MonitoringController controller; controller.setTargets({target()});
+    const auto key=target().key;
+    controller.setHistoryEnabled(true);
+    ASSERT_EQ(calls.size(),1);
+    const auto now=QDateTime::currentSecsSinceEpoch();
+    const auto skewed=now-3*86400;
+    auto reply=response(skewed);
+    reply.mutable_current()->set_host_time_utc(skewed);
+    reply.mutable_current()->set_uptime_ms(80000);
+    reply.set_run_after_seq(2);
+    for (int seq : {2,3}) {
+        auto* record=reply.add_records();
+        record->set_seq(seq);
+        record->set_time_utc(seq==2 ? now-120 : skewed-60);
+        record->set_host_time_utc(record->time_utc());
+        record->mutable_sample()->set_duration_ms(60000);
+    }
+    reply.set_next_seq(3);
+    const auto callback=calls.front().callback;
+    callback(reply,QString());
+    ASSERT_EQ(controller.points(key).size(),2);
+    EXPECT_EQ(controller.points(key)[0].utc,now-120);
+    EXPECT_EQ(controller.points(key)[1].utc,controller.receivedUtc(key)-60);
+    EXPECT_EQ(controller.latest(key).current().host_time_utc(),skewed);
+    EXPECT_EQ(controller.latest(key).current().time_utc(),controller.receivedUtc(key));
+    EXPECT_EQ(controller.liveAgeSeconds(key),0);
+}
+TEST_F(MonitoringControllerTest, LegacySkewedSampleIsFreshButCachedRepliesDoNotRenewIt) {
+    MonitoringController controller; controller.setTargets({target()});
+    const auto key=target().key;
+    controller.setIntervalSeconds(30);
+    controller.setEnabled(true);
+    const auto reply=response(QDateTime::currentSecsSinceEpoch()-3*86400);
+    ASSERT_EQ(calls.size(),1);
+    auto callback=calls.front().callback;
+    callback(reply,QString());
+    EXPECT_EQ(controller.liveAgeSeconds(key),0);
+    const auto first=controller.receivedUtc(key);
+    settle(1200);
+    controller.refresh(false);
+    ASSERT_EQ(calls.size(),2);
+    callback=calls.back().callback;
+    callback(reply,QString());
+    EXPECT_EQ(controller.receivedUtc(key),first);
+    EXPECT_GE(controller.liveAgeSeconds(key),1);
+}
 TEST_F(MonitoringControllerTest, StopCancelsHistoryTimerQueuedPageAndLateReply) {
     MonitoringController controller; controller.setTargets({target()});
     controller.setHistoryIntervalSeconds(1); controller.setHistoryEnabled(true);

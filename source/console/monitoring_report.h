@@ -24,7 +24,7 @@ struct MonitoringReportRow {
     quint64 observed_ms = 0, input_ms = 0, network_ms = 0, remote_ms = 0;
     quint64 rx_bytes = 0, tx_bytes = 0;
     quint64 boots = 0, shutdowns = 0, logons = 0, logoffs = 0;
-    quint64 locks = 0, unlocks = 0, remote_starts = 0;
+    quint64 locks = 0, unlocks = 0, remote_starts = 0, clock_changes = 0;
     bool events_available = false;
 };
 
@@ -32,6 +32,7 @@ struct MonitoringComputerReport {
     QString name, id, group, status;
     MonitoringReportRow total;
     QVector<MonitoringReportRow> days;
+    QVector<MonitoringMarker> clock_changes;
 };
 
 struct MonitoringExportReport {

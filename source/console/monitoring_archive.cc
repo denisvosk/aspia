@@ -125,7 +125,7 @@ MonitoringArchive::MonitoringArchive(Restore restore,Ready ready):state_(std::ma
                     if(count)part.set_next_seq(part.records(count-1).seq());
                     const auto payload=encode(work.scope,part,work.from,work.generation);
                     if(!payload.isEmpty()&&payload.size()<=48*1024) {
-                        qint64 utc=work.report.has_current()?work.report.current().time_utc():QDateTime::currentSecsSinceEpoch();
+                        const qint64 utc=QDateTime::currentSecsSinceEpoch(); // One skewed PC must not expire archives for other PCs.
                         saved=journal->append(utc,payload);break;
                     }
                     if(count<=1)break;count/=2;

@@ -5,6 +5,7 @@
 #include "console/cleanup_request.h"
 #include "console/capacity_delegate.h"
 #include "console/computer_visual.h"
+#include "console/clock_display.h"
 #include <QRegularExpression>
 #include "console/diagnostic_report.h"
 #include "common/diagnostic_policy.h"
@@ -43,7 +44,7 @@ constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr qint64 kCacheBudget = 128 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
-    Disk, Size, Free, Antivirus, License, EventCount, Collected, Outcome, ColumnCount };
+    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, ColumnCount };
 constexpr int kSortValueRole = Qt::UserRole + 1;
 class DiagnosticComputerItem final : public QTreeWidgetItem {
 public:
@@ -55,7 +56,7 @@ public:
         const auto left = data(column, kSortValueRole), right = other.data(column, kSortValueRole);
         if (column == Online || column == Attention || column == Cores || column == Threads || column == Ram ||
             column == Size || column == Free ||
-            column == EventCount || column == Collected) {
+            column == EventCount || column == Collected || column == ClockOffset) {
             if (left.isValid() != right.isValid()) return left.isValid();
             if (left.toULongLong() != right.toULongLong()) return left.toULongLong() < right.toULongLong();
         } else {
@@ -117,20 +118,20 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     computers_ = new QTreeWidget(split);
     computers_->setHeaderLabels({tr("Computer"), tr("Address / ID"), tr("Online"), tr("Attention"),
         tr("Processor"), tr("Cores"), tr("Threads"), tr("RAM"), tr("Windows"), tr("Architecture"),
-        tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Collection status")});
+        tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Clock offset"), tr("Collection status")});
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     computers_->setRootIsDecorated(false); computers_->setUniformRowHeights(true);
     computers_->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
     computers_->setSortingEnabled(true);
     computers_->sortItems(Name, Qt::AscendingOrder);
-    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 240};
+    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 145, 240};
     for (int i = 0; i < ColumnCount; ++i) computers_->setColumnWidth(i, widths[i]);
     computers_->setColumnHidden(Threads, true);
     computers_->header()->setStretchLastSection(true);
     computers_->header()->setSectionsMovable(true);
     computers_->header()->setContextMenuPolicy(Qt::CustomContextMenu);
     QSettings settings;
-    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v4")).toByteArray());
+    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v5")).toByteArray());
     new qt_base::FrozenTreeColumn(computers_);
     connect(computers_->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint& point) {
         QMenu menu(this);
@@ -237,7 +238,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(interval_, QOverload<int>::of(&QSpinBox::valueChanged), this, update_timer);
 }
 DiagnosticWidget::~DiagnosticWidget() {
-    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v4"), computers_->header()->saveState());
+    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v5"), computers_->header()->saveState());
     group_button_ = nullptr; selected_button_ = nullptr; stop_button_ = nullptr;
     stop();
 }
@@ -342,7 +343,11 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
             QTimer::singleShot(1500, this, [this, work]() { requestNext(work); }); return;
         }
         work->busy_retries = 0;
-        const auto page = diagnosticPage(report);
+        auto page = diagnosticPage(report);
+        // Keep the receipt with the page, so displaying cached observations
+        // does not turn the age of a previous diagnostic into a clock warning.
+        if (!report.channel() && report.status()==R::SUCCESS && common::monitor_clock::valid(report.collected_at()))
+            page.insert(QStringLiteral("received_at_utc"),QString::number(QDateTime::currentSecsSinceEpoch()));
         const int bytes = QJsonDocument(page).toJson(QJsonDocument::Compact).size();
         received_bytes_ += bytes;
         if (work->bytes + bytes > kHostBudget || received_bytes_ > kGroupBudget) {
@@ -444,7 +449,7 @@ void DiagnosticWidget::rebuild() {
             bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
             diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
             result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
-            timestamp(diagnosticCollectedAt(result)), cleanup_results_.value(target.key, coverage)});
+            timestamp(diagnosticCollectedAt(result)), tr("No data"), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
         row->setIcon(Name, computerPresenceIcon(online));
         row->setData(Online, kSortValueRole, online + 1);
@@ -465,6 +470,18 @@ void DiagnosticWidget::rebuild() {
         if (!result.isEmpty()) row->setData(EventCount, kSortValueRole, diagnosticEvents(result).size());
         const auto collected = diagnosticCollectedAt(result);
         if (collected > 0) row->setData(Collected, kSortValueRole, collected);
+        for (const auto& item : result.value(QStringLiteral("pages")).toArray()) {
+            const auto page=item.toObject();
+            const auto received=page.value(QStringLiteral("received_at_utc")).toString().toLongLong();
+            const auto host=page.value(QStringLiteral("collected_at_utc")).toString().toLongLong();
+            if (!common::monitor_clock::valid(received) || !common::monitor_clock::valid(host)) continue;
+            const auto offset=host-received;
+            row->setText(ClockOffset,clockDifference(offset));
+            row->setData(ClockOffset,kSortValueRole,qAbs(offset));
+            row->setToolTip(ClockOffset,clockComparison(host,received));
+            if (common::monitor_clock::warning(offset)) row->setForeground(ClockOffset,QColor(190,44,30));
+            break;
+        }
         const int severity = diagnosticSeverity(result);
         if (!result.isEmpty()) row->setData(Attention, kSortValueRole, severity);
         if (severity >= 2) {

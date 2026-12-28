@@ -39,6 +39,7 @@ MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord&, qui
 MonitoringPoint monitoringComputerPoint(const proto::system_info::MonitoringRecord&);
 MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>&, const QVector<MonitoringMarker>&,
                                    qint64 from, qint64 to);
+void projectMonitoringRun(proto::system_info::MonitoringReport& report, qint64 offset);
 QString monitoringBytes(quint64 value);
 QString monitoringDuration(quint64 seconds);
 }

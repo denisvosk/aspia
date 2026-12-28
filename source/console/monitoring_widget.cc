@@ -3,6 +3,7 @@
 #include "console/monitoring_controller.h"
 #include "console/monitoring_report.h"
 #include "console/computer_visual.h"
+#include "console/clock_display.h"
 #include "console/network_plot.h"
 #include <QFileDialog>
 #include <QSaveFile>
@@ -47,11 +48,17 @@ constexpr int kHeader=36,kName=280,kRow=32,kIdWidth=58,kStateWidth=26;
 QColor markerColor(Event::Kind kind) {
     switch(kind){case Event::LOGON:case Event::UNLOCK:return QColor(22,119,57);
     case Event::LOCK:case Event::LOGOFF:return QColor(182,49,49);
+    case Event::CLOCK_CHANGE:return QColor(202,32,115);
     case Event::SHUTDOWN:return QColor(65,77,94);
     case Event::BOOT:return QColor(38,98,185);
     default:return QColor(110,110,110);}
 }
-QString markerText(Event::Kind kind) {
+QString markerText(const Event& event) {
+    const auto kind=event.kind();
+    if (kind==Event::CLOCK_CHANGE)
+        return MonitoringWidget::tr("System clock change: %1. Last reading: %2. New reading: %3.")
+            .arg(clockDifference(event.clock_step_seconds()),clockStamp(event.previous_clock_utc()),
+                 clockStamp(event.observed_clock_utc()));
     switch(kind){case Event::HOST_START:return MonitoringWidget::tr("Host service started");
     case Event::HOST_STOP:return MonitoringWidget::tr("Host service stopped");
     case Event::LOGON:return MonitoringWidget::tr("Windows logon");
@@ -184,7 +191,10 @@ protected:
             for(const auto& marker:markers) {
                 const auto& e=marker.event;
                 if(e.kind()!=Event::REMOTE_START&&e.kind()!=Event::REMOTE_END&&marker.utc>=start_&&marker.utc<=start_+span_) {
-                    const int px=x(marker.utc);painter.setPen(QPen(markerColor(e.kind()),1));painter.drawLine(px,y+1,px,y+30);
+                    any=true;
+                    const int px=x(marker.utc);
+                    painter.setPen(QPen(markerColor(e.kind()),e.kind()==Event::CLOCK_CHANGE?3:1));
+                    painter.drawLine(px,y+1,px,y+30);
                     painter.setBrush(markerColor(e.kind()));
                     const QPolygon arrow({QPoint(px-3,y+1),QPoint(px+3,y+1),QPoint(px,y+5)});
                     painter.drawPolygon(arrow);
@@ -235,7 +245,15 @@ protected:
         if(row<0||row>=targets_.size())return;
         const auto utc=qint64(start_+(e->pos().x()-kName)*span_/std::max(1,viewport()->width()-kName));
         QString tip=QDateTime::fromSecsSinceEpoch(utc).toLocalTime().toString(QStringLiteral("dd.MM.yyyy hh:mm:ss"));
-        for(const auto& marker:controller_->markers(targets_[row].key))if(std::abs(x(marker.utc)-e->pos().x())<=4){tip+=QLatin1Char('\n')+markerText(marker.event.kind());break;}
+        int nearby=0;
+        for(const auto& marker:controller_->markers(targets_[row].key)) {
+            if (marker.utc<start_ || marker.utc>start_+span_ || std::abs(x(marker.utc)-e->pos().x())>4) continue;
+            if (marker.event.kind()==Event::CLOCK_CHANGE) {
+                tip+=QLatin1Char('\n')+markerText(marker.event);
+                break;
+            }
+            if (!nearby++) tip+=QLatin1Char('\n')+markerText(marker.event);
+        }
         NetworkPlotSegment sample;
         for(const auto& segment:network_segments_.value(targets_[row].key))if(utc>=segment.from&&utc<segment.to){sample=segment;break;}
         tip+=QLatin1Char('\n')+networkTooltip(sample,threshold_);
@@ -497,7 +515,19 @@ void MonitoringWidget::updateDetails() {
     received_->setText(!network_observed?QStringLiteral("\u2014"):monitoringBytes(total.rx_bytes));sent_->setText(!network_observed?QStringLiteral("\u2014"):monitoringBytes(total.tx_bytes));
     quint64 connections=0;for(const auto& marker:markers)if(marker.utc>=timeline_->start()&&marker.utc<timeline_->end()&&marker.event.kind()==Event::REMOTE_START)++connections;
     events_->setText(tr("Windows starts: %1    Shutdowns: %2    Logons: %3    Locks: %4    Remote connections: %5").arg(total.boots).arg(total.shutdowns).arg(total.logons).arg(total.locks).arg(connections));
-    message_->setText(controller_->historyStatus(selected_));message_->setVisible(!message_->text().isEmpty());
+    QStringList notes;
+    const auto status=controller_->historyStatus(selected_);
+    if (!status.isEmpty()) notes.append(status);
+    int changes=0;
+    const MonitoringMarker* latest=nullptr;
+    for (const auto& m:markers) {
+        if (m.utc<timeline_->start() || m.utc>=timeline_->end() || m.event.kind()!=Event::CLOCK_CHANGE) continue;
+        ++changes;
+        latest=&m;
+    }
+    if (latest) notes.append(tr("Clock changes: %1. Last detected at %2. %3")
+        .arg(changes).arg(clockStamp(latest->utc),markerText(latest->event)));
+    message_->setText(notes.join(QLatin1Char('\n')));message_->setVisible(!notes.isEmpty());
     message_->setToolTip(controller_->archiveStatus());graph->setData(points,timeline_->start(),timeline_->end());
 }
 }
