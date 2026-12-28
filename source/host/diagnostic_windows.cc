@@ -19,6 +19,7 @@
 #include <chrono>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 #include <cwctype>
@@ -272,6 +273,9 @@ void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
     EventHandle context(EvtCreateRenderContext(0, nullptr, EvtRenderContextSystem));
     if (!context.value) { result->set_status(DiagnosticsReport::UNAVAILABLE); return; }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    // Publisher metadata belongs to this query and is released on return.
+    // Page size bounds the number of handles even for disjoint providers.
+    std::map<std::wstring,EventHandle> publishers;
     uint32_t i = 0;
     while (i <= policy::limit(request.limit())) {
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -321,8 +325,13 @@ void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
             v[EvtSystemTimeCreated].FileTimeVal >= 116444736000000000ULL)
             e->set_time_utc(static_cast<int64_t>((v[EvtSystemTimeCreated].FileTimeVal - 116444736000000000ULL) / 10000000ULL));
         bool truncated = false;
-        EventHandle metadata(EvtOpenPublisherMetadata(nullptr, v[EvtSystemProviderName].StringVal, nullptr, 0, 0));
-        if (metadata.value) e->set_message(eventText(event.value, metadata.value, false, &truncated));
+        const auto* provider=v[EvtSystemProviderName].StringVal;
+        if(provider && *provider) {
+            auto result_entry=publishers.try_emplace(provider,nullptr);
+            auto& metadata=result_entry.first->second;
+            if(result_entry.second)metadata.value=EvtOpenPublisherMetadata(nullptr,provider,nullptr,0,0);
+            if(metadata.value)e->set_message(eventText(event.value,metadata.value,false,&truncated));
+        }
         e->set_xml(eventText(event.value, nullptr, true, &truncated));
         e->set_truncated(truncated);
         if (!result->newest_record()) result->set_newest_record(e->record_id());

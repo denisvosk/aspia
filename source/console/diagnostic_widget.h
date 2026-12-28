@@ -56,6 +56,7 @@ private:
     void pump();
     void requestNext(const std::shared_ptr<Work>& work);
     void finish(const std::shared_ptr<Work>& work);
+    QJsonObject displayResult(const QString& key) const;
     void rebuild();
     void showDetails();
     void showEventDetails();

@@ -89,29 +89,28 @@ observations, not measured productivity or a complete account of a person's work
 
 ## Network resources
 
-Choose file-server Hosts from the entire address book. They are queried alongside
-the current workstation group even when the servers belong to another group.
-An updated Host must be installed on each selected Windows file server to enumerate
-its open SMB handles. The lower list switches between the selected workstation and
-the whole group, with path/account search and a server filter; CSV exports are available.
+Refresh list requests a new local network-handle scan on each online or unknown
+workstation in the selected group, starting with the selected computer. There is
+no recurring file scan, server-side enumeration or handle closure. A previous
+result is a dated observation, not proof that the file is still open.
 
-Account metadata is limited to file servers: saved domain credentials must match
-a selected file-server identity or a known disk-share mapping. RDP, web and generic
-application credentials are excluded. Password blobs are not read or serialized.
-Only logged-on Windows sessions can be inspected; implicit SSO, DFS/WebDAV and
-offline user profiles are not a complete inventory.
+Switching groups does not restart or redirect the original sweep. Stop cancels it.
+The Console keeps a bounded in-memory cache per address book (32 MiB cost budget).
+The current group's results, selection, search and server filter are restored on
+return. The visible list and matrix export use the current group only. Results
+are removed on denied access, changed connection credentials or directory removal.
+A transport failure leaves the prior snapshot labeled with its original receipt.
 
-SMB client names/IPs are matched conservatively against address-book computers,
-including identities outside the selected group to detect ambiguity. Account name
-alone never identifies a workstation. An unresolved or ambiguous match stays
-unresolved. Double-click connects to a uniquely matched workstation, not its server.
+An updated Host can serve consecutive pages from one scan to the same authenticated
+operator, with fresh authorization checks per page. The continuation expires after
+two minutes or the final page. Local file-server account names may be reused for
+up to five minutes, independently of files. Windows logon/logoff invalidates this
+cache. Refresh files and accounts bypasses it. Older Hosts retain legacy paging.
+No credentials or file contents are persisted by this cache.
 
-Reads and explicit file-handle closure require Host authentication plus current
-Router administrator authorization. The context-menu close action confirms the
-server, client, account and path, then revalidates the native handle identity. It
-does not terminate the application, which may reconnect. Unsaved changes can be
-lost; the native Windows API has no atomic compare-and-close operation. The command
-is never automatically retried. Real Windows SMB acceptance remains required.
+Diagnostics displays the inventory as soon as it arrives, with event logs explicitly
+marked as loading. Event channels retain their limits. The interval between request
+starts includes collection time, with no trailing delay after a computer finishes.
 
 ## Network diagnostics
 

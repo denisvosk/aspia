@@ -1,6 +1,8 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/network_resources_collector.h"
+#include "host/network_resource_snapshot.h"
+#include <mutex>
 
 #include "base/command_line.h"
 #include "base/task_runner.h"
@@ -21,6 +23,12 @@ bool networkResourcesPathSelfTest();
 proto::system_info::NetworkResourcesReport collectWindowsNetworkResources(const proto::system_info::NetworkResourcesRequest& request);
 namespace {
 std::atomic_bool helper_busy{false};
+std::mutex snapshot_mutex;
+NetworkResourceSnapshot snapshots;
+using ResourceClock=NetworkResourceSnapshot::Clock;
+size_t helperLimit(const proto::system_info::NetworkResourcesRequest& request) {
+    return request.page_snapshot()?4*1024*1024+4096:512*1024;
+}
 proto::system_info::NetworkResourcesReport collectInProcess(const proto::system_info::NetworkResourcesRequest& request, const std::atomic_bool& alive)
 {
     bool expected = false;
@@ -118,7 +126,7 @@ proto::system_info::NetworkResourcesReport collectInProcess(const proto::system_
         }
         if (available)
         {
-            if (available > 512 * 1024 || bytes.size() + available > 512 * 1024)
+            if (available > helperLimit(request) || bytes.size() + available > helperLimit(request))
                 break;
             const size_t position = bytes.size();
             bytes.resize(position + available);
@@ -151,6 +159,53 @@ proto::system_info::NetworkResourcesReport collectInProcess(const proto::system_
     return snapshot;
 }
 
+// Each page uses a new authenticated connection. Keep a single service-owned
+// snapshot for that operator, never a recurring worker or any data on disk.
+NetworkResourceSnapshot::Report collectPage(NetworkResourceSnapshot::Request request,
+    const NetworkResourceSnapshot::Owner& owner,const std::atomic_bool& alive,
+    const std::shared_ptr<base::TaskRunner>& runner) {
+    using Cache=NetworkResourceSnapshot;
+    if(!request.page_snapshot() || owner.first.empty() || owner.second.empty() ||
+       request.file_servers_size() || request.action()!=Cache::Request::SNAPSHOT) {
+        if(request.snapshot_id())return Cache::stale();
+        request.clear_page_snapshot();
+        return collectInProcess(request,alive);
+    }
+    static std::atomic_bool scanning{false};
+    if(request.cursor()) {
+        std::lock_guard<std::mutex> lock(snapshot_mutex);
+        return snapshots.next(owner,request,ResourceClock::now());
+    }
+    if(request.snapshot_id())return Cache::stale();
+    if(scanning.exchange(true)) {
+        Cache::Report busy;busy.set_status(Cache::Report::BUSY);return busy;
+    }
+    struct ReleaseScan {~ReleaseScan(){scanning=false;}} release;
+    const auto start=ResourceClock::now();
+    uint64_t generation;
+    {
+        std::lock_guard<std::mutex> lock(snapshot_mutex);
+        bool read_names=true;
+        generation=snapshots.begin(owner,request.refresh_accounts(),start,&read_names);
+        request.set_refresh_accounts(read_names);
+    }
+    auto data=collectInProcess(request,alive);
+    if(!alive)return {};
+    Cache::Report page;
+    {
+        std::lock_guard<std::mutex> lock(snapshot_mutex);
+        page=snapshots.complete(generation,std::move(data),request,start,ResourceClock::now());
+    }
+    auto expire=[] {
+        std::lock_guard<std::mutex> lock(snapshot_mutex);
+        snapshots.expire(ResourceClock::now());
+    };
+    if(page.more())runner->postDelayedTask(expire,Cache::kFilesLifetime+std::chrono::seconds(1));
+    if(request.refresh_accounts() && page.accounts_complete())
+        runner->postDelayedTask(expire,Cache::kNamesLifetime+std::chrono::seconds(1));
+    return page;
+}
+
 } // namespace
 #endif
 int runNetworkResourcesCollectorProcess() {
@@ -168,7 +223,7 @@ int runNetworkResourcesCollectorProcess() {
     if(!request.ParseFromString(bytes_in)) return 1;
     const auto report = collectWindowsNetworkResources(request);
     const std::string bytes = report.SerializeAsString();
-    if (bytes.empty() || bytes.size() > 512 * 1024) return 1;
+    if (bytes.empty() || bytes.size() > helperLimit(request)) return 1;
     DWORD written = 0;
     return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), bytes.data(), static_cast<DWORD>(bytes.size()),
                      &written, nullptr) && written == bytes.size() ? 0 : 1;
@@ -227,7 +282,16 @@ NetworkResourcesCollector::~NetworkResourcesCollector()
         worker_.join();
 }
 
-bool NetworkResourcesCollector::collect(const proto::system_info::NetworkResourcesRequest& request,
+void NetworkResourcesCollector::invalidateSnapshots()
+{
+#if defined(OS_WIN)
+    std::lock_guard<std::mutex> lock(snapshot_mutex);
+    snapshots.reset();
+#endif
+}
+
+bool NetworkResourcesCollector::collect(std::string router_operator, std::string host_user,
+                                 const proto::system_info::NetworkResourcesRequest& request,
                                  std::function<void(proto::system_info::NetworkResourcesReport)> callback)
 {
     if (!callback || state_->busy.exchange(true))
@@ -237,13 +301,14 @@ bool NetworkResourcesCollector::collect(const proto::system_info::NetworkResourc
     const auto state = state_;
     try
     {
-        worker_ = std::thread([state, request, callback = std::move(callback)]() mutable
+        worker_ = std::thread([state, request, router_operator=std::move(router_operator),
+                               host_user=std::move(host_user), callback = std::move(callback)]() mutable
         {
             proto::system_info::NetworkResourcesReport snapshot;
             try
             {
 #if defined(OS_WIN)
-                snapshot = collectInProcess(request, state->alive);
+                snapshot = collectPage(request, {router_operator,host_user}, state->alive,state->runner);
 #else
                 snapshot.set_status(proto::system_info::NetworkResourcesReport::UNAVAILABLE);
 #endif

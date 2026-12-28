@@ -18,6 +18,7 @@
 
 #include "host/server.h"
 #include "host/monitor_service.h"
+#include "host/network_resources_collector.h"
 #include "host/cleanup_service.h"
 #include "host/update_control.h"
 #include "base/version.h"
@@ -349,6 +350,8 @@ void Server::setSessionEvent(base::win::SessionStatus status, base::SessionId se
         case base::win::SessionStatus::SESSION_UNLOCK: kind = Event::UNLOCK; break;
         default: break;
     }
+    if (kind == Event::LOGON || kind == Event::LOGOFF)
+        NetworkResourcesCollector::invalidateSnapshots();
     if (kind != Event::UNKNOWN) MonitorService::instance().sessionEvent(kind, session_id);
     if (user_session_manager_)
     {
@@ -867,6 +870,7 @@ void Server::connectToRouter()
 void Server::disconnectFromRouter()
 {
     LOG(LS_INFO) << "Disconnect from router";
+    NetworkResourcesCollector::invalidateSnapshots();
 
     if (router_controller_)
     {

@@ -1,10 +1,93 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/network_resources_model.h"
 #include <gtest/gtest.h>
+#include "host/network_resource_snapshot.h"
 #include "common/network_resources_policy.h"
 namespace console {
 namespace {
 InventoryTarget endpoint(const char* key,const char* name,const char* ip){InventoryTarget t;t.key=key;t.local_name=name;t.local_addresses=QStringList{QString::fromLatin1(ip)};return t;}
+TEST(NetworkResources,ReturnToGroupDoesNotDropSnapshotsOrChangeTheirAge) {
+    auto a=endpoint("a","A","192.0.2.1"),b=endpoint("b","B","192.0.2.2");
+    a.config.username=u"operator";
+    NetworkResourceCache cache;
+    NetworkResourceCache::Report r;
+    r.set_status(r.PARTIAL);
+    r.add_files()->set_id(42);
+    ASSERT_TRUE(cache.store(a,r,100));
+    cache.retain({a,b}); // The full directory stays the same while selecting B.
+    EXPECT_FALSE(cache.find(b));
+    ASSERT_TRUE(cache.store(b,r,200));
+    cache.retain({a,b});
+    ASSERT_TRUE(cache.find(a));
+    EXPECT_EQ(cache.find(a)->report.files(0).id(),42u);
+    EXPECT_EQ(cache.find(a)->received,100);
+    cache.fail(a,"timeout",false);
+    EXPECT_EQ(cache.find(a)->received,100);
+    EXPECT_FALSE(cache.find(a)->error.isEmpty());
+    cache.fail(a,"permission denied",true);
+    ASSERT_TRUE(cache.find(a));
+    EXPECT_EQ(cache.find(a)->report.files_size(),0);
+    EXPECT_EQ(cache.find(a)->received,0);
+    cache.retain({b});
+    EXPECT_FALSE(cache.find(a));
+    auto other=b;other.config.username=u"different";
+    EXPECT_FALSE(cache.find(other));
+    cache.retain({other});
+    EXPECT_FALSE(cache.find(b));
+}
+TEST(NetworkResources,CacheBudgetEvictsOldObservations) {
+    NetworkResourceCache cache(9000);
+    auto a=endpoint("a","A",""),b=endpoint("b","B",""),c=endpoint("c","C","");
+    cache.store(a,{},100);cache.store(b,{},200);
+    ASSERT_TRUE(cache.find(a));
+    cache.store(c,{},300);
+    EXPECT_TRUE(cache.find(a));EXPECT_TRUE(cache.find(c));EXPECT_FALSE(cache.find(b));
+}
+
+TEST(NetworkResources,OneScanForAllPagesAndIndependentAccountExpiry) {
+    using Snapshot=host::NetworkResourceSnapshot;
+    using namespace std::chrono_literals;
+    Snapshot cache;
+    const auto now=Snapshot::Time{}+1h;
+    const Snapshot::Owner owner{"operator","host_user"};
+    bool read_names=false;
+    const auto generation=cache.begin(owner,false,now,&read_names);
+    ASSERT_TRUE(read_names);
+    Snapshot::Report data;
+    data.set_status(data.PARTIAL);data.set_local_handles(true);data.set_files_available(true);
+    data.set_accounts_available(true);data.set_accounts_complete(true);
+    data.add_accounts()->set_network_user("saved");
+    for(unsigned i=0;i<300;++i)data.add_files()->set_id(i);
+    Snapshot::Request query;query.set_limit(128);
+    auto page=cache.complete(generation,data,query,now,now);
+    ASSERT_TRUE(page.more());ASSERT_EQ(page.files_size(),128);
+    ASSERT_NE(page.snapshot_id(),0u);
+    EXPECT_EQ(page.accounts_size(),1);
+    query.set_snapshot_id(page.snapshot_id());query.set_cursor(page.next_cursor());
+    EXPECT_EQ(cache.next({"other","host_user"},query,now).status(),data.STALE);
+    page=cache.next(owner,query,now+1s);
+    ASSERT_EQ(page.files_size(),128);EXPECT_EQ(page.files(0).id(),128u);
+    EXPECT_EQ(page.accounts_size(),0);
+    query.set_cursor(page.next_cursor());
+    page=cache.next(owner,query,now+2s);
+    ASSERT_EQ(page.files_size(),44);EXPECT_EQ(page.files(43).id(),299u);
+    EXPECT_FALSE(page.more());
+    EXPECT_EQ(cache.next(owner,query,now+3s).status(),data.STALE);
+    auto second=cache.begin(owner,false,now+30s,&read_names);
+    EXPECT_FALSE(read_names);
+    data.clear_accounts();data.set_accounts_complete(false);
+    data.mutable_files(0)->set_id(500);
+    page=cache.complete(second,data,{},now+30s,now+31s);
+    ASSERT_EQ(page.accounts_size(),1);EXPECT_EQ(page.accounts_age_seconds(),31u);
+    EXPECT_EQ(page.files(0).id(),500u);
+    EXPECT_EQ(cache.next(owner,query,now+32s).status(),data.STALE);
+    query.set_snapshot_id(page.snapshot_id());
+    EXPECT_EQ(cache.next(owner,query,now+160s).status(),data.STALE);
+    cache.begin(owner,false,now+301s,&read_names);EXPECT_TRUE(read_names);
+    const auto ongoing=cache.begin(owner,true,now+310s,&read_names);EXPECT_TRUE(read_names);
+    cache.reset();
+    EXPECT_EQ(cache.complete(ongoing,data,{},now+310s,now+311s).status(),data.STALE);
+}
 TEST(NetworkResources,LoginMatchesOwnerSessionServerAndShare){
     using A=proto::system_info::NetworkAccount;
     proto::system_info::NetworkResourcesReport r;

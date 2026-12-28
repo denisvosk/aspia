@@ -267,9 +267,19 @@ void collectFiles(NetworkResourcesReport* report,const NetworkResourcesRequest& 
     if(!scan->done||scan->partial||!scan->available)markPartial(report,"Local handle scan incomplete: protected processes, driver timeout or scan limit");
     std::sort(scan->files.begin(),scan->files.end(),[](const auto& a,const auto& b){return a.id()<b.id();});
     const size_t begin=(std::min)(size_t(request.cursor()),scan->files.size());
-    const size_t end=(std::min)(begin+std::clamp<size_t>(request.limit()?request.limit():128,1,128),scan->files.size());
-    for(size_t i=begin;i<end;++i)*report->add_files()=scan->files[i];
-    report->set_next_cursor(static_cast<uint32_t>(end));report->set_more(end<scan->files.size());
+    // A paged scan stays in the service. Only a bounded slice goes on the wire.
+    const size_t end=request.page_snapshot()?scan->files.size():(std::min)(begin+std::clamp<size_t>(request.limit()?request.limit():128,1,128),scan->files.size());
+    size_t bytes=report->ByteSizeLong();
+    for(size_t i=begin;i<end;++i) {
+        bytes+=scan->files[i].ByteSizeLong()+8;
+        if(request.page_snapshot() && bytes>4*1024*1024) {
+            markPartial(report,"Local network snapshot size limit reached");break;
+        }
+        *report->add_files()=std::move(scan->files[i]);
+    }
+    const size_t next=begin+report->files_size();
+    report->set_next_cursor(static_cast<uint32_t>(next));
+    report->set_more(!request.page_snapshot() && next<scan->files.size());
     report->add_notes("Local open network handles, including folders. A document can remain visible after its application closes the handle. Network account attribution is separate.");
 }
 std::wstring sessionText(DWORD session,WTS_INFO_CLASS type) {
@@ -290,7 +300,7 @@ void addAccount(NetworkResourcesReport* report,const std::wstring& server,const 
     a->set_session_id(session);a->set_state(state);
 }
 void userAccounts(NetworkResourcesReport* report,DWORD session,const std::wstring& windows_user,
-                  std::set<std::string> file_servers) {
+                  std::set<std::string> file_servers,bool saved_only) {
     Handle token;
     if(!WTSQueryUserToken(session,&token.p)) {
         markPartial(report,"A Windows user session could not be inspected; saved accounts are not a complete inventory");return;
@@ -299,36 +309,38 @@ void userAccounts(NetworkResourcesReport* report,DWORD session,const std::wstrin
     if(!(scope.active=ImpersonateLoggedOnUser(token.p))) {
         markPartial(report,"Cannot inspect network accounts in the Windows user's context");return;
     }
-    DWORD resume=0;bool uses_complete=false,uses_failed=false;
-    for(unsigned page=0;page<16&&report->accounts_size()<int(kMaxAccounts);++page) {
-        NetBuffer buffer;DWORD read=0,total=0;
-        const auto status=NetUseEnum(nullptr,2,&buffer.p,64*1024,&read,&total,&resume);
-        if(status!=NERR_Success&&status!=ERROR_MORE_DATA) {
-            markPartial(report,"Connected network mappings unavailable for one Windows session");uses_failed=true;break;
+    if(!saved_only) {
+        DWORD resume=0;bool uses_complete=false,uses_failed=false;
+        for(unsigned page=0;page<16&&report->accounts_size()<int(kMaxAccounts);++page) {
+            NetBuffer buffer;DWORD read=0,total=0;
+            const auto status=NetUseEnum(nullptr,2,&buffer.p,64*1024,&read,&total,&resume);
+            if(status!=NERR_Success&&status!=ERROR_MORE_DATA) {
+                markPartial(report,"Connected network mappings unavailable for one Windows session");uses_failed=true;break;
+            }
+            auto* rows=reinterpret_cast<USE_INFO_2*>(buffer.p);
+            for(DWORD i=0;i<read&&report->accounts_size()<int(kMaxAccounts);++i) {
+                const auto& row=rows[i];if(!row.ui2_remote||row.ui2_asg_type!=USE_DISKDEV)continue;
+                std::wstring remote=row.ui2_remote;
+                if(remote.rfind(L"\\\\",0)!=0)continue;
+                const auto slash=remote.find(L'\\',2);
+                std::wstring server=remote.substr(2,slash==std::wstring::npos?slash:slash-2);
+                const auto evidence=common::network_resources::fileServerIdentity(utf8(server.c_str()));
+                if(!evidence.empty())file_servers.insert(evidence);
+                if(row.ui2_status!=USE_OK)continue;
+                std::wstring user=row.ui2_username?row.ui2_username:L"";
+                if(row.ui2_domainname&&*row.ui2_domainname&&!user.empty()&&user.find(L'\\')==std::wstring::npos)user=std::wstring(row.ui2_domainname)+L"\\"+user;
+                // A missing API account is unknown, never assumed to be the desktop user.
+                if(user.empty()||sameText(user,windows_user)||
+                   (!report->computer_name().empty() && sameText(user.substr(0,user.find(L'\\')),wide(report->computer_name()))))
+                    user=L"(unknown)";
+                addAccount(report,server,slash==std::wstring::npos?L"":remote.substr(slash+1),user,windows_user,session,NetworkAccount::CONNECTED);
+            }
+            report->set_accounts_available(true);
+            if(status==NERR_Success){uses_complete=true;break;}
+            if(!read){markPartial(report,"Network mapping enumeration incomplete");uses_failed=true;break;}
         }
-        auto* rows=reinterpret_cast<USE_INFO_2*>(buffer.p);
-        for(DWORD i=0;i<read&&report->accounts_size()<int(kMaxAccounts);++i) {
-            const auto& row=rows[i];if(!row.ui2_remote||row.ui2_asg_type!=USE_DISKDEV)continue;
-            std::wstring remote=row.ui2_remote;
-            if(remote.rfind(L"\\\\",0)!=0)continue;
-            const auto slash=remote.find(L'\\',2);
-            std::wstring server=remote.substr(2,slash==std::wstring::npos?slash:slash-2);
-            const auto evidence=common::network_resources::fileServerIdentity(utf8(server.c_str()));
-            if(!evidence.empty())file_servers.insert(evidence);
-            if(row.ui2_status!=USE_OK)continue;
-            std::wstring user=row.ui2_username?row.ui2_username:L"";
-            if(row.ui2_domainname&&*row.ui2_domainname&&!user.empty()&&user.find(L'\\')==std::wstring::npos)user=std::wstring(row.ui2_domainname)+L"\\"+user;
-            // A missing API account is unknown, never assumed to be the desktop user.
-            if(user.empty()||sameText(user,windows_user)||
-               (!report->computer_name().empty() && sameText(user.substr(0,user.find(L'\\')),wide(report->computer_name()))))
-                user=L"(unknown)";
-            addAccount(report,server,slash==std::wstring::npos?L"":remote.substr(slash+1),user,windows_user,session,NetworkAccount::CONNECTED);
-        }
-        report->set_accounts_available(true);
-        if(status==NERR_Success){uses_complete=true;break;}
-        if(!read){markPartial(report,"Network mapping enumeration incomplete");uses_failed=true;break;}
+        if(!uses_complete&&!uses_failed)markPartial(report,"Network mapping list reached the enumeration limit");
     }
-    if(!uses_complete&&!uses_failed)markPartial(report,"Network mapping list reached the enumeration limit");
     // Only domain credentials can represent Windows file-server authentication.
     // Password blobs are never accessed, copied, logged, transmitted or persisted.
     DWORD count=0;PCREDENTIALW* credentials=nullptr;
@@ -384,10 +396,12 @@ void collectAccounts(NetworkResourcesReport* report,const NetworkResourcesReques
         const auto id=sessions[i].SessionId;
         auto user=sessionText(id,WTSUserName); if(user.empty())continue;
         const auto domain=sessionText(id,WTSDomainName);if(!domain.empty())user=domain+L"\\"+user;
-        ++users;userAccounts(report,id,user,servers);
+        ++users;userAccounts(report,id,user,servers,request.page_snapshot());
     }
     WTSFreeMemory(sessions);
-    if(report->accounts_size())resolveConnections(report);
+    // The current Console only maps saved names. Avoid the SMB WMI query
+    // and do not cache connection identities as if they were saved names.
+    if(!request.page_snapshot() && report->accounts_size())resolveConnections(report);
     if(!users)report->add_notes("No logged-on Windows user: saved user credentials cannot be enumerated");
     if(users>=32||report->accounts_size()>=int(kMaxAccounts))markPartial(report,"Network-account list reached its bounded limit");
     report->add_notes("Saved Windows file-server account names from logged-on sessions; passwords are never collected. Saved accounts do not prove an active connection.");
@@ -412,9 +426,15 @@ proto::system_info::NetworkResourcesReport collectWindowsNetworkResources(const 
     for(const auto& server:request.file_servers())if(server.size()>255){result.set_status(NetworkResourcesReport::UNAVAILABLE);return result;}
     if(request.action()==NetworkResourcesRequest::CLOSE_FILE)result.set_status(NetworkResourcesReport::STALE); // Retired operation: never close an application/server handle.
     else if(request.action()==NetworkResourcesRequest::SNAPSHOT&&request.cursor()<=kMaxFiles) {
-        if(!request.cursor())collectAccounts(&result,request);collectFiles(&result,request);
+        if(!request.cursor() && (!request.page_snapshot() || request.refresh_accounts())) {
+            collectAccounts(&result,request);
+            if(request.page_snapshot()) {
+                result.set_accounts_complete(result.accounts_available() && result.status()==NetworkResourcesReport::SUCCESS);
+            }
+        }
+        collectFiles(&result,request);
     } else result.set_status(NetworkResourcesReport::UNAVAILABLE);
-    if(result.ByteSizeLong()>512*1024) {result.clear_accounts();result.clear_files();result.set_more(false);
+    if(result.ByteSizeLong()>(request.page_snapshot()?4*1024*1024+4096:512*1024)) {result.clear_accounts();result.clear_files();result.set_more(false);
         result.set_status(NetworkResourcesReport::UNAVAILABLE);result.add_notes("Response exceeded the bounded size");}
     return result;
 }

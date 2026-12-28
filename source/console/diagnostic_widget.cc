@@ -20,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QMap>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -305,7 +306,8 @@ void DiagnosticWidget::stop() {
     for (const auto& work : running_) if (work->request) delete work->request.data();
     running_.clear();
     if (group_button_) { group_button_->setEnabled(true); selected_button_->setEnabled(true); stop_button_->setEnabled(false); }
-    if (not_finished) status_->setText(tr("Stopped. %1 computers were not completed; previous observations remain dated as before.").arg(not_finished));
+    if (not_finished && group_button_) rebuild();
+    if (not_finished && group_button_) status_->setText(tr("Stopped. %1 computers were not completed; previous observations remain dated as before.").arg(not_finished));
 }
 void DiagnosticWidget::pump() {
     if (!collecting_) return;
@@ -330,8 +332,10 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
     }
     if (work->requests.isEmpty()) { finish(work); return; }
     const auto request = work->requests.dequeue();
+    QElapsedTimer started;
+    started.start();
     work->request = new DiagnosticRequest(work->target.config, request,
-        [this, work, request](const proto::system_info::DiagnosticsReport& report, const QString& error) {
+        [this, work, request, started](const proto::system_info::DiagnosticsReport& report, const QString& error) {
         if (!collecting_ || !running_.contains(work)) return;
         work->request = nullptr;
         using R = proto::system_info::DiagnosticsReport;
@@ -366,8 +370,11 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
             if (report.status() == R::ACCESS_DENIED || report.status() == R::DISABLED || !request.channel()) { finish(work); return; }
         }
         if (request.channel() == 0 && report.status() == R::SUCCESS) {
+            QSet<uint32_t> queued_channels;
             for (uint32_t channel : report.event_channels()) {
                 if (channel < 1 || channel > 4 || !(report.enabled_modules() & common::diagnostics::channelModule(channel))) continue;
+                if (queued_channels.contains(channel)) continue;
+                queued_channels.insert(channel);
                 auto next = request; next.set_channel(channel); work->requests.enqueue(next);
             }
         } else if (report.more() && work->history && report.status() == R::SUCCESS) {
@@ -376,8 +383,13 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
                 auto next = request; next.set_before_record(report.next_before_record()); work->requests.prepend(next);
             } else work->failures.append(tr("Page limit or invalid cursor: history is incomplete"));
         }
-        // A short gap avoids continuously occupying the Host collector and the connection.
-        QTimer::singleShot(1100, this, [this, work]() { requestNext(work); });
+        if (work->requests.isEmpty()) { finish(work); return; }
+        // Display the snapshot without waiting for all event channels. Keep
+        // the committed report separate until this attempt finishes.
+        if (!request.channel()) rebuild();
+        // Space request starts, not the end of one and the start of the next.
+        const int remaining = int(qMax<qint64>(0, 1100 - started.elapsed()));
+        QTimer::singleShot(remaining, this, [this, work]() { requestNext(work); });
     }, this);
     work->request->begin();
 }
@@ -419,6 +431,17 @@ void DiagnosticWidget::finish(const std::shared_ptr<Work>& work) {
     // Avoid recursion when many records have missing credentials.
     QTimer::singleShot(0, this, [this]() { pump(); });
 }
+QJsonObject DiagnosticWidget::displayResult(const QString& key) const {
+    for (const auto& work : running_) {
+        if (work->target.key != key || work->pages.isEmpty()) continue;
+        QJsonObject preview;
+        preview.insert(QStringLiteral("pages"), work->pages);
+        preview.insert(QStringLiteral("reading_events"), true);
+        preview.insert(QStringLiteral("result"), tr("Reading Windows events…"));
+        return preview;
+    }
+    return results_.value(key);
+}
 void DiagnosticWidget::rebuild() {
     const QString current = computers_->currentItem() ? computers_->currentItem()->data(0, Qt::UserRole).toString() : QString();
     QSet<QString> selected;
@@ -433,7 +456,8 @@ void DiagnosticWidget::rebuild() {
     computers_->setUpdatesEnabled(false); computers_->clear();
     QTreeWidgetItem* restored_current = nullptr;
     for (const auto& target : targets_) {
-        const auto result = results_.value(target.key);
+        const auto result = displayResult(target.key);
+        const bool reading = result.value(QStringLiteral("reading_events")).toBool();
         const auto inventory = diagnosticInventory(result);
         const auto disk = diagnosticCheck(result, QStringLiteral("system_disk"));
         const auto antivirus = diagnosticCheck(result, QStringLiteral("antivirus"));
@@ -442,6 +466,7 @@ void DiagnosticWidget::rebuild() {
         if (result.value(QStringLiteral("showing_previous_observations")).toBool()) coverage = tr("Previous observations; latest request failed");
         else if (!result.isEmpty() && diagnosticIncomplete(result)) coverage = tr("Partial data; see collection details");
         if (result.value(QStringLiteral("permission_denied")).toBool()) coverage = tr("Router administrator access required");
+        if (reading) coverage = tr("Reading Windows events…");
         const auto bytes_total = checkBytes(disk, "total");
         const auto online = online_.value(target.key, target.online_state);
         auto* row = new DiagnosticComputerItem(computers_, {target.name, target.address,
@@ -455,7 +480,7 @@ void DiagnosticWidget::rebuild() {
             bytes_total ? diskName(disk) : tr("No data"), bytes_total ? displayBytes(bytes_total) : tr("No data"),
             bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
             diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
-            result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
+            reading ? QStringLiteral("…") : result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
             timestamp(diagnosticCollectedAt(result)), tr("No data"), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
         row->setIcon(Name, computerPresenceIcon(online));
@@ -474,7 +499,7 @@ void DiagnosticWidget::rebuild() {
             row->setData(Size, kSortValueRole, QVariant::fromValue<qulonglong>(bytes_total));
             row->setData(Free, kSortValueRole, QVariant::fromValue<qulonglong>(checkBytes(disk, "value")));
         }
-        if (!result.isEmpty()) row->setData(EventCount, kSortValueRole, diagnosticEvents(result).size());
+        if (!reading && !result.isEmpty()) row->setData(EventCount, kSortValueRole, diagnosticEvents(result).size());
         const auto collected = diagnosticCollectedAt(result);
         if (collected > 0) row->setData(Collected, kSortValueRole, collected);
         for (const auto& item : result.value(QStringLiteral("pages")).toArray()) {
@@ -519,10 +544,11 @@ void DiagnosticWidget::showDetails() {
     events_->clear(); checks_->clear(); protection_->clear(); details_->clear(); xml_->clear(); explanation_->clear();
     collection_details_->clear(); coverage_->clear();
     auto* selected = computers_->currentItem(); if (!selected) return;
-    const auto result = results_.value(selected->data(0, Qt::UserRole).toString());
+    const auto result = displayResult(selected->data(0, Qt::UserRole).toString());
     const auto inventory = diagnosticInventory(result);
     collection_details_->setPlainText(diagnosticDetails(result));
-    coverage_->setText(result.isEmpty() ? tr("Select computers and start a diagnostic check.") :
+    coverage_->setText(result.value(QStringLiteral("reading_events")).toBool() ? tr("Reading Windows events…") :
+        result.isEmpty() ? tr("Select computers and start a diagnostic check.") :
         tr("Received %1 events in %2 groups. %3").arg(diagnosticEvents(result).size()).arg(diagnosticGroupCount(result))
         .arg(diagnosticIncomplete(result) ? tr("Coverage is incomplete or observations are old; see collection details.") : tr("Only events retained by Windows for the requested period are available.")));
     for (const auto& check : diagnosticChecks(result)) {

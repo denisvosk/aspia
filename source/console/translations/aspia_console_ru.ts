@@ -2413,6 +2413,10 @@
     <message><source>Installed memory</source><translation>Установлено памяти</translation></message>
     <message><source>Usable memory; installed capacity is unavailable.</source><translation>Доступная память; установленный объём неизвестен.</translation></message>
     <message><source>Windows</source><translation>Windows</translation></message>
+    <message>
+        <source>Reading Windows events…</source>
+        <translation>Чтение журналов Windows…</translation>
+    </message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -3603,6 +3607,46 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>PID</source><translation>PID</translation></message>
     <message><source>Refresh the group. Network file handles and account names are collected on workstations. File servers are not queried.</source><translation>Обновите группу. Открытые сетевые файлы и имена учёток собираются на рабочих станциях. Файловые серверы не опрашиваются.</translation></message>
     <message><source>No local handle data received. Update Host or check collection details.</source><translation>Данные об открытых сетевых файлах не получены. Обновите Host или проверьте подробности сбора.</translation></message>
+    <message>
+        <source>Refresh files and accounts</source>
+        <translation>Обновить файлы и учётки</translation>
+    </message>
+    <message>
+        <source>Scan files now. Host may reuse account names for up to five minutes.</source>
+        <translation>Проверить открытые файлы сейчас. Host может использовать имена сетевых учёток до пяти минут.</translation>
+    </message>
+    <message>
+        <source>Read both files and account names again on each Host.</source>
+        <translation>Заново запросить открытые файлы и имена учёток на каждом компьютере.</translation>
+    </message>
+    <message>
+        <source>Remaining in original list: %1</source>
+        <translation>Осталось в исходном списке: %1</translation>
+    </message>
+    <message>
+        <source>Snapshot %1</source>
+        <translation>Снимок %1</translation>
+    </message>
+    <message>
+        <source>Previous snapshot %1</source>
+        <translation>Предыдущий снимок %1</translation>
+    </message>
+    <message>
+        <source>Received by Console: %1</source>
+        <translation>Получено консолью: %1</translation>
+    </message>
+    <message>
+        <source>Host: %1</source>
+        <translation>Время на компьютере: %1</translation>
+    </message>
+    <message>
+        <source>Account names at scan: %1 s old</source>
+        <translation>Возраст списка учёток на момент опроса: %1 с</translation>
+    </message>
+    <message>
+        <source>Snapshot expired; refresh the list</source>
+        <translation>Снимок устарел. Обновите список.</translation>
+    </message>
 </context>
 <context>
     <name>MonitoringWidget</name>

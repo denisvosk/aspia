@@ -5,7 +5,43 @@
 #include <QObject>
 #include <QCoreApplication>
 #include <algorithm>
+#include <utility>
 namespace console {
+bool resourceSameAuth(const client::Config& a,const client::Config& b) {
+    if(a.address_or_id!=b.address_or_id||a.port!=b.port||a.username!=b.username||a.password!=b.password||
+       a.router_config.has_value()!=b.router_config.has_value())return false;
+    if(!a.router_config)return true;
+    const auto& x=*a.router_config;const auto& y=*b.router_config;
+    return x.address==y.address&&x.port==y.port&&x.username==y.username&&x.password==y.password;
+}
+
+const NetworkResourceCache::Entry* NetworkResourceCache::find(const InventoryTarget& target) const {
+    const auto* entry=entries_.object(target.key);
+    return entry && resourceSameAuth(entry->config,target.config) ? entry : nullptr;
+}
+
+void NetworkResourceCache::retain(const QVector<InventoryTarget>& directory) {
+    QSet<QString> keep;
+    for(const auto& target:directory)
+        if(find(target))keep.insert(target.key);
+    for(const auto& key:entries_.keys())
+        if(!keep.contains(key))entries_.remove(key);
+}
+
+bool NetworkResourceCache::store(const InventoryTarget& target,Report report,qint64 received) {
+    // Limit both payload bytes and the number of small/empty entries.
+    const auto cost=report.ByteSizeLong()+4096;
+    if(cost>size_t(entries_.maxCost()))return false;
+    return entries_.insert(target.key,new Entry{target.config,std::move(report),{},received},int(cost));
+}
+
+void NetworkResourceCache::fail(const InventoryTarget& target,const QString& error,bool denied) {
+    auto* entry=entries_.object(target.key);
+    if(denied || !entry || !resourceSameAuth(entry->config,target.config)) {
+        entries_.insert(target.key,new Entry{target.config,{},error,0},4096);
+    } else entry->error=error;
+}
+
 QString networkLogin(const proto::system_info::NetworkAccount& a) {
     using Account=proto::system_info::NetworkAccount;
     // Display configured file-server accounts only. Even a verified SMB

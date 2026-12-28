@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <thread>
+#include <string>
 namespace base { class TaskRunner; }
 namespace host {
 int runNetworkResourcesCollectorProcess();
@@ -15,7 +16,9 @@ class NetworkResourcesCollector {
 public:
     explicit NetworkResourcesCollector(std::shared_ptr<base::TaskRunner> runner);
     ~NetworkResourcesCollector();
-    bool collect(const proto::system_info::NetworkResourcesRequest& request,
+    static void invalidateSnapshots();
+    bool collect(std::string router_operator, std::string host_user,
+                 const proto::system_info::NetworkResourcesRequest& request,
                  std::function<void(proto::system_info::NetworkResourcesReport)> callback);
 private:
     struct State;

@@ -802,6 +802,10 @@ message NetworkResourcesRequest {
     uint32 limit = 3;
     NetworkOpenFile close_file = 4;
     repeated string file_servers = 5; // Metadata filter only; never an RPC target. <=64 names, <=255 bytes/name.
+    // Opt into paging one read-only scan. An old Host simply ignores these.
+    bool page_snapshot = 6;
+    uint64 snapshot_id = 7; // Continuation pages only.
+    bool refresh_accounts = 8; // Bypass the short-lived account-name cache.
 }
 message NetworkResourcesReport {
     enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3;
@@ -817,6 +821,9 @@ message NetworkResourcesReport {
     bool accounts_available = 9;
     bool files_available = 10;
     bool local_handles = 11; // False on legacy server-side collectors.
+    uint64 snapshot_id = 12;
+    uint32 accounts_age_seconds = 13;
+    bool accounts_complete = 14; // Independent of partial file scans.
 }
 
 // Administrative command. The package source always comes from local Host settings.

@@ -79,6 +79,7 @@ list(APPEND SOURCE_HOST_CORE
     shadow_copies_acl.h
     network_resources_collector.cc
     network_resources_collector.h
+    network_resource_snapshot.h
     network_resources_windows.cc
     diagnostic_collector.cc
     diagnostic_collector.h

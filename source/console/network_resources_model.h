@@ -3,7 +3,28 @@
 #define CONSOLE_NETWORK_RESOURCES_MODEL_H
 #include "console/inventory_report.h"
 #include <QHash>
+#include <QCache>
 namespace console {
+// One address book owns the cache. An endpoint key alone does not identify
+// the authenticated connection; group and display names are only view state.
+bool resourceSameAuth(const client::Config& a,const client::Config& b);
+class NetworkResourceCache {
+public:
+    using Report=proto::system_info::NetworkResourcesReport;
+    struct Entry {
+        client::Config config;
+        Report report;
+        QString error;
+        qint64 received=0;
+    };
+    explicit NetworkResourceCache(int budget=32*1024*1024):entries_(budget){}
+    const Entry* find(const InventoryTarget& target) const;
+    void retain(const QVector<InventoryTarget>& directory);
+    bool store(const InventoryTarget& target,Report report,qint64 received);
+    void fail(const InventoryTarget& target,const QString& error,bool denied);
+private:
+    QCache<QString,Entry> entries_;
+};
 struct FileAccount {
     QString name;
     enum Source { None, Saved, Ambiguous } source=None;

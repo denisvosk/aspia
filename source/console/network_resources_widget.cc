@@ -38,15 +38,7 @@ using Report=proto::system_info::NetworkResourcesReport;
 using NetworkObject=proto::system_info::NetworkOpenFile;
 using Query=proto::system_info::NetworkResourcesRequest;
 constexpr int kMaxPages=32;
-constexpr qint64 kGroupBytes=32*1024*1024;
 QString text(const std::string& value){return QString::fromUtf8(value.data(),int(value.size()));}
-bool sameAuth(const client::Config& a,const client::Config& b) {
-    if(a.address_or_id!=b.address_or_id||a.port!=b.port||a.username!=b.username||a.password!=b.password||
-       a.router_config.has_value()!=b.router_config.has_value())return false;
-    if(!a.router_config)return true;
-    const auto& x=*a.router_config;const auto& y=*b.router_config;
-    return x.address==y.address&&x.port==y.port&&x.username==y.username&&x.password==y.password;
-}
 QString onlineText(int value){return value>0?QObject::tr("Online"):value==0?QObject::tr("Offline"):QObject::tr("Unknown");}
 class NetworkResourceItem final:public QTreeWidgetItem {
 public:
@@ -85,6 +77,10 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     auto* layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
     controls_=new QWidget(this);auto* buttons=new QHBoxLayout(controls_);buttons->setContentsMargins(0,0,0,0);
     refresh_=new QPushButton(tr("Refresh list"),controls_);stop_=new QPushButton(tr("Stop"),controls_);
+    force_button_=new QPushButton(tr("Refresh files and accounts"),controls_);
+    refresh_->setToolTip(tr("Scan files now. Host may reuse account names for up to five minutes."));
+    force_button_->setToolTip(tr("Read both files and account names again on each Host."));
+    progress_=new QLabel(controls_);
     auto* export_button=new QPushButton(tr("Export CSV"),controls_);
     auto* export_menu=new QMenu(export_button);
     export_menu->setToolTipsVisible(true);
@@ -92,7 +88,8 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     auto* export_matrix=export_menu->addAction(tr("Account matrix for group..."));
     export_matrix->setToolTip(tr("Observed file-server accounts by computer; this is not a permissions audit."));
     export_button->setMenu(export_menu);
-    for(auto* b:{refresh_,stop_,export_button}){b->setFixedHeight(28);buttons->addWidget(b);}buttons->addStretch();
+    for(auto* b:{refresh_,force_button_,stop_,export_button}){b->setFixedHeight(28);buttons->addWidget(b);}
+    buttons->addWidget(progress_);buttons->addStretch();
     stop_->setEnabled(false);layout->addWidget(controls_);
     auto* split=new QSplitter(Qt::Vertical,this);layout->addWidget(split);
     computers_=new QTreeWidget(split);prepareTree(computers_);
@@ -140,7 +137,8 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
                 connect(a,&QAction::toggled,this,[tree,i](bool show){tree->setColumnHidden(i,!show);});}
             menu.exec(tree->header()->mapToGlobal(point));});
     }
-    connect(refresh_,&QPushButton::clicked,this,&NetworkResourcesWidget::refresh);
+    connect(refresh_,&QPushButton::clicked,this,[this](){refresh();});
+    connect(force_button_,&QPushButton::clicked,this,[this](){refresh(true);});
     connect(stop_,&QPushButton::clicked,this,[this](){stop();showDetails();});
     connect(export_list,&QAction::triggered,this,&NetworkResourcesWidget::exportCsv);
     connect(export_matrix,&QAction::triggered,this,&NetworkResourcesWidget::exportAccountsMatrix);
@@ -171,71 +169,151 @@ QVector<InventoryTarget> NetworkResourcesWidget::queryTargets()const {
     return targets_;
 }
 void NetworkResourcesWidget::setDirectoryTargets(QVector<InventoryTarget> targets) {
-    bool auth_changed=false;
-    for(const auto& t:targets)for(const auto& old:directory_targets_)if(t.key==old.key&&!sameAuth(t.config,old.config)){auth_changed=true;break;}
-    if(auth_changed){stop();reports_.clear();errors_.clear();}
-    directory_targets_=std::move(targets);rebuild();
+    // A group change updates the visible subset only. Stop a running sweep if
+    // an original destination was removed or its connection credentials changed.
+    QMultiHash<QString,const InventoryTarget*> by_key;
+    for(const auto& t:targets)by_key.insert(t.key,&t);
+    auto valid=[&](const InventoryTarget& t) {
+        for(auto* candidate:by_key.values(t.key))
+            if(resourceSameAuth(candidate->config,t.config))return true;
+        return false;
+    };
+    bool cancel=false;
+    for(const auto& t:qAsConst(pending_))if(!valid(t))cancel=true;
+    for(const auto& work:qAsConst(running_))if(!valid(work->target))cancel=true;
+    if(cancel)stop();
+    cache_.retain(targets);
+    directory_targets_=std::move(targets);
 }
 
 void NetworkResourcesWidget::setTargets(QVector<InventoryTarget> targets) {
-    bool changed=targets.size()!=targets_.size();
-    for(const auto& t:targets){
-        const auto old=std::find_if(targets_.cbegin(),targets_.cend(),[&](const auto& prior){return prior.key==t.key;});
-        if(old==targets_.cend()||!sameAuth(t.config,old->config)){changed=true;break;}
+    QStringList keys;
+    for(const auto& t:targets)keys.append(t.key);
+    keys.sort();
+    const auto key=keys.join(QLatin1Char('/'));
+    if(group_key_!=key) {
+        if(!group_key_.isEmpty())
+            views_.insert(group_key_,new View{selectedKey(),server_filter_->currentData().toString(),
+                                              search_->text(),selected_scope_->isChecked()});
+        group_key_=key;
+        const auto* view=views_.object(key);
+        restore_selected_=view?view->selected:QString();
+        restore_server_=view?view->server:QString();
+        const QSignalBlocker search_block(search_),group_block(group_scope_),single_block(selected_scope_),filter_block(server_filter_);
+        search_->setText(view?view->search:QString());
+        (view && view->single?selected_scope_:group_scope_)->setChecked(true);
+        server_filter_->setCurrentIndex(0);
     }
-    if(changed){stop();reports_.clear();errors_.clear();}
-    targets_=std::move(targets);rebuild();
+    targets_=std::move(targets);
+    rebuild();
 }
 void NetworkResourcesWidget::selectEndpoint(const QString& key){for(int i=0;i<computers_->topLevelItemCount();++i){auto* item=computers_->topLevelItem(i);if(item->data(0,Qt::UserRole).toString()==key){computers_->setCurrentItem(item);return;}}}
 void NetworkResourcesWidget::setEndpointIdentity(const QString& key,const QString& name,const QStringList& addresses) {
-    for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==key){t.local_name=name;t.local_addresses=addresses;break;}rebuild();
+    // These fields are consumed at export, not by the visible rows.
+    for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==key){
+        t.local_name=name;t.local_addresses=addresses;
+    }
 }
-void NetworkResourcesWidget::setEndpointStatus(const QString& key,int state){for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==key){t.online_state=state;break;}rebuild();}
-void NetworkResourcesWidget::stop(){collecting_=false;pending_.clear();for(auto& w:running_)if(w->request)delete w->request.data();running_.clear();
-    refresh_->setEnabled(true);stop_->setEnabled(false);}
-void NetworkResourcesWidget::refresh(){if(collecting_)return;collecting_=true;pending_.clear();
-    for(const auto& t:queryTargets())if(t.online_state!=0)pending_.enqueue(t);
-    refresh_->setEnabled(false);stop_->setEnabled(true);pump();}
-void NetworkResourcesWidget::pump(){while(collecting_&&running_.size()<2&&!pending_.isEmpty()) {
-    auto w=std::make_shared<Work>();w->target=pending_.dequeue();running_.push_back(w);next(w);}
-    if(running_.isEmpty()&&pending_.isEmpty()){collecting_=false;refresh_->setEnabled(true);stop_->setEnabled(false);rebuild();}}
+void NetworkResourcesWidget::setEndpointStatus(const QString& key,int state){
+    bool changed=false;
+    for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==key){
+        if(list==&targets_ && t.online_state!=state)changed=true;
+        t.online_state=state;
+    }
+    if(!changed)return;
+    const auto icon=computerPresenceIcon(state);
+    for(auto* tree:{computers_,files_,accounts_}) {
+        const QSignalBlocker blocker(tree);
+        const bool sorted=tree==computers_ && tree->isSortingEnabled() && tree->sortColumn()==2;
+        if(sorted)tree->setSortingEnabled(false);
+        for(int i=0;i<tree->topLevelItemCount();++i) {
+            auto* item=tree->topLevelItem(i);
+            if(item->data(0,Qt::UserRole).toString()!=key)continue;
+            item->setIcon(0,icon);
+            if(tree==computers_)item->setText(2,onlineText(state));
+        }
+        if(sorted)tree->setSortingEnabled(true);
+    }
+}
+void NetworkResourcesWidget::stop(){
+    collecting_=false;pending_.clear();
+    for(auto& w:running_)if(w->request)delete w->request.data();
+    running_.clear();progress_->clear();
+    refresh_->setEnabled(true);force_button_->setEnabled(true);stop_->setEnabled(false);
+}
+void NetworkResourcesWidget::refresh(bool force){
+    if(collecting_)return;
+    collecting_=true;force_=force;pending_.clear();
+    const auto selected=selectedKey();
+    QSet<QString> queued;
+    for(const auto& t:queryTargets())if(t.online_state!=0 && !queued.contains(t.key)) {
+        queued.insert(t.key);
+        if(t.key==selected)pending_.prepend(t);else pending_.enqueue(t);
+    }
+    refresh_->setEnabled(false);force_button_->setEnabled(false);stop_->setEnabled(true);pump();
+}
+void NetworkResourcesWidget::pump(){
+    while(collecting_&&running_.size()<2&&!pending_.isEmpty()) {
+        auto w=std::make_shared<Work>();w->target=pending_.dequeue();running_.push_back(w);next(w);
+    }
+    if(running_.isEmpty()&&pending_.isEmpty())stop();
+    else progress_->setText(tr("Remaining in original list: %1").arg(running_.size()+pending_.size()));
+}
 void NetworkResourcesWidget::next(const std::shared_ptr<Work>& work) {
     Query request;request.set_cursor(work->cursor);request.set_limit(128);
+    request.set_page_snapshot(true);
+    request.set_snapshot_id(work->report.snapshot_id());
+    request.set_refresh_accounts(force_ && !work->cursor);
     work->request=new NetworkResourcesRequest(work->target.config,request,[this,work](const Report& report,const QString& error){
         work->request=nullptr;++work->pages;
-        if(error.isEmpty()&&(report.status()==Report::SUCCESS||report.status()==Report::PARTIAL)) {
-            if(!work->cursor){work->report=report;errors_.remove(work->target.key);
+        const bool changed_page=work->cursor && report.snapshot_id()!=work->report.snapshot_id();
+        if(!changed_page && error.isEmpty() && (report.status()==Report::SUCCESS||report.status()==Report::PARTIAL)) {
+            if(!work->cursor){work->report=report;
                 if(!report.local_handles()) {work->report.clear_files();work->report.set_files_available(false);
                     work->report.set_status(Report::PARTIAL);work->report.add_notes("Update Host to collect local outgoing network file handles");}}
 
             else {for(const auto& file:report.files()) {
                     if(!report.local_handles())continue;
-                    bool exists=false;for(const auto& prior:work->report.files())if(prior.backend()==file.backend()&&prior.id()==file.id()){exists=true;break;}
+                    bool exists=false;
+                    if(!report.snapshot_id())for(const auto& prior:work->report.files())
+                        if(prior.backend()==file.backend()&&prior.id()==file.id()){exists=true;break;}
                     if(!exists)*work->report.add_files()=file;
                 }
                 if(report.status()==Report::PARTIAL)work->report.set_status(Report::PARTIAL);}
             if(report.local_handles()&&report.more()&&report.next_cursor()>work->cursor&&work->pages<kMaxPages&&work->report.ByteSizeLong()<4*1024*1024){
                 work->cursor=report.next_cursor();next(work);return;}
             if(report.more()){work->report.set_status(Report::PARTIAL);work->report.add_notes("File list stopped at the bounded page limit");}
-            reports_[work->target.key]=work->report;
-            for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==work->target.key){t.online_state=1;if(!report.computer_name().empty())t.local_name=text(report.computer_name());break;}
-        } else {errors_[work->target.key]=error.isEmpty()?networkResourceStatus(report.status()):error;
-            // An authorization failure must not retain data from an earlier authorized refresh.
-            // Other refresh failures retain the visible snapshot, marked stale and not closable.
-            if(report.status()==Report::ACCESS_DENIED)reports_.remove(work->target.key);}
-        qint64 bytes=0;for(auto i=reports_.cbegin();i!=reports_.cend();++i)bytes+=qint64(i.value().ByteSizeLong());
-        if(bytes>kGroupBytes){reports_.remove(work->target.key);errors_[work->target.key]=tr("Group result limit reached; select a smaller group");}
-        running_.removeOne(work);rebuild();pump();
+            if(!cache_.store(work->target,std::move(work->report),QDateTime::currentSecsSinceEpoch()))
+                cache_.fail(work->target,tr("Group result limit reached; select a smaller group"),false);
+            for(auto* list:{&targets_,&directory_targets_})for(auto& t:*list)if(t.key==work->target.key){
+                t.online_state=1;if(!report.computer_name().empty())t.local_name=text(report.computer_name());break;
+            }
+        } else {
+            const bool denied=report.status()==Report::ACCESS_DENIED;
+            const auto reason=!error.isEmpty()?error:denied?networkResourceStatus(report.status()):
+                (changed_page || report.status()==Report::STALE)?tr("Snapshot expired; refresh the list"):networkResourceStatus(report.status());
+            cache_.fail(work->target,reason,denied);
+        }
+        running_.removeOne(work);
+        if(std::any_of(targets_.cbegin(),targets_.cend(),[&](const auto& t){return t.key==work->target.key;}))
+            rebuild();
+        pump();
     },this);work->request->begin();
 }
 void NetworkResourcesWidget::rebuild(){
-    const auto selected=selectedKey();QSignalBlocker block(computers_);
+    const auto selected=restore_selected_.isEmpty()?selectedKey():restore_selected_;
+    restore_selected_.clear();QSignalBlocker block(computers_);
     const int scroll_y=computers_->verticalScrollBar()->value(),scroll_x=computers_->horizontalScrollBar()->value();
     const bool sorted=computers_->isSortingEnabled();computers_->setSortingEnabled(false);computers_->clear();
+    QSet<QString> servers;
+    const Report empty;
     for(const auto& t:targets_){auto* item=new NetworkResourceItem(computers_);item->setData(0,Qt::UserRole,t.key);
         item->setText(0,t.name);item->setText(1,t.host_id?QString::number(t.host_id):t.address);item->setText(2,onlineText(t.online_state));
         item->setIcon(0,computerPresenceIcon(t.online_state));
-        const auto r=reports_.value(t.key);QStringList accounts;
+        const auto* entry=cache_.find(t);
+        const auto& r=entry?entry->report:empty;
+        for(const auto& file:r.files())servers.insert(text(file.server()));
+        QStringList accounts;
         const auto view=networkFileView(r,show_all_->isChecked());
         QString counts=QStringLiteral("%1 / %2").arg(view.files).arg(view.folders);
         if(view.launches)counts+=tr(" + %1 at launch").arg(view.launches);
@@ -245,21 +323,36 @@ void NetworkResourcesWidget::rebuild(){
         for(const auto& a:r.accounts()) {
             const auto login=networkLogin(a);
             if(login.isEmpty())continue;
+            servers.insert(QString::fromStdString(common::network_resources::fileServerIdentity(a.server())));
             const QString pair=text(a.server())+QStringLiteral(" / ")+login;
             if(!accounts.contains(pair,Qt::CaseInsensitive))accounts.push_back(pair);
         }
         item->setText(4,accounts.join(QStringLiteral("; ")));item->setToolTip(4,accounts.join('\n'));
-        item->setText(5,errors_.contains(t.key)?errors_.value(t.key):r.collected_at()?networkResourceStatus(r.status())+QStringLiteral(" ")+QDateTime::fromSecsSinceEpoch(r.collected_at()).toString("HH:mm:ss"):tr("Not checked"));
+        QString status=tr("Not checked");
+        if(entry && entry->received) {
+            const auto time=QDateTime::fromSecsSinceEpoch(entry->received).toString("dd.MM.yyyy HH:mm:ss");
+            status=tr("Snapshot %1").arg(time)+QStringLiteral(" · ")+networkResourceStatus(r.status());
+            QString tip=tr("Received by Console: %1").arg(time);
+            if(r.collected_at())tip+=QLatin1Char('\n')+tr("Host: %1").arg(
+                QDateTime::fromSecsSinceEpoch(r.collected_at()).toString("dd.MM.yyyy HH:mm:ss"));
+            if(r.accounts_age_seconds())tip+=QLatin1Char('\n')+
+                tr("Account names at scan: %1 s old").arg(r.accounts_age_seconds());
+            if(!entry->error.isEmpty()){
+                status=tr("Previous snapshot %1").arg(time);
+                tip+=QLatin1Char('\n')+entry->error;
+            }
+            item->setToolTip(5,tip);
+        } else if(entry)status=entry->error;
+        item->setText(5,status);
         if(t.key==selected)computers_->setCurrentItem(item);
     }
     computers_->setSortingEnabled(sorted);
     computers_->verticalScrollBar()->setValue(scroll_y);computers_->horizontalScrollBar()->setValue(scroll_x);
-    QSignalBlocker filter_block(server_filter_);const auto server=server_filter_->currentData().toString();server_filter_->clear();server_filter_->addItem(tr("All servers"),QString());
-    QSet<QString> servers;
-    for(auto report=reports_.cbegin();report!=reports_.cend();++report) {
-        for(const auto& file:report->files())servers.insert(text(file.server()));
-        for(const auto& account:report->accounts())servers.insert(QString::fromStdString(common::network_resources::fileServerIdentity(account.server())));
-    }
+    if(!computers_->currentItem() && selected_scope_->isChecked() && computers_->topLevelItemCount())
+        computers_->setCurrentItem(computers_->topLevelItem(0));
+    QSignalBlocker filter_block(server_filter_);
+    const auto server=restore_server_.isEmpty()?server_filter_->currentData().toString():restore_server_;
+    restore_server_.clear();server_filter_->clear();server_filter_->addItem(tr("All servers"),QString());
     auto names=servers.values();names.removeAll(QString());names.sort(Qt::CaseInsensitive);
     for(const auto& name:names)server_filter_->addItem(name,name);
     const int index=server_filter_->findData(server);server_filter_->setCurrentIndex(index<0?0:index);showDetails();
@@ -274,19 +367,23 @@ void NetworkResourcesWidget::showDetails(){
     files_->clear();accounts_->clear();const auto selected=selectedKey();const auto filter=search_->text().trimmed();
     const auto server_filter=server_filter_->currentData().toString();const bool selected_only=selected_scope_->isChecked();
     int launch_count=0,file_count=0,folder_count=0,unknown_count=0,available_servers=0;bool cached_files=false;QSet<QString> notices;
+    QString selected_error;
     for(const auto& source:queryTargets()) {
-        if(!reports_.contains(source.key))continue;const auto& report=reports_[source.key];
+        if(selected_only && source.key!=selected)continue;
+        const auto* entry=cache_.find(source);
+        if(!entry)continue;
+        if(selected_only)selected_error=entry->error;
+        if(!entry->received)continue;
+        const auto& report=entry->report;
         if(report.files_available())++available_servers;
-        if(report.files_available()&&errors_.contains(source.key)){
-            cached_files=true;notices.insert(source.name+QStringLiteral(": ")+errors_.value(source.key));
-        }
-        if((!selected_only||selected==source.key)&&!errors_.contains(source.key))for(const auto& note:report.notes())notices.insert(text(note));
+        if(!entry->error.isEmpty()){
+            cached_files=true;notices.insert(source.name+QStringLiteral(": ")+entry->error);
+        } else for(const auto& note:report.notes())notices.insert(text(note));
         const auto view=networkFileView(report,show_all_->isChecked());
         for(int index:view.rows) {
             const auto& file=report.files(index);
             if(!report.local_handles() || (!server_filter.isEmpty()&&server_filter!=text(file.server())))continue;
             const auto key=source.key;
-            if(selected_only&&key!=selected)continue;
             const bool is_file=file.object_kind()==NetworkObject::REGULAR_FILE;
             const bool is_folder=file.object_kind()==NetworkObject::FOLDER;
             const bool launch=is_folder&&!file.launch_path().empty();
@@ -312,8 +409,6 @@ void NetworkResourcesWidget::showDetails(){
             if(launch)item->setToolTip(5,tr("Document at launch. The current document may have changed."));
             item->setToolTip(6,(is_file||launch)?filename:is_folder?tr("Only the folder handle is known. The application may have closed the file after reading it."):tr("Unknown type: %1. Older Hosts do not report the type.").arg(1));
         }
-        if(selected_only&&source.key!=selected)continue;
-        if(!selected_only&&std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& t){return t.key==source.key;}))continue;
         for(const auto& account:report.accounts()) {
             const auto login=networkLogin(account);
             if(login.isEmpty())continue;
@@ -328,7 +423,7 @@ void NetworkResourcesWidget::showDetails(){
     if(launch_count)summary+=tr(" At launch: %1.").arg(launch_count);
     if(!available_servers)summary+=QStringLiteral(" ")+tr("No local handle data received. Update Host or check collection details.");
     if(cached_files)summary+=QStringLiteral(" ")+tr("Some file lists are cached after a failed refresh.");
-    if(selected_only&&errors_.contains(selected))summary+=QStringLiteral(" ")+errors_[selected];
+    if(!selected_error.isEmpty())summary+=QStringLiteral(" ")+selected_error;
     auto list=notices.values();details_->setText(summary);details_->setToolTip(list.join('\n'));
     files_->setSortingEnabled(files_sorted);accounts_->setSortingEnabled(accounts_sorted);
     files_->verticalScrollBar()->setValue(scroll_y);files_->horizontalScrollBar()->setValue(scroll_x);
@@ -337,13 +432,14 @@ void NetworkResourcesWidget::fileMenu(const QPoint& position){auto* item=files_-
     if(!item->isSelected()){files_->clearSelection();item->setSelected(true);files_->setCurrentItem(item,0,QItemSelectionModel::NoUpdate);}
     const auto key=item->data(0,Qt::UserRole).toString();
     proto::system_info::NetworkOpenFile file;if(!file.ParseFromString(item->data(0,Qt::UserRole+2).toByteArray().toStdString()))return;
+    const auto full_path=item->text(4);
     const QString copy_text=item->text(0)+QStringLiteral("\n")+text(file.client())+QStringLiteral("\n")+text(file.user())+QStringLiteral("\n")+item->text(3)+QStringLiteral("\n")+item->text(4);
     QMenu menu(this);auto* connect_action=menu.addAction(tr("Connect to computer"));connect_action->setEnabled(!key.isEmpty());
     auto* locate=menu.addAction(tr("Select computer"));locate->setEnabled(!key.isEmpty());auto* path_only=menu.addAction(tr("Copy full path"));auto* copy=menu.addAction(tr("Copy computer, account and path"));
     auto* chosen=menu.exec(files_->viewport()->mapToGlobal(position));
     if(chosen==connect_action)emit connectRequested(key);
     else if(chosen==locate){selectEndpoint(key);emit endpointSelected(key);}
-    else if(chosen==path_only)QApplication::clipboard()->setText(item->text(4));
+    else if(chosen==path_only)QApplication::clipboard()->setText(full_path);
     else if(chosen==copy)QApplication::clipboard()->setText(copy_text);
 }
 void NetworkResourcesWidget::exportCsv(){auto* tree=detail_tabs_->currentIndex()==0?files_:accounts_;const auto path=QFileDialog::getSaveFileName(this,tr("Export network resources"),detail_tabs_->currentIndex()==0?QStringLiteral("network-files.csv"):QStringLiteral("network-accounts.csv"),QStringLiteral("CSV (*.csv)"));if(path.isEmpty())return;
@@ -354,16 +450,28 @@ void NetworkResourcesWidget::exportCsv(){auto* tree=detail_tabs_->currentIndex()
 }
 void NetworkResourcesWidget::exportAccountsMatrix(){
     QVector<InventoryTarget> servers;QSet<QString> seen;
-    for(auto report=reports_.cbegin();report!=reports_.cend();++report)for(const auto& account:report->accounts()) {
-        if(networkLogin(account).isEmpty())continue;
-        const auto name=QString::fromStdString(common::network_resources::fileServerIdentity(account.server()));
-        if(name.isEmpty()||seen.contains(name))continue;
-        seen.insert(name);InventoryTarget server;server.key=name;server.name=name;server.local_name=name;server.address=name;
-        server.local_addresses.push_back(name);servers.push_back(server);
+    QHash<QString,Report> reports;
+    QHash<QString,QString> errors;
+    for(const auto& t:targets_) {
+        const auto* entry=cache_.find(t);
+        if(!entry)continue;
+        if(!entry->error.isEmpty())errors.insert(t.key,entry->error);
+        if(!entry->received)continue;
+        auto& row=reports[t.key];
+        row.set_status(entry->report.status());
+        row.set_accounts_available(entry->report.accounts_available());
+        row.mutable_accounts()->CopyFrom(entry->report.accounts());
+        for(const auto& account:row.accounts()) {
+            if(networkLogin(account).isEmpty())continue;
+            const auto name=QString::fromStdString(common::network_resources::fileServerIdentity(account.server()));
+            if(name.isEmpty()||seen.contains(name))continue;
+            seen.insert(name);InventoryTarget server;server.key=name;server.name=name;server.local_name=name;server.address=name;
+            server.local_addresses.push_back(name);servers.push_back(server);
+        }
     }
     std::sort(servers.begin(),servers.end(),[](const auto& a,const auto& b){return a.key<b.key;});
+    const auto matrix=networkAccountsMatrix(targets_,servers,reports,errors);
     const auto path=QFileDialog::getSaveFileName(this,tr("Export account matrix"),QStringLiteral("network-account-matrix.csv"),QStringLiteral("CSV (*.csv)"));if(path.isEmpty())return;
-    const auto matrix=networkAccountsMatrix(targets_,servers,reports_,errors_);
     QSaveFile out(path);if(!out.open(QIODevice::WriteOnly)){QMessageBox::warning(this,tr("Export failed"),out.errorString());return;}
     const auto bytes=networkAccountsMatrixCsv(matrix);
     if(out.write(bytes)!=bytes.size()||!out.commit())QMessageBox::warning(this,tr("Export failed"),out.errorString());

@@ -224,10 +224,10 @@ void ClientSessionSystemInfo::onNetworkResourcesRequest(const proto::system_info
     network_inflight_ = true;
     last_network_request_ = std::chrono::steady_clock::now();
     authorizeAdministrativeAccess([this, query, send](bool allowed) {
-        if (!allowed) { Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
-        if (network_resources_.collect(query, [this, query, send](Report report) mutable {
+        if (!allowed) { NetworkResourcesCollector::invalidateSnapshots(); Report report; report.set_status(Report::ACCESS_DENIED); send(std::move(report)); return; }
+        if (network_resources_.collect(routerOperatorName(), userName(), query, [this, send](Report report) mutable {
             authorizeAdministrativeAccess([send, report = std::move(report)](bool allowed) mutable {
-                if (!allowed) { report.Clear(); report.set_status(Report::ACCESS_DENIED); }
+                if (!allowed) { NetworkResourcesCollector::invalidateSnapshots(); report.Clear(); report.set_status(Report::ACCESS_DENIED); }
                 send(std::move(report));
             });
         })) return;

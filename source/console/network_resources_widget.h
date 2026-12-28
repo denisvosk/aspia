@@ -1,7 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef CONSOLE_NETWORK_RESOURCES_WIDGET_H
 #define CONSOLE_NETWORK_RESOURCES_WIDGET_H
-#include "console/inventory_report.h"
+#include "console/network_resources_model.h"
 #include <QWidget>
 #include <QHash>
 #include <QPointer>
@@ -34,7 +34,7 @@ signals:
 private:
     struct Work {InventoryTarget target;uint32_t cursor=0;int pages=0;
         proto::system_info::NetworkResourcesReport report;QPointer<NetworkResourcesRequest> request;};
-    void refresh();
+    void refresh(bool force=false);
     void pump();
     void next(const std::shared_ptr<Work>& work);
     void rebuild();
@@ -46,11 +46,16 @@ private:
     QString selectedKey()const;
     const InventoryTarget* target(const QString& key)const;
     QVector<InventoryTarget> targets_, directory_targets_;
-    QHash<QString,proto::system_info::NetworkResourcesReport> reports_;
-    QHash<QString,QString> errors_;
+    NetworkResourceCache cache_;
+    struct View {QString selected,server,search;bool single=false;};
+    QCache<QString,View> views_{32};
+    QString group_key_;
+    QString restore_selected_,restore_server_;
+    QPushButton* force_button_=nullptr;
+    QLabel* progress_=nullptr;
     QQueue<InventoryTarget> pending_;
     QVector<std::shared_ptr<Work>> running_;
-    bool collecting_=false;
+    bool collecting_=false,force_=false;
     QWidget* controls_=nullptr;
     QTabWidget* detail_tabs_=nullptr;
     QTreeWidget* computers_=nullptr;
