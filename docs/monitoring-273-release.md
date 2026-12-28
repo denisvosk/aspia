@@ -8,13 +8,29 @@ clipboard behavior, website layout and the production update feed are unchanged.
 
 ## Deployment and access
 
-Update Router first, then Console and Host. The existing transport and ports are
-used. An old Router or a direct connection cannot authorize diagnostic/monitoring
+The compatibility floor for ordinary connections is Aspia 2.7.0. Router, Relay,
+Host, Client and Console must remain independently upgradable. Upgrading Router
+first is only a recommendation for enabling new monitoring features. The
+existing transport and ports are used. An old Router or a direct connection cannot authorize diagnostic/monitoring
 reads. The Router maintenance compatibility fix negotiates the advertised 2.7
 protocol version for older 2.7 peers without granting new permissions. Version-selection
 helper tests cover this rule; opening Router management with an actual old 2.7.2
 Console still needs Windows acceptance. Compatibility across other version families
 is not claimed.
+
+Additive changes only: keep old message fields, types, enum numbers and defaults.
+Enable new behavior only after support has been established. Missing authorization
+is never a positive grant. The wire test runs offline against the 16 original
+schema files in `ci/compat-270` (upstream-2.7, commit
+`488a77e13dc0c0ee07e4a6838e6ae400ae0c1c7f`). Do not regenerate them from HEAD.
+Run `python ci/test-live-status-wire.py` with grpcio-tools installed.
+
+Wire checks do not replace mixed-version acceptance. Test each old/new
+Router + Relay pairing with both Host versions, from both standalone Client and
+Console versions. Verify registration, same ID after reconnect, status, relay
+connection, first frame, input, disconnect and refused password. Also open Router
+management in the old Console. Unsupported monitoring must leave ordinary
+desktop access usable. Use a test address book and check old entries after saving.
 
 Administrative reads require normal Host authentication with System information
 session rights **and** current Router administrator authorization. Router issues a

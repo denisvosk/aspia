@@ -10,6 +10,7 @@ import tempfile
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
 root = pathlib.Path(__file__).resolve().parents[1]
+subprocess.run([sys.executable, str(root / "ci/test-wire-270.py")], check=True)
 with tempfile.TemporaryDirectory() as tmp:
     descriptor = pathlib.Path(tmp) / 'schema.pb'
     subprocess.run([sys.executable, '-m', 'grpc_tools.protoc',
