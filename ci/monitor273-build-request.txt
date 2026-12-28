@@ -22,3 +22,5 @@ Include confirmed Aspia provenance coloring and bounded group-preserving diagnos
 Request 14: Fix the diagnosed Console link failure: restore NetworkResourcesWidget::selectedKey removed with retired server controls. No feature or matrix expansion; rebuild the corrected x86/x64 delivery with existing gates.
 
 Request 15: Build 2.7.3 x86/x64 with the SMB login, network document path and shadow copy browsing fixes from 7111d8bf. Keep existing verification and packaging gates.
+
+Request 16: Build the general Host, Console and Router 2.7.3 x86/x64 packages with saved network account matching from c0f568d4. Keep all existing tests and upgrade gates; no experimental driver or pilot components. Draft only.
