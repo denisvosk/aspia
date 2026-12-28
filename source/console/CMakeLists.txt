@@ -32,6 +32,8 @@ list(APPEND SOURCE_CONSOLE
     monitoring_widget.cc
     monitoring_widget.h
     timeline_view.h
+    traffic_log.h
+    traffic_meter_display.h
     address_book_dialog.cc
     address_book_dialog.h
     address_book_dialog.ui
@@ -78,6 +80,7 @@ list(APPEND SOURCE_CONSOLE
     computer_item.cc
     computer_item.h
     computer_visual.h
+    network_intervals.h
     network_plot.h
     computer_mime_data.h
     computer_tree.cc

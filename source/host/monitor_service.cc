@@ -1,7 +1,9 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/monitor_service.h"
+#include "host/meter_history.h"
 #include "proto/common.pb.h"
 #include "base/logging.h"
+#include "base/version.h"
 #include "build/build_config.h"
 #include "common/monitor_journal.h"
 #include "common/monitor_clock.h"
@@ -26,6 +28,8 @@
 #include <Windows.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <psapi.h>
+#include <tlhelp32.h>
 #include <netioapi.h>
 #include <wtsapi32.h>
 #endif
@@ -47,7 +51,10 @@ QByteArray unprotect(const QByteArray& data) {
 uint64_t fileTicks(FILETIME t){return (uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime;}
 struct Counters {
     uint64_t idle=0,kernel=0,user=0;
-    bool cpu=false;
+    bool cpu=false,io=false;
+    uint64_t read_bytes=0,write_bytes=0,thread_tick=0;
+    DWORD threads=0;
+    uint64_t host_cpu=0,host_total=0;
     std::map<uint64_t,std::pair<uint64_t,uint64_t>> network;
 };
 Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
@@ -59,13 +66,55 @@ Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
             const auto total=k-previous.kernel+u-previous.user, waiting=i-previous.idle;
             if(total && waiting<=total) {out.set_cpu_known(true);out.set_cpu_permille(uint32_t((total-waiting)*1000/total));out.set_cpu_peak_permille(out.cpu_permille());}
         }
+        FILETIME creation{},exit_time{},process_kernel{},process_user{};
+        if(GetProcessTimes(GetCurrentProcess(),&creation,&exit_time,&process_kernel,&process_user)){
+            const auto used=fileTicks(process_kernel)+fileTicks(process_user);
+            if(previous.host_total && k+u>previous.host_total && used>=previous.host_cpu){
+                const double ratio=double(used-previous.host_cpu)/double(k+u-previous.host_total);
+                out.mutable_meter()->set_host_cpu_known(true);
+                out.mutable_meter()->set_host_cpu_milli_percent(uint32_t(std::min(1.,ratio)*100000.+.5));
+            }
+            previous.host_total=k+u;previous.host_cpu=used;
+        }else previous.host_total=0;
         previous.idle=i;previous.kernel=k;previous.user=u;previous.cpu=true;
+    }else{previous.cpu=false;previous.host_total=0;}
+    auto* meter=out.mutable_meter();
+    PROCESS_MEMORY_COUNTERS_EX process{};
+    if(GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process),sizeof(process))){
+        meter->set_host_memory_kib(uint32_t(process.WorkingSetSize/1024));
+        meter->set_host_private_kib(uint32_t(process.PrivateUsage/1024));
     }
+    DWORD handles=0;
+    if(GetProcessHandleCount(GetCurrentProcess(),&handles))meter->set_host_handles(handles);
+    IO_COUNTERS io{};
+    if(GetProcessIoCounters(GetCurrentProcess(),&io)){
+        if(previous.io && io.ReadTransferCount>=previous.read_bytes && io.WriteTransferCount>=previous.write_bytes){
+            meter->set_io_known(true);
+            meter->set_host_read_bytes(io.ReadTransferCount-previous.read_bytes);
+            meter->set_host_write_bytes(io.WriteTransferCount-previous.write_bytes);
+        }
+        previous.io=true;previous.read_bytes=io.ReadTransferCount;previous.write_bytes=io.WriteTransferCount;
+    }else previous.io=false;
+    // Windows 7 has no GetProcessThreadCount. Read only this service's count once per minute.
+    if(!previous.thread_tick || out.uptime_ms()-previous.thread_tick>=60000){
+        previous.thread_tick=out.uptime_ms();previous.threads=0;
+        HANDLE processes=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+        if(processes!=INVALID_HANDLE_VALUE){
+            PROCESSENTRY32W entry{};entry.dwSize=sizeof(entry);
+            const auto pid=GetCurrentProcessId();
+            if(Process32FirstW(processes,&entry))do{
+                if(entry.th32ProcessID==pid){previous.threads=entry.cntThreads;break;}
+            }while(Process32NextW(processes,&entry));
+            CloseHandle(processes);
+        }
+    }
+    meter->set_host_threads(previous.threads);
+    SYSTEM_INFO machine{};GetNativeSystemInfo(&machine);
+    meter->set_logical_processors(machine.dwNumberOfProcessors);
     MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);
     if(GlobalMemoryStatusEx(&memory)){out.set_ram_total(memory.ullTotalPhys);out.set_ram_used(memory.ullTotalPhys-memory.ullAvailPhys);}
     PMIB_IF_TABLE2 table=nullptr;std::map<uint64_t,std::pair<uint64_t,uint64_t>> network;
     if(GetIfTable2(&table)==NO_ERROR && table) {
-        out.set_network_known(!previous.network.empty());
         for(ULONG j=0;j<table->NumEntries && out.network_size()<32;++j) {
             const auto& row=table->Table[j];
             // Physical connected Ethernet/Wi-Fi only: avoid VPN/virtual double counting.
@@ -77,10 +126,13 @@ Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
             auto* item=out.add_network();item->set_adapter(id);
             item->set_name(QString::fromWCharArray(row.Alias).toUtf8().toStdString());
             item->set_rx_bytes(row.InOctets-old->second.first);item->set_tx_bytes(row.OutOctets-old->second.second);
+            meter->set_adapter_rx_bytes(meter->adapter_rx_bytes()+item->rx_bytes());
+            meter->set_adapter_tx_bytes(meter->adapter_tx_bytes()+item->tx_bytes());
             item->set_rx_peak_bps(item->rx_bytes()*1000/elapsed);item->set_tx_peak_bps(item->tx_bytes()*1000/elapsed);
         }
         FreeMibTable(table);
     }
+    out.set_network_known(out.network_size()>0);
     previous.network=std::move(network);
     PWTS_SESSION_INFOW sessions=nullptr;DWORD count=0;
     if(WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE,0,1,&sessions,&count)) {
@@ -105,8 +157,10 @@ void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
     minute.set_ram_total(now.ram_total());minute.set_ram_used(now.ram_used());minute.set_uptime_ms(now.uptime_ms());
     minute.set_cpu_peak_permille(std::max(minute.cpu_peak_permille(),now.cpu_permille()));
     minute.set_network_known(minute.network_known()||now.network_known());
+    if(now.has_meter())traffic::accumulateMeter(minute.mutable_meter(),now.meter());
     if(now.has_traffic()){
         const auto& src=now.traffic();auto* dst=minute.mutable_traffic();
+        dst->set_windivert(src.windivert());
         dst->set_lan_bytes(dst->lan_bytes()+src.lan_bytes());
         dst->set_wan_bytes(dst->wan_bytes()+src.wan_bytes());
         dst->set_private_bytes(dst->private_bytes()+src.private_bytes());
@@ -258,6 +312,9 @@ void MonitorService::run(){
     // Boot is recorded only when observed near OS startup; service restart is not an OS reboot.
     if(GetTickCount64()<120000)event(Event::BOOT);
     traffic::Meter traffic_meter;
+    std::deque<Snapshot> meter_samples;
+    const auto service_start=GetTickCount64();
+    bool was_active=false;
     Counters counters;Snapshot current,minute;unsigned sample_slots=0,cpu_count=0;uint64_t cpu_sum=0;
     auto last=Clock::now(),next=last;
     // Only actual Windows session events establish a lock-state timestamp. Service
@@ -298,15 +355,47 @@ void MonitorService::run(){
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
             traffic::Totals bytes;
-            if(traffic_meter.sample(traffic_enabled_.load() && !stalled,counters.network,bytes) &&
+            const auto flags=traffic_enabled_.load();
+            const bool enabled=(flags&1u)!=0, tools=(flags&2u)!=0;
+            if(traffic_meter.sample(enabled && !stalled,counters.network,bytes,tools) &&
                current.duration_ms()){
                 auto* split=current.mutable_traffic();
+                split->set_windivert(traffic::Meter::kWinDivert);
                 split->set_lan_bytes(bytes.bytes[traffic::Lan]);
                 split->set_wan_bytes(bytes.bytes[traffic::Wan]);
                 split->set_private_bytes(bytes.bytes[traffic::OtherPrivate]);
                 split->set_observed_ms(current.duration_ms());
                 split->set_incomplete(bytes.incomplete);
             }
+            const auto& stats=traffic_meter.stats();
+            auto* meter=current.mutable_meter();
+            meter->set_tools_enabled(tools);
+            if(tools && current.has_traffic()){
+                meter->set_tool_samples((bytes.tool_state&traffic::kToolScan)!=0);
+                meter->set_tool_partial(!(bytes.tool_state&traffic::kToolScan) ||
+                    (bytes.tool_state&traffic::kToolPartial) || bytes.incomplete);
+                for(unsigned i=0;i<traffic::kTools;++i){
+                    const bool found=(bytes.tool_state&(1u<<i))!=0;
+                    if(!found && !bytes.tool_bytes[i][0] && !bytes.tool_bytes[i][1])continue;
+                    auto* tool=meter->add_tool_traffic();
+                    tool->set_tool(i+1);tool->set_present_samples(found);
+                    tool->set_rx_bytes(bytes.tool_bytes[i][0]);tool->set_tx_bytes(bytes.tool_bytes[i][1]);
+                }
+            }
+            meter->set_enabled(enabled);meter->set_active(stats.active);
+            meter->set_windivert(traffic::Meter::kWinDivert);
+            meter->set_cpu_known(stats.cpu_known);meter->set_cpu_milli_percent(stats.cpu_milli_percent);
+            meter->set_memory_kib(stats.buffer_kib);meter->set_events(stats.events);
+            meter->set_events_lost(stats.lost);meter->set_buffers_lost(stats.buffers_lost);
+            meter->set_win_error(stats.error);
+            meter->set_service_elapsed_ms(current.uptime_ms()-service_start);
+            meter->set_bootstraps(stats.active && !was_active);
+            was_active=stats.active;
+            meter->set_samples(1);meter->set_active_samples(stats.active);
+            meter->set_host_cpu_samples(meter->host_cpu_known());meter->set_cpu_samples(stats.cpu_known);
+            meter->set_io_samples(meter->io_known());meter->set_error_samples(stats.error!=0);
+            meter->set_peak_cpu(stats.cpu_milli_percent);
+            meter->set_host_peak_cpu(meter->host_cpu_milli_percent());
             const auto step = timeline.observe({current.time_utc(), current.uptime_ms()});
             current.set_host_time_utc(current.time_utc());
             current.set_time_utc(timeline.at(current.uptime_ms()));
@@ -348,6 +437,8 @@ void MonitorService::run(){
                     [&](const proto::system_info::MonitoringSession& session){return session.session_id()==it->first;});
                 if(!present)it=state_changes.erase(it);else ++it;
             }
+            meter_samples.emplace_back(traffic::meterSample(current));
+            if(meter_samples.size()>360)meter_samples.pop_front();
             if(current.duration_ms()){
                 // Place observations by elapsed time, not number of callbacks. A delayed
                 // worker must leave missing slots rather than shift a whole minute's input.
@@ -365,6 +456,49 @@ void MonitorService::run(){
             Report report;report.set_status(Report::SUCCESS);*report.mutable_current()=current;report.set_target_session_id(query.session);
             if(current.time_utc()>0)
                 report.mutable_current()->set_router_time_utc(routerTimeAt(current.uptime_ms()));
+            if(query.request.meter_log()){
+                // This is a separate, restricted report: do not send the regular
+                // session list, event log, adapter names or raw journal entries.
+                auto latest=traffic::meterSample(report.current());
+                report.Clear();
+                report.set_status(Report::SUCCESS);
+                *report.mutable_current()=std::move(latest);
+                report.set_meter_host_version(QString::fromStdU16String(
+                    base::Version::kCurrentFullVersion.toString(4)).toStdString());
+                report.set_meter_storage_ok(journal && journal->healthy() && !storage_failed);
+                report.set_gap(!report.meter_storage_ok());
+                for(const auto& item:meter_samples)*report.add_meter_samples()=item;
+                if(journal){
+                    const quint64 end=journal->newest();
+                    const auto from=timeline.at(GetTickCount64())-3*3600;
+                    // Bound decryption work even if there is a flood of events.
+                    const auto page=journal->read(end>256?end-256:0,from,256,240*1024);
+                    report.set_next_seq(page.next);
+                    report.set_gap(report.gap() || page.gap || page.more ||
+                        (page.records.size()==256 && page.records.front().utc>from+90));
+                    for(const auto& item:page.records){
+                        Record raw;
+                        if(!raw.ParseFromArray(item.payload.constData(),item.payload.size())){
+                            report.set_gap(true);continue;
+                        }
+                        if(!raw.has_sample() || !raw.sample().has_meter())continue;
+                        auto* entry=report.add_records();
+                        entry->set_seq(item.seq);entry->set_time_utc(item.utc);
+                        *entry->mutable_sample()=traffic::meterSample(raw.sample());
+                    }
+                }
+                // Leave space for the SystemInfo envelope and future fields.
+                constexpr size_t budget=240*1024;
+                if(report.ByteSizeLong()>budget){
+                    report.set_gap(true);
+                    while(report.records_size() && report.ByteSizeLong()>budget)
+                        report.mutable_records()->DeleteSubrange(0,std::min(16,report.records_size()));
+                    while(report.meter_samples_size() && report.ByteSizeLong()>budget)
+                        report.mutable_meter_samples()->DeleteSubrange(0,std::min(16,report.meter_samples_size()));
+                }
+                if(query.callback)query.callback(std::move(report));
+                continue;
+            }
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
@@ -379,7 +513,7 @@ void MonitorService::run(){
                     auto page=journal->read(after,from,std::clamp<unsigned>(query.request.limit(),1,256),
                                             240*1024,run_after,window ? now-window : 0);
                     report.set_next_seq(page.next);report.set_more(page.more);report.set_gap(report.gap()||page.gap);
-                    for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);*report.add_records()=std::move(r);}
+                    for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);if(r.has_sample())r.mutable_sample()->clear_meter();*report.add_records()=std::move(r);}
                 }
             }else{if(report.note().empty())report.set_note("history.journal");if(query.request.history())report.set_gap(true);}
             if(query.callback)query.callback(std::move(report));

@@ -318,7 +318,7 @@ void Server::start()
     user_session_manager_->start(this);
 
     reloadUserList();
-    MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled());
+    MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled());
     MonitorService::instance().start();
     cleanup_service_ = std::make_unique<CleanupService>();
     cleanup_service_->start();
@@ -770,7 +770,7 @@ void Server::updateConfiguration(const std::filesystem::path& path, bool error)
 
         // Synchronize the parameters from the file.
         settings_.sync();
-        MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled());
+        MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled());
 
         // Apply settings for user sessions BEFORE reloading the user list.
         user_session_manager_->onSettingsChanged();

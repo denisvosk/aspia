@@ -21,6 +21,7 @@ class QTabWidget;
 namespace console {
 class DiagnosticRequest;
 class CleanupRequest;
+class MonitoringRequest;
 class DiagnosticWidget final : public QWidget {
     Q_OBJECT
 public:
@@ -52,6 +53,8 @@ private:
     void collect(bool selected_only);
     void computerContextMenu(const QPoint& point);
     void requestCleanup(const InventoryTarget& target);
+    QString selectedLogKey() const;
+    void exportHostLog(const QString& key);
     void stop();
     void pump();
     void requestNext(const std::shared_ptr<Work>& work);
@@ -100,6 +103,9 @@ private:
     QPushButton* group_button_ = nullptr;
     QPushButton* selected_button_ = nullptr;
     QPushButton* stop_button_ = nullptr;
+    QPushButton* log_button_ = nullptr;
+    MonitoringRequest* log_request_ = nullptr;
+    quint64 log_epoch_ = 0;
     QLabel* status_ = nullptr;
 };
 }

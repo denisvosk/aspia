@@ -1197,7 +1197,7 @@
     <message><source>Computers</source><translation>Компьютеры</translation></message>
     <message><source>Diagnostics</source><translation>Диагностика</translation></message>
     <message><source>Diagnostics have not been collected</source><translation>Диагностика ещё не получена</translation></message>
-    <message><source>Diagnostics: click for details. Old observations retain their collection time.</source><translation>Диагностика: нажмите для подробностей. У старых данных сохраняется исходная дата сбора.</translation></message>
+    <message><source>Diagnostics: open Tools &gt; Diagnostics for details. Old observations retain their collection time.</source><translation>Подробности: «Инструменты» → «Диагностика». У старых данных сохраняется исходная дата сбора.</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Statistics</source><translation>Статистика</translation></message>
     <message><source>Monitoring</source><translation>Мониторинг</translation></message>
@@ -2223,6 +2223,12 @@
 </context>
 <context>
     <name>console::DiagnosticWidget</name>
+    <message><source>Host log (JSON)</source><translation>Журнал Host (JSON)</translation></message>
+    <message><source>Save traffic and load measurements for one selected computer.</source><translation>Сохранить замеры трафика и нагрузки на одном выбранном компьютере.</translation></message>
+    <message><source>Select one computer.</source><translation>Выберите один компьютер.</translation></message>
+    <message><source>Host is busy. Try again later.</source><translation>Host занят. Повторите попытку позже.</translation></message>
+    <message><source>Host log unavailable. Check the Host version and connection.</source><translation>Журнал Host недоступен. Проверьте версию Host и подключение.</translation></message>
+    <message><source>Reading Host log…</source><translation>Получение журнала Host…</translation></message>
     <message><source>Host minus Router at sampling time. If unavailable, the reference is Console receipt time.</source><translation>Время компьютера минус время Aspia Router. Если Router не передаёт время, сравниваем со временем получения на консоли.</translation></message>
     <message><source>Clock offset</source><translation>Расхождение времени</translation></message>
     <message><source> min</source><translation> мин</translation></message>
@@ -2564,6 +2570,7 @@ System: %5 (%6)
 </context>
 <context>
     <name>ComputerItem</name>
+    <message><source>Received %1 s ago</source><translation>Получено %1 с назад</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Desktop unlocked</source><translation>Рабочий стол разблокирован</translation></message>
     <message><source>Desktop locked</source><translation>Рабочий стол заблокирован</translation></message>
@@ -2612,12 +2619,24 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>Traffic category</source><translation>Категория трафика</translation></message>
+    <message><source>LAN (local subnet)</source><translation>LAN (своя подсеть)</translation></message>
+    <message><source>Other private subnets (VPN)</source><translation>Другие частные подсети (VPN)</translation></message>
+    <message><source>WAN (Internet)</source><translation>WAN (интернет)</translation></message>
+    <message><source>Graph only. Categories show received + sent. Hatching means no measurement.</source><translation>Выбор меняет только график. Для категорий показана сумма приёма и передачи. Штриховка — нет замеров.</translation></message>
+    <message><source>Received + sent</source><translation>Приём + передача</translation></message>
+    <message><source>Received + sent - display filter applied</source><translation>Приём + передача — включён фильтр отображения</translation></message>
+    <message><source>%1: received + sent %2/s</source><translation>%1: приём + передача %2/с</translation></message>
+    <message><source>Mixed measurements: ETW and WinDivert.</source><translation>В периоде есть замеры ETW и WinDivert.</translation></message>
+    <message><source>Latest Host sample, independent of the visible range. ETW thread CPU is included in Host CPU. WinDivert runs separately.</source><translation>Последний замер Host не зависит от выбранного периода. Нагрузка потока ETW входит в нагрузку Host. WinDivert работает в отдельном процессе.</translation></message>
+    <message><source>Received %1 (%2 s ago)</source><translation>Получено %1 (%2 с назад)</translation></message>
+    <message><source> (stale)</source><translation> (устарело)</translation></message>
     <message><source>LAN: local subnet. WAN: Internet. Received + sent in the visible range. Click to sort.</source><translation>LAN — своя подсеть. WAN — интернет. Приём + передача за видимый период. Нажмите для сортировки.</translation></message>
-    <message><source>No traffic breakdown in this range. Enable ETW in Host diagnostics for new measurements.</source><translation>За этот период разбивки нет. Для новых замеров включите учёт трафика ETW в диагностике Host.</translation></message>
+    <message><source>No traffic breakdown in this range. Check traffic measurement in Host diagnostics.</source><translation>За этот период разбивки нет. Проверьте настройку учёта трафика в диагностике Host.</translation></message>
     <message><source>Received + sent: LAN %1, WAN %2.
-Other private subnets (VPN): %3.
+Other private subnets: %3.
 Measured: %4.</source><translation>Приём + передача: локалка %1, интернет %2.
-Другие частные подсети (VPN): %3.
+Другие частные подсети: %3.
 Время замеров: %4.</translation></message>
     <message><source>* Partial data. Only measured traffic is included.</source><translation>* Неполные данные. Учтён только измеренный трафик.</translation></message>
     <message><source>Visible: %1    |    %2 - %3</source><translation>На экране: %1    |    %2 — %3</translation></message>
@@ -4328,5 +4347,28 @@ Received: %2
 Approximate clock offset: %3 (Host minus Console)</source><translation>Время Host: %1
 Получено: %2
 Примерное расхождение времени: %3 (Host минус Console)</translation></message>
+</context>
+<context>
+    <name>TrafficMeter</name>
+    <message><source>Tools (RX / TX): %1. This does not confirm a session.</source><translation>Программы (приём / передача): %1. Это не подтверждает сеанс.</translation></message>
+    <message><source>Tool data incomplete.</source><translation>Неполные данные по программам.</translation></message>
+    <message><source>%1 KiB</source><translation>%1 КиБ</translation></message>
+    <message><source>%1 MiB</source><translation>%1 МиБ</translation></message>
+    <message><source>%1 B/s</source><translation>%1 Б/с</translation></message>
+    <message><source>%1 KiB/s</source><translation>%1 КиБ/с</translation></message>
+    <message><source>%1 MiB/s</source><translation>%1 МиБ/с</translation></message>
+    <message><source>%1 GiB/s</source><translation>%1 ГиБ/с</translation></message>
+    <message><source>Traffic meter: no data</source><translation>Учёт трафика: нет данных</translation></message>
+    <message><source>Meter load unavailable</source><translation>Нагрузка счётчика неизвестна</translation></message>
+    <message><source>Disabled</source><translation>Выключен</translation></message>
+    <message><source>Windows error %1</source><translation>Ошибка Windows %1</translation></message>
+    <message><source>Starting</source><translation>Запуск</translation></message>
+    <message><source>Process CPU %1 | RAM %2 | Packets %3</source><translation>ЦП процесса %1 | ОЗУ %2 | Пакетов %3</translation></message>
+    <message><source>Thread CPU %1 | Buffers %2 | Events %3</source><translation>ЦП потока %1 | Буферы %2 | Событий %3</translation></message>
+    <message><source>Waiting for sample</source><translation>Ожидание замера</translation></message>
+    <message><source>Lost: %1 events, %2 buffers</source><translation>Потери: событий %1, буферов %2</translation></message>
+    <message><source>Host CPU %1 | RAM %2 | System CPU %3</source><translation>ЦП Host %1 | ОЗУ %2 | ЦП системы %3</translation></message>
+    <message><source>RX+TX: LAN %1 | WAN %2 | Other private %3</source><translation>Приём + передача: LAN %1 | WAN %2 | Др. частные сети %3</translation></message>
+    <message><source> (partial)</source><translation> (неполные данные)</translation></message>
 </context>
 </TS>

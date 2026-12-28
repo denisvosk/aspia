@@ -510,9 +510,17 @@ void SystemSettings::setDiagnosticShadowDays(int days)
     settings_.set<int>("DiagnosticShadowDays", days);
 }
 
+bool SystemSettings::trafficToolsEnabled() const
+{
+    return settings_.get<bool>("TrafficToolsEnabled", false);
+}
+void SystemSettings::setTrafficToolsEnabled(bool enabled)
+{
+    settings_.set<bool>("TrafficToolsEnabled", enabled);
+}
 bool SystemSettings::trafficSplitEnabled() const
 {
-    return settings_.get<bool>("TrafficSplitEnabled", false);
+    return settings_.get<bool>("TrafficSplitEnabled", true);
 }
 void SystemSettings::setTrafficSplitEnabled(bool enabled)
 {

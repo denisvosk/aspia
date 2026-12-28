@@ -23,6 +23,8 @@ list(APPEND SOURCE_HOST_CORE
     traffic_etw_win.cc
     traffic_etw_win.h
     traffic_split.h
+    meter_history.h
+    traffic_tools_win.h
     monitor_storage_win.cc
     monitor_storage_win.h
     monitor_service.h
@@ -213,6 +215,7 @@ if (WIN32)
         wlanapi
         winhttp
         iphlpapi
+        psapi
         netapi32
         setupapi
         userenv

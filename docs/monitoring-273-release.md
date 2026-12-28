@@ -209,14 +209,48 @@ Physical connected Ethernet/Wi-Fi traffic includes LAN and Internet; virtual/VPN
 interfaces are excluded to avoid duplicate totals. These adapter totals remain
 the source for the live rates and the detailed graph.
 
-Host Settings → Diagnostics → Measure LAN and Internet traffic (ETW) is **off by
-default**. The optional real-time trace aggregates TCP/UDP bytes on the workstation
-and stores only minute totals and coverage, without packet content, endpoints or
-process identifiers. LAN means on-link by interface prefix. WAN estimates public
+Host Settings → Diagnostics → Measure LAN and Internet traffic (ETW) is **on by
+default** in the standard build. An explicit saved choice wins on upgrade. The
+trace aggregates TCP/UDP bytes on the workstation. No packet content, endpoints,
+usernames or process identifiers are included in the traffic log. LAN means
+on-link by physical interface prefix. WAN estimates public
 peers. Other private subnets are separate (not proof of a VPN). Tunnelling, proxies,
 protocol overhead, offload and ETW loss can cause differences from adapter totals.
 On Windows 7 an occupied kernel logger prevents this optional trace from starting.
-Existing trace sessions are never taken over.
+Existing trace sessions are never taken over. Turning the counter off leaves the
+normal adapter counters and service health measurements available.
+
+Host Settings → Diagnostics → Record traffic for remote access tools is a separate
+opt-in, effective only with the counter on. The live view and JSON distinguish
+presence of a known executable from measured RX/TX. Exact executable basenames
+map to AnyDesk, RustDesk, TeamViewer, RuDesktop, Kontur.Dostup and RuDesk.
+This is not evidence of an interactive session, who connected or which role
+a machine played. Keep-alives and updates count too. Renamed programs, short
+connections between polls, PID reuse and unrecognised helpers limit attribution.
+The normal build uses transfer event PIDs. The separate x64 WinDivert pilot
+matches packets to locally observed TCP tuples or unambiguous UDP bindings.
+The tools are not a second source of bytes to add to LAN/WAN. Neither build
+blocks, redirects, injects traffic or records packet contents.
+
+Console → Diagnostics → select one machine → Host log (JSON). This uses the
+existing administrative monitoring permission and does not trigger a fleet
+scan. The last 360 samples (about 30 minutes) live in bounded memory; up to
+three hours of minute aggregates come from the protected journal, within a
+256-record read and 240 KiB response budget. Older data and gaps are possible
+after a restart. The two resolutions overlap. Use meter_samples for peaks,
+minute_samples for trends, and tool_traffic for per-family time series.
+Do not interpret missing readings as zero, or add the current reading again.
+An individual log includes no list of other running programs.
+
+Host CPU is a percentage of machine capacity for the service, including the
+ETW thread. The separate pilot helper has its own CPU and working set. Compare
+the same workload with and without the collector using service, helper and
+system CPU; driver/kernel overhead cannot be isolated by summing processes.
+Private bytes differ from resident memory; process I/O also includes non-disk I/O.
+The thread count refreshes once per minute. Event losses and buffer counts
+are ETW-only. In the WinDivert pilot, unreported driver drops are possible.
+The pilot requires Windows 10+ x64 and explicit activation. The pilot MSI
+replaces the Host on one test machine and is excluded from the update channel.
 
 In Statistics, LAN and WAN are sortable received + sent byte estimates for the visible
 interval. Hover for other private traffic and measured time. Partial minutes are

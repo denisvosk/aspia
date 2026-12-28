@@ -3,6 +3,8 @@
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_request.h"
 #include "console/cleanup_request.h"
+#include "console/monitoring_request.h"
+#include "console/traffic_log.h"
 #include "console/capacity_delegate.h"
 #include "console/computer_visual.h"
 #include "console/clock_display.h"
@@ -111,8 +113,11 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     interval_->setSuffix(tr(" min")); controls->addWidget(interval_); controls->addStretch();
     auto* json = new QPushButton(tr("Export JSON"), this);
     auto* html = new QPushButton(tr("Export HTML"), this);
+    log_button_ = new QPushButton(tr("Host log (JSON)"), this);
+    log_button_->setToolTip(tr("Save traffic and load measurements for one selected computer."));
+    controls->addWidget(log_button_);
     controls->addWidget(json); controls->addWidget(html);
-    for (auto* button : {selected_button_, group_button_, stop_button_, json, html}) button->setFixedHeight(28);
+    for (auto* button : {selected_button_, group_button_, stop_button_, log_button_, json, html}) button->setFixedHeight(28);
     interval_->setFixedHeight(28);
     status_ = new QLabel(this); status_->hide();
     auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split);
@@ -213,6 +218,10 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(group_button_, &QPushButton::clicked, this, [this]() { emit refreshRequested(); collect(false); });
     connect(selected_button_, &QPushButton::clicked, this, [this]() { collect(true); });
     connect(stop_button_, &QPushButton::clicked, this, &DiagnosticWidget::stop);
+    connect(log_button_, &QPushButton::clicked, this, [this]() { exportHostLog(selectedLogKey()); });
+    connect(computers_, &QTreeWidget::itemSelectionChanged, this, [this]() {
+        if (log_request_) stop();
+    });
     connect(json, &QPushButton::clicked, this, [this]() { exportReport(false); });
     connect(html, &QPushButton::clicked, this, [this]() { exportReport(true); });
     connect(computers_, &QTreeWidget::currentItemChanged, this, [this]() {
@@ -286,7 +295,7 @@ void DiagnosticWidget::selectEndpoint(const QString& key) {
     }
 }
 void DiagnosticWidget::collect(bool selected_only) {
-    if (collecting_) return;
+    if (collecting_ || log_request_) return;
     QSet<QString> selected, queued;
     for (auto* row : computers_->selectedItems()) selected.insert(row->data(0, Qt::UserRole).toString());
     for (const auto& target : targets_) {
@@ -294,12 +303,20 @@ void DiagnosticWidget::collect(bool selected_only) {
         queued.insert(target.key); pending_.enqueue(target);
     }
     if (pending_.isEmpty()) return;
-    collecting_ = true; received_bytes_ = 0;
+    collecting_ = true; received_bytes_ = 0; log_button_->setEnabled(false);
     history_mode_ = history_->isChecked(); days_value_ = days_->value();
     group_button_->setEnabled(false); selected_button_->setEnabled(false); stop_button_->setEnabled(true);
     pump();
 }
 void DiagnosticWidget::stop() {
+    ++log_epoch_;
+    if (log_request_) {
+        auto* request = log_request_;
+        log_request_ = nullptr;
+        request->close();
+        request->deleteLater();
+    }
+    if (group_button_) { log_button_->setText(tr("Host log (JSON)")); log_button_->setEnabled(true); }
     collecting_ = false;
     const int not_finished = pending_.size() + running_.size();
     pending_.clear();
@@ -322,6 +339,7 @@ void DiagnosticWidget::pump() {
         pending_.clear();
     } else status_->setText(tr("Running: %1; waiting: %2. Read-only requests, at most two computers at once.").arg(running_.size()).arg(pending_.size()));
     if (running_.isEmpty() && pending_.isEmpty()) {
+        log_button_->setEnabled(true);
         collecting_ = false; group_button_->setEnabled(true); selected_button_->setEnabled(true); stop_button_->setEnabled(false);
     }
 }
@@ -652,11 +670,15 @@ void DiagnosticWidget::computerContextMenu(const QPoint& point) {
     QMenu menu(this);
     auto* connect_action = menu.addAction(tr("Connect"));
     auto* shadow_action = menu.addAction(tr("Shadow copies..."));
+    auto* log_action = menu.addAction(tr("Host log (JSON)"));
+    const auto epoch = log_epoch_;
+    log_action->setEnabled(!collecting_ && !log_request_ && selectedLogKey() == key);
     auto* update_action = menu.addAction(tr("Update Host..."));
     auto* clean_action = menu.addAction(tr("Clean temporary files..."));
     clean_action->setEnabled(!cleanup_running_.contains(key));
     const auto* action = menu.exec(computers_->viewport()->mapToGlobal(point));
     if (action == connect_action) emit connectRequested(key);
+    else if (action == log_action && epoch == log_epoch_ && selectedLogKey() == key) exportHostLog(key);
     else if (action == update_action) emit updateHostRequested(key);
     else if (action == shadow_action) emit shadowCopiesRequested(key);
     else if (action == clean_action)
@@ -693,6 +715,59 @@ void DiagnosticWidget::requestCleanup(const InventoryTarget& target) {
     request->begin();
 }
 
+QString DiagnosticWidget::selectedLogKey() const {
+    const auto rows = computers_->selectedItems();
+    return rows.size() == 1 ? rows.front()->data(Name, Qt::UserRole).toString() : QString();
+}
+void DiagnosticWidget::exportHostLog(const QString& key) {
+    if (collecting_ || log_request_) return;
+    if (key.isEmpty()) {
+        QMessageBox::information(this, tr("Host log (JSON)"), tr("Select one computer."));
+        return;
+    }
+    // A native save dialog can run a nested event loop. Never use a row pointer
+    // or credentials held across a change of group, selection or authorization.
+    const auto epoch = ++log_epoch_;
+    const QPointer<DiagnosticWidget> guard(this);
+    const auto path = QFileDialog::getSaveFileName(this, tr("Host log (JSON)"),
+        QStringLiteral("aspia-host-log-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral(".json"),
+        tr("JSON (*.json)"));
+    if (!guard || path.isEmpty() || epoch != log_epoch_ || collecting_ || selectedLogKey() != key) return;
+    const auto target = std::find_if(targets_.cbegin(), targets_.cend(),
+        [&key](const InventoryTarget& t) { return t.key == key; });
+    if (target == targets_.cend()) return;
+    using Report = proto::system_info::MonitoringReport;
+    proto::system_info::MonitoringRequest query;
+    query.set_meter_log(true);
+    query.set_history(false);
+    query.set_limit(256);
+    log_request_ = new MonitoringRequest(target->config, query,
+        [this, epoch, key, path](const Report& report, const QString& error) {
+            if (epoch != log_epoch_ || !log_request_) return;
+            stop();
+            if (selectedLogKey() != key) return;
+            QString failure = error;
+            if (failure.isEmpty()) {
+                if (report.status() == Report::ACCESS_DENIED) failure = tr("Router administrator access required");
+                else if (report.status() == Report::BUSY) failure = tr("Host is busy. Try again later.");
+                else if (report.status() != Report::SUCCESS || !report.current().has_meter() ||
+                         report.meter_samples_size() > 360 || report.records_size() > 256 || report.more())
+                    failure = tr("Host log unavailable. Check the Host version and connection.");
+            }
+            if (!failure.isEmpty()) {
+                QMessageBox::warning(this, tr("Host log (JSON)"), failure);
+                return;
+            }
+            const auto data = trafficLogJson(report);
+            QSaveFile file(path);
+            if (data.isEmpty() || !file.open(QIODevice::WriteOnly) ||
+                file.write(data) != data.size() || !file.commit())
+                QMessageBox::warning(this, tr("Export failed"), file.errorString());
+        }, this);
+    group_button_->setEnabled(false); selected_button_->setEnabled(false); stop_button_->setEnabled(true);
+    log_button_->setText(tr("Reading Host log…")); log_button_->setEnabled(false);
+    log_request_->begin();
+}
 void DiagnosticWidget::exportReport(bool html) {
     QJsonArray computers; QSet<QString> seen;
     for (const auto& target : targets_) {

@@ -691,6 +691,53 @@ message MonitoringTraffic {
     uint64 private_bytes = 3; // Other private subnets (e.g. branches).
     uint32 observed_ms = 4;
     bool incomplete = 5;
+    bool windivert = 6; // Distinguish mixed-backend history after an MSI change.
+}
+// Fixed categories only: no paths, PIDs, users, packet data or endpoints.
+message MonitoringToolTraffic {
+    uint32 tool = 1; // 1 AnyDesk 2 RustDesk 3 TeamViewer 4 RuDesktop 5 Kontur 6 RuDesk
+    uint32 present_samples = 2;
+    uint64 rx_bytes = 3;
+    uint64 tx_bytes = 4;
+}
+// Live and minute diagnostics.
+message MonitoringMeter {
+    bool enabled = 1;
+    bool active = 2;
+    bool windivert = 3;
+    uint32 win_error = 4;
+    bool cpu_known = 5;
+    uint32 cpu_milli_percent = 6; // ETW consumer thread or pilot process.
+    uint32 memory_kib = 7; // ETW buffers or pilot process working set.
+    uint32 events = 8;
+    uint32 events_lost = 9;
+    uint32 buffers_lost = 10;
+    bool host_cpu_known = 11;
+    uint32 host_cpu_milli_percent = 12;
+    uint32 host_memory_kib = 13;
+    uint32 host_private_kib = 14;
+    uint32 host_handles = 15;
+    uint32 host_threads = 16;
+    uint64 host_read_bytes = 17; // Process I/O, not disk-only.
+    uint64 host_write_bytes = 18;
+    bool io_known = 19;
+    uint32 host_peak_cpu = 20; // milli-percent
+    uint32 peak_cpu = 21;
+    uint32 samples = 22;
+    uint32 active_samples = 23;
+    uint32 host_cpu_samples = 24;
+    uint32 cpu_samples = 25;
+    uint32 io_samples = 26;
+    uint32 bootstraps = 27; // transitions to active
+    uint32 error_samples = 28;
+    uint32 logical_processors = 29;
+    uint64 service_elapsed_ms = 30;
+    uint64 adapter_rx_bytes = 31;
+    uint64 adapter_tx_bytes = 32;
+    repeated MonitoringToolTraffic tool_traffic = 33;
+    uint32 tool_samples = 34;
+    uint32 tool_partial = 35;
+    bool tools_enabled = 36;
 }
 message MonitoringSnapshot {
     int64 time_utc = 1;
@@ -709,6 +756,7 @@ message MonitoringSnapshot {
     int64 host_time_utc = 13;
     int64 router_time_utc = 14; // Estimated at the same sample tick; zero when unavailable.
     MonitoringTraffic traffic = 15; // Absent on legacy Hosts or when disabled/unavailable.
+    MonitoringMeter meter = 16;
 }
 message MonitoringRemote {
     bytes connection_id = 1;
@@ -744,6 +792,7 @@ message MonitoringRequest {
     uint64 after_seq = 3;
     int64 from_utc = 4;
     uint32 limit = 5; // <=256 records, <=256 KiB plaintext response.
+    bool meter_log = 13; // Bounded admin export, no file paths or process inventory.
     uint32 lookback_seconds = 6; // Relative window for this Host run, limited to retention.
 }
 message MonitoringReport {
@@ -758,6 +807,9 @@ message MonitoringReport {
     bool gap = 8;
     string note = 9;
     uint32 target_session_id = 10;
+    repeated MonitoringSnapshot meter_samples = 13; // Only for meter_log; at most 360.
+    string meter_host_version = 14;
+    bool meter_storage_ok = 15;
     uint64 run_after_seq = 11; // Only newer records belong to the current clock anchor.
 }
 

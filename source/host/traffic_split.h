@@ -8,9 +8,15 @@
 
 namespace host::traffic {
 enum Category { Lan, Wan, OtherPrivate, Count };
-struct Totals {
+constexpr unsigned kTools=6;
+constexpr unsigned kToolScan=1u<<16, kToolPartial=1u<<17;
+struct Classified {
     std::uint64_t bytes[Count]{};
     bool incomplete=false;
+};
+struct Totals:Classified {
+    unsigned tool_state=0; // low bits = process present at the most recent poll
+    std::uint64_t tool_bytes[kTools][2]{}; // receive, transmit
 };
 struct Interface {
     std::uint8_t ip[16]{};
@@ -52,35 +58,43 @@ inline Category classify(const Interface& local,const std::uint8_t* ip) {
     return Wan;
 }
 
-// Both classic TcpIp and UdpIp v2 send/receive records start with PID,
-// size (native uint32), destination and source (network order). Ignore PID,
-// ports, connection identifiers and all other event fields.
-inline void observe(Totals& totals,const Interfaces& interfaces,unsigned version,
-                    unsigned opcode,const void* payload,std::size_t size) {
-    const unsigned len=(opcode==10 || opcode==11)?4:(opcode==26 || opcode==27)?16:0;
-    if(!len)return; // Exclude connect, close, retransmit and TCP copy events.
-    if(version!=2 || !payload || size<8+2*len){totals.incomplete=true;return;}
-    const auto* dest=static_cast<const std::uint8_t*>(payload)+8;
-    const auto* src=dest+len;
+// Addresses are consumed in-place. Keep the same classifier in both builds.
+inline bool observeAddresses(Classified& totals,const Interfaces& interfaces,const std::uint8_t* dest,
+                             const std::uint8_t* src,unsigned len,std::uint32_t bytes) {
+    if(!dest || !src || (len!=4 && len!=16)){totals.incomplete=true;return false;}
     const Interface* local=nullptr;
     const std::uint8_t* remote=nullptr;
     for(std::size_t i=0;i<interfaces.count;++i) {
         const auto& addr=interfaces.entries[i];
         if(addr.length!=len)continue;
         if(!std::memcmp(addr.ip,dest,len)) {
-            if(remote==dest || !std::memcmp(addr.ip,src,len))return; // same machine
+            if(remote==dest || !std::memcmp(addr.ip,src,len))return false; // same machine
             local=&addr;remote=src;
         } else if(!std::memcmp(addr.ip,src,len)) {
-            if(remote==src)return;
+            if(remote==src)return false;
             local=&addr;remote=dest;
         }
     }
-    if(!local)return; // loopback or virtual adapter; never count a tunnel twice
+    if(!local)return false; // loopback or virtual adapter; never count a tunnel twice
     const auto category=classify(*local,remote);
-    if(category==Count)return;
+    if(category==Count)return false;
+    totals.bytes[category]+=bytes;
+    return true;
+}
+
+// Both classic TcpIp and UdpIp v2 send/receive records start with PID,
+// size (native uint32), destination and source (network order). The aggregate
+// classifier ignores all identifiers. A separate opt-in uses the event PID.
+inline bool observe(Classified& totals,const Interfaces& interfaces,unsigned version,
+                    unsigned opcode,const void* payload,std::size_t size) {
+    const unsigned len=(opcode==10 || opcode==11)?4:(opcode==26 || opcode==27)?16:0;
+    if(!len)return false; // Exclude connect, close, retransmit and TCP copy events.
+    if(version!=2 || !payload || size<8+2*len){totals.incomplete=true;return false;}
+    const auto* dest=static_cast<const std::uint8_t*>(payload)+8;
+    const auto* src=dest+len;
     std::uint32_t bytes;
     std::memcpy(&bytes,dest-4,sizeof(bytes));
-    totals.bytes[category]+=bytes;
+    return observeAddresses(totals,interfaces,dest,src,len,bytes);
 }
 }
 #endif

@@ -24,12 +24,16 @@ int main() {
         unsigned duration_ms,traffic_ms;
         std::uint64_t lan_bytes,wan_bytes,private_bytes;
         bool traffic_incomplete;
+        bool windivert=false;
     };
     const Amount record{60,60000,60000,50001,4009,222,false};
     Traffic left,right,missing,zero;
     left.add(record,0,17.4);right.add(record,17.4,60);
     require(left.lan+right.lan==50001 && left.wan+right.wan==4009 &&
             left.other+right.other==222 && left.observed_ms==17400,"split traffic allocation");
+    Traffic mixed=left;
+    mixed.add(Amount{120,60000,60000,0,0,0,false,true},60,120);
+    require(left.sources==1 && mixed.sources==3 && missing.sources==0,"mixed counter sources");
     zero.add(Amount{60,60000,60000,0,0,0,false},0,60);
     require(zero.compare(missing,true,false)<0 && zero.compare(missing,false,true)<0 &&
             left.compare(right,true,true)>0,"unknown sorts after observed zero");
@@ -57,6 +61,12 @@ int main() {
         v6[24]=0x20;v6[25]=1;v6[26]=2;
         observe(totals,local,2,27,v6,sizeof(v6));
         require(totals.bytes[Wan]==1041,"IPv6 receive");
+        Totals comparison;
+        observeAddresses(comparison,local,v6+8,v6+24,16,17);
+        observeAddresses(comparison,local,v6+8,v6+8,16,100);
+        require(comparison.bytes[Wan]==17 && comparison.bytes[Lan]==0,"WinDivert IPv6 parity and loopback");
+        observeAddresses(comparison,local,nullptr,v6+24,16,17);
+        require(comparison.incomplete,"ignore invalid addresses");
         observe(totals,local,2,27,v6,39);
         require(totals.incomplete && totals.bytes[Wan]==1041,"short ETW record");
     }

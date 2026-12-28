@@ -175,7 +175,7 @@ AddressBookTab::AddressBookTab(const QString& file_path,
         ui.tree_computer->startDragForItem(item, actions);
     });
     ui.tree_computer->setColumnWidth(ComputerItem::COLUMN_INDEX_HEALTH, 30);
-    ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH, tr("Diagnostics: click for details. Old observations retain their collection time."));
+    ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH, tr("Diagnostics: open Tools > Diagnostics for details. Old observations retain their collection time."));
     auto* header = ui.tree_computer->header();
     if (header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH) == ComputerItem::COLUMN_INDEX_HEALTH)
         header->moveSection(header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH), 1);
@@ -984,7 +984,7 @@ void AddressBookTab::onGroupItemDropped()
 }
 
 //--------------------------------------------------------------------------------------------------
-void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int column)
+void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int /* column */)
 {
     LOG(LS_INFO) << "[ACTION] Computer item clicked";
 
@@ -1002,13 +1002,6 @@ void AddressBookTab::onComputerItemClicked(QTreeWidgetItem* item, int column)
     const QString selected_key = inventoryEndpointKey(selected_config);
     if (diagnostics_) diagnostics_->selectEndpoint(selected_key);
     emit sig_endpointSelected(selected_key);
-    if (column == ComputerItem::COLUMN_INDEX_HEALTH) {
-        showDiagnostics();
-        client::Config config; config.router_config = routerConfig();
-        config.address_or_id = QString::fromStdString(current_item->computer()->address()).toStdU16String();
-        config.port = static_cast<uint16_t>(current_item->computer()->port());
-        diagnostics_->selectEndpoint(inventoryEndpointKey(config));
-    }
 }
 
 //--------------------------------------------------------------------------------------------------

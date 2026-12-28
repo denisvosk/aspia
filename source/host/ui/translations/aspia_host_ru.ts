@@ -903,6 +903,8 @@
     <message><source>Warn if free space is below:</source><translation>Свободного места меньше:</translation></message>
     <message><source>Warn if shadow copy is older than:</source><translation>Теневая копия старше:</translation></message>
     <message><source>Event history: up to 35 days, subject to Windows retention.</source><translation>История: до 35 дней, если события сохранены в Windows.</translation></message>
+    <message><source>Record traffic for remote access tools</source><translation>Записывать трафик программ удалённого доступа</translation></message>
+    <message><source>Host log: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer and Kontur. Activity is not proof of a remote session.</source><translation>Журнал Host: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer и Контур. Обмен данными не доказывает наличие сеанса.</translation></message>
     <message><source>Measure LAN and Internet traffic (ETW)</source><translation>Учитывать трафик локальной сети и интернета (ETW)</translation></message>
     <message><source>Stores byte totals only. Other private subnets are counted separately.</source><translation>Сохраняются только объёмы трафика. Другие частные подсети учитываются отдельно.</translation></message>
     <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>

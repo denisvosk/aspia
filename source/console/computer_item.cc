@@ -23,6 +23,7 @@
 #include "console/computer_group_item.h"
 #include "console/computer_visual.h"
 #include "console/clock_display.h"
+#include "console/traffic_meter_display.h"
 #include "console/display_units.h"
 
 #include <QCollator>
@@ -107,6 +108,7 @@ void ComputerItem::clearMonitoring()
 {
     for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
         setText(col,QCoreApplication::translate("ComputerItem","No data"));
+        setToolTip(col,QString());
         setData(col,Qt::UserRole,QVariant());
     }
 }
@@ -156,8 +158,14 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     const qint64 offset=host-(common::monitor_clock::valid(router)?router:received);
     QString tip=clockComparison(host,received,router);
     if (stale) tip+=QLatin1Char('\n')+QCoreApplication::translate("ComputerItem","Data is stale.");
+    QString meter_tip=tip;
+    if(sample.has_meter() || sample.has_traffic()) {
+        if(age>=0)meter_tip+=QLatin1Char('\n')+QCoreApplication::translate("ComputerItem","Received %1 s ago").arg(age);
+        meter_tip+=QLatin1Char('\n')+trafficMeterDisplay(sample);
+    }
     for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
-        setToolTip(col,tip);setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
+        setToolTip(col,col>=COLUMN_INDEX_CPU && col<=COLUMN_INDEX_TX?meter_tip:tip);
+        setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
     }
     if (inactive) setForeground(COLUMN_INDEX_IDLE, QBrush(QColor(165, 75, 30)));
     if (!stale && common::monitor_clock::warning(offset)) {

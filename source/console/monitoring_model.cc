@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
 #include "console/timeline_view.h"
+#include "console/network_intervals.h"
 #include <algorithm>
 #include "common/monitor_clock.h"
 #include <QCoreApplication>
@@ -8,11 +9,6 @@
 #include <map>
 namespace console {
 namespace {
-quint64 clippedBytes(quint64 bytes,double overlap,double duration){
-    if(overlap>=duration)return bytes;
-    const long double value=static_cast<long double>(bytes)*overlap/duration;
-    return value>=static_cast<long double>(std::numeric_limits<quint64>::max())?std::numeric_limits<quint64>::max():quint64(value);
-}
 quint64 saturatingAdd(quint64 a,quint64 b){return b>std::numeric_limits<quint64>::max()-a?std::numeric_limits<quint64>::max():a+b;}
 }
 bool monitoringSessionEvent(const proto::system_info::MonitoringEvent& event) {
@@ -54,7 +50,7 @@ MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord& reco
        sample.traffic().observed_ms()<=p.duration_ms){
         const auto& split=sample.traffic();
         p.lan_bytes=split.lan_bytes();p.wan_bytes=split.wan_bytes();p.private_bytes=split.private_bytes();
-        p.traffic_ms=split.observed_ms();
+        p.traffic_ms=split.observed_ms();p.windivert=split.windivert();
         p.traffic_incomplete=split.incomplete() || p.traffic_ms<p.duration_ms;
     }
     for (const auto& network:sample.network()) {p.rx_bytes=saturatingAdd(p.rx_bytes,network.rx_bytes());p.tx_bytes=saturatingAdd(p.tx_bytes,network.tx_bytes());}
@@ -82,12 +78,16 @@ MonitoringPoint monitoringComputerPoint(const proto::system_info::MonitoringReco
 MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const QVector<MonitoringMarker>& events,qint64 from,qint64 to) {
     MonitoringTotals total;
     if(to<=from)return total;
-    for(const auto& p:points) {
-        const double duration=p.duration_ms/1000.0;if(duration<=0)continue;
-        const double start=p.utc-duration;const double overlap=std::max(0.0,std::min(double(to),double(p.utc))-std::max(double(from),start));
-        if(!overlap)continue;
-        if(p.network_known) {total.rx_bytes=saturatingAdd(total.rx_bytes,clippedBytes(p.rx_bytes,overlap,duration));total.tx_bytes=saturatingAdd(total.tx_bytes,clippedBytes(p.tx_bytes,overlap,duration));}
-    }
+    visitNetworkIntervals(points,from,to,[&](double a,double b,int index) {
+        if(index<0 || !points[index].network_known)return;
+        const auto& p=points[index];
+        const auto left=networkOffsetMs(a,p),right=networkOffsetMs(b,p);
+        auto part=[&](quint64 bytes) {
+            return networkQuota(bytes,right,p.duration_ms)-networkQuota(bytes,left,p.duration_ms);
+        };
+        total.rx_bytes=saturatingAdd(total.rx_bytes,part(p.rx_bytes));
+        total.tx_bytes=saturatingAdd(total.tx_bytes,part(p.tx_bytes));
+    });
     const timeline::Activity activity(points);
     total.observed_seconds=activity.observed.duration(from*1000,to*1000)/1000;
     total.input_seconds=activity.input.duration(from*1000,to*1000)/1000;

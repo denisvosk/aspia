@@ -2,11 +2,11 @@
 #ifndef CONSOLE_NETWORK_PLOT_H
 #define CONSOLE_NETWORK_PLOT_H
 #include "console/monitoring_model.h"
+#include "console/network_intervals.h"
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
 #include <cmath>
-#include <set>
 
 namespace console {
 struct NetworkPlotSegment {
@@ -19,34 +19,16 @@ struct NetworkPlotSegment {
 inline QVector<NetworkPlotSegment> networkPlotSegments(
     const QVector<MonitoringPoint>& points,double from,double to) {
     QVector<NetworkPlotSegment> result;
-    if(to<=from)return result;
-    struct Edge {double time;int index;bool start;};
-    QVector<Edge> edges;
-    for(int i=0;i<points.size();++i){const auto& p=points[i];
-        if(!p.duration_ms||p.utc<=0)continue;
-        const double left=std::max(from,p.utc-p.duration_ms/1000.),right=std::min(to,double(p.utc));
-        if(right>left){edges.push_back({left,i,true});edges.push_back({right,i,false});}
-    }
-    std::sort(edges.begin(),edges.end(),[](const auto& a,const auto& b){return a.time<b.time;});
-    std::set<std::pair<quint64,int>> active;
-    auto append=[&](double a,double b){
-        if(b<=a)return;
+    visitNetworkIntervals(points,from,to,[&](double a,double b,int index) {
         NetworkPlotSegment s;s.from=a;s.to=b;
-        if(!active.empty()) {const auto& p=points[active.rbegin()->second];s.known=p.network_known;
-            if(p.traffic_ms)s.traffic_index=active.rbegin()->second;
+        if(index>=0) {const auto& p=points[index];s.known=p.network_known;
+            if(p.traffic_ms)s.traffic_index=index;
             if(s.known){s.rx=1000.*double(p.rx_bytes)/p.duration_ms;s.tx=1000.*double(p.tx_bytes)/p.duration_ms;}}
         if(!result.isEmpty()&&result.back().to==s.from&&result.back().known==s.known&&
             result.back().traffic_index==s.traffic_index&&result.back().rx==s.rx&&result.back().tx==s.tx)result.back().to=s.to;
         else result.push_back(s);
-    };
-    double previous=from;
-    for(int i=0;i<edges.size();){const double time=edges[i].time;append(previous,time);
-        int end=i;while(end<edges.size()&&edges[end].time==time)++end;
-        for(int e=i;e<end;++e){const auto id=std::make_pair(points[edges[e].index].seq,edges[e].index);
-            if(edges[e].start)active.insert(id);else active.erase(id);}
-        previous=time;i=end;
-    }
-    append(previous,to);return result;
+    });
+    return result;
 }
 inline double networkPlotNiceMaximum(double value) {
     if(!std::isfinite(value)||value<=0)return 1024.;

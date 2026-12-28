@@ -9,6 +9,7 @@ class QComboBox;
 class QSpinBox;
 class QPushButton;
 class QLabel;
+class QTimer;
 class QTreeWidget;
 class QShowEvent;
 class QHideEvent;
@@ -30,6 +31,8 @@ protected:
     void showEvent(QShowEvent*) final;
     void hideEvent(QHideEvent*) final;
 private:
+    void scheduleDetails();
+    void updateMeter();
     void updateDetails();
     void updateClockTable(const QString& key);
     void syncZoom();
@@ -46,6 +49,8 @@ private:
     qint64 clock_start_=0,clock_end_=0;
     bool clock_dirty_=true;
     QLabel* visible_range_=nullptr;
+    QLabel* meter_=nullptr;
+    QTimer *details_timer_=nullptr,*meter_timer_=nullptr;
     QLabel *heading_=nullptr,*range_=nullptr,*input_=nullptr,*observed_=nullptr,*received_=nullptr,*sent_=nullptr,*events_=nullptr,*message_=nullptr;
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;

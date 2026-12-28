@@ -86,6 +86,11 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     traffic_split_->setToolTip(tr("Stores byte totals only. Other private subnets are counted separately."));
     diagnostic_layout->addWidget(traffic_split_);
     connect(traffic_split_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
+    traffic_tools_ = new QCheckBox(tr("Record traffic for remote access tools"), diagnostics_page);
+    traffic_tools_->setToolTip(tr("Host log: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer and Kontur. Activity is not proof of a remote session."));
+    diagnostic_layout->addWidget(traffic_tools_);
+    connect(traffic_split_, &QCheckBox::toggled, traffic_tools_, &QWidget::setEnabled);
+    connect(traffic_tools_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     automatic_cleanup_ = new QCheckBox(tr("Weekly cleanup: ETLLogs and Windows Temp"), diagnostics_page);
     diagnostic_layout->addWidget(automatic_cleanup_);
     auto* cleanup_help = new QLabel(tr("Unused files older than 7 days."), diagnostics_page);
@@ -785,6 +790,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setDiagnosticModules(diagnostic_mask);
         settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
+        settings.setTrafficToolsEnabled(traffic_tools_->isChecked());
         settings.setTrafficSplitEnabled(traffic_split_->isChecked());
         settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
         settings.flush();
@@ -886,6 +892,8 @@ void ConfigDialog::reloadAll()
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
     traffic_split_->setChecked(settings.trafficSplitEnabled());
+    traffic_tools_->setChecked(settings.trafficToolsEnabled());
+    traffic_tools_->setEnabled(traffic_split_->isChecked());
     automatic_cleanup_->setChecked(settings.automaticCleanupEnabled());
     reloadCleanupStatus();
 

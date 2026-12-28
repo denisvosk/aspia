@@ -1,5 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
+#include "console/traffic_log.h"
+#include "host/meter_history.h"
 #include <gtest/gtest.h>
 #include <limits>
 namespace console {
@@ -7,6 +9,52 @@ namespace {
 using Event=proto::system_info::MonitoringEvent;
 MonitoringMarker marker(quint64 seq,qint64 utc,Event::Kind kind,quint32 session=1,const std::string& id={}) {
     MonitoringMarker m;m.seq=seq;m.utc=utc;m.event.set_kind(kind);m.event.set_session_id(session);m.event.set_connection_id(id);return m;
+}
+TEST(MonitoringModel, MeterHistoryExcludesMissingCpuAndPreservesSeparateToolCounters) {
+    proto::system_info::MonitoringMeter bucket,first,last;
+    first.set_cpu_known(true);first.set_cpu_samples(1);first.set_cpu_milli_percent(2000);
+    first.set_peak_cpu(2000);first.set_events_lost(4);first.set_tools_enabled(true);
+    auto* tool=first.add_tool_traffic();tool->set_tool(2);tool->set_rx_bytes(431);tool->set_present_samples(1);
+    last=first;last.set_cpu_milli_percent(4000);last.set_peak_cpu(4000);last.set_events_lost(0);
+    last.mutable_tool_traffic(0)->set_tx_bytes(5);
+    last.add_tool_traffic()->set_tool(3);
+    host::traffic::accumulateMeter(&bucket,first);
+    host::traffic::accumulateMeter(&bucket,proto::system_info::MonitoringMeter{});
+    host::traffic::accumulateMeter(&bucket,last);
+    EXPECT_EQ(bucket.cpu_milli_percent(),3000);EXPECT_EQ(bucket.peak_cpu(),4000);
+    EXPECT_EQ(bucket.events_lost(),4);EXPECT_EQ(bucket.samples(),3);EXPECT_EQ(bucket.cpu_samples(),2);
+    ASSERT_EQ(bucket.tool_traffic_size(),2);
+    EXPECT_EQ(bucket.tool_traffic(0).rx_bytes(),862);EXPECT_EQ(bucket.tool_traffic(0).tx_bytes(),5);
+    EXPECT_EQ(bucket.tool_traffic(0).present_samples(),2);
+}
+TEST(MonitoringModel, MeterLogBoundsAndRedactsBothResolutions) {
+    proto::system_info::MonitoringReport report;
+    report.set_note("secret");report.set_meter_host_version("secret");
+    auto* current=report.mutable_current();current->set_time_utc(1800000000);current->set_duration_ms(5000);
+    current->add_network()->set_name("secret");current->add_sessions()->set_user_name("secret");
+    current->add_active_remote()->set_connection_id("secret");
+    auto* meter=current->mutable_meter();meter->set_tools_enabled(true);meter->set_windivert(true);
+    auto* tool=meter->add_tool_traffic();tool->set_tool(1);tool->set_present_samples(1);tool->set_rx_bytes(91);
+    auto* alien=meter->add_tool_traffic();alien->set_tool(999);alien->set_rx_bytes(76);
+    const auto filtered=host::traffic::meterSample(*current);
+    EXPECT_EQ(filtered.network_size()+filtered.sessions_size()+filtered.active_remote_size(),0);
+    for(int i=0;i<365;++i){
+        auto* s=report.add_meter_samples();*s=filtered;
+        s->set_time_utc(current->time_utc()-5*i);
+    }
+    auto* old=report.add_records();old->set_time_utc(current->time_utc()-12000);
+    *old->mutable_sample()=*current;
+    const auto raw=trafficLogJson(report);
+    EXPECT_FALSE(raw.contains("secret"));
+    const auto json=QJsonDocument::fromJson(raw).object();
+    EXPECT_EQ(json["meter_samples"].toArray().size(),360);
+    EXPECT_TRUE(json["minute_samples"].toArray().isEmpty());
+    const auto now=json["current"].toObject();
+    const auto tools=now["tool_traffic"].toArray();
+    ASSERT_EQ(tools.size(),1);
+    EXPECT_EQ(tools.first().toObject()["rx_bytes"].toInt(),91);
+    EXPECT_FALSE(now.contains("events_lost"));
+    EXPECT_FALSE(now.contains("host_cpu_pct"));
 }
 TEST(MonitoringModel, SelectsRequestedWindowsSessionAndMasksUnknownInput) {
     proto::system_info::MonitoringRecord r;r.set_seq(7);r.set_time_utc(120);
@@ -41,6 +89,17 @@ TEST(MonitoringModel, ClipsObservedIntervalsAndBytesWithoutFillingGaps) {
     p.utc=240;p.observed=0x001;p.input=0x001;
     const auto gap=monitoringTotals({p},{},120,240);EXPECT_EQ(gap.observed_seconds,5);EXPECT_EQ(gap.input_seconds,5);
     EXPECT_EQ(monitoringTotals({p},{},250,200).rx_bytes,0);
+}
+TEST(MonitoringModel, NetworkTotalsUseTheNewestOverlappingSampleAndExcludeUnknownTime) {
+    MonitoringPoint a;a.seq=1;a.utc=120;a.duration_ms=60000;a.network_known=true;a.rx_bytes=600;
+    MonitoringPoint b=a;b.seq=2;b.utc=150;b.rx_bytes=1200;b.tx_bytes=31;
+    EXPECT_EQ(monitoringTotals({b,a,b},{},60,150).rx_bytes,1500);
+    MonitoringPoint missing;missing.seq=3;missing.utc=130;missing.duration_ms=10000;
+    const auto total=monitoringTotals({b,missing,a},{},60,150);
+    EXPECT_EQ(total.rx_bytes,1300); // 30s of a and 50s of b.
+    EXPECT_EQ(total.tx_bytes,26); // floor(31/2) + 31 - floor(31*40/60).
+    b.rx_bytes=std::numeric_limits<quint64>::max();
+    EXPECT_EQ(monitoringTotals({b},{},120,150).rx_bytes,quint64(1)<<63);
 }
 TEST(MonitoringModel, DoesNotCallServiceRestartsOperatingSystemBoots) {
     const QVector<MonitoringMarker> records={marker(1,10,Event::HOST_START),marker(2,20,Event::HOST_STOP),

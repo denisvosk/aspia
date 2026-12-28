@@ -24,6 +24,7 @@ inline double liveStart(std::int64_t now,double span,int days) {
 struct Traffic {
     std::uint64_t lan=0,wan=0,other=0,observed_ms=0;
     bool incomplete=false;
+    unsigned sources=0;
     template<class Point>
     void add(const Point& p,double from,double to) {
         if(!p.duration_ms || !p.traffic_ms || to<=from)return;
@@ -33,7 +34,7 @@ struct Traffic {
         if(from<=p.utc-p.duration_ms/1000. && to>=p.utc){
             sum(lan,p.lan_bytes);sum(wan,p.wan_bytes);sum(other,p.private_bytes);
             observed_ms+=p.traffic_ms;
-            incomplete|=p.traffic_incomplete;
+            incomplete|=p.traffic_incomplete; sources|=p.windivert?2u:1u;
             return;
         }
         const auto bound=[&](double time){
@@ -51,7 +52,7 @@ struct Traffic {
         };
         sum(lan,part(p.lan_bytes));sum(wan,part(p.wan_bytes));sum(other,part(p.private_bytes));
         observed_ms+=part(p.traffic_ms);
-        incomplete|=p.traffic_incomplete;
+        incomplete|=p.traffic_incomplete; sources|=p.windivert?2u:1u;
     }
     int compare(const Traffic& b,bool internet,bool descending) const {
         if(!observed_ms || !b.observed_ms)return (observed_ms!=0)==(b.observed_ms!=0)?0:observed_ms?-1:1;
