@@ -20,7 +20,8 @@ include(translations)
 
 list(APPEND SOURCE_HOST_CORE
     monitor_service.cc
-    traffic_etw_win.cc
+    traffic_divert_win.cc
+    traffic_shared.h
     traffic_etw_win.h
     traffic_split.h
     meter_history.h
@@ -215,6 +216,7 @@ if (WIN32)
         wlanapi
         winhttp
         iphlpapi
+        ws2_32
         psapi
         netapi32
         setupapi
@@ -303,6 +305,34 @@ if (WIN32)
     set_target_properties(aspia_host_service PROPERTIES LINK_FLAGS "/MANIFEST:NO")
 endif()
 target_link_libraries(aspia_host_service aspia_host_core ${HOST_PLATFORM_LIBS})
+
+# Lab-only standalone target. No fetching, installation or updater integration.
+set(ASPIA_FLOW_SDK_ZIP "" CACHE FILEPATH "Optional official WinDivert 2.2.2-A ZIP for the x64 pilot")
+if(WIN32 AND ASPIA_FLOW_SDK_ZIP)
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "The experimental traffic helper targets Windows x64 only")
+    endif()
+    file(SHA256 "${ASPIA_FLOW_SDK_ZIP}" sdk_hash)
+    if(NOT sdk_hash STREQUAL "63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15")
+        message(FATAL_ERROR "WinDivert SDK archive checksum mismatch")
+    endif()
+    set(flow_dir "${CMAKE_CURRENT_BINARY_DIR}/windivert-pilot")
+    file(ARCHIVE_EXTRACT INPUT "${ASPIA_FLOW_SDK_ZIP}" DESTINATION "${flow_dir}")
+    set(flow_sdk "${flow_dir}/WinDivert-2.2.2-A")
+    if(NOT EXISTS "${flow_sdk}/include/windivert.h")
+        set(flow_sdk "${flow_dir}/WinDivert-2.2.2")
+    endif()
+    add_executable(aspia_network EXCLUDE_FROM_ALL
+        traffic_worker.cc traffic_shared.h traffic_split.h traffic_tools_win.h traffic_owners_win.h)
+    set_target_properties(aspia_network PROPERTIES OUTPUT_NAME "aspia-network"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pilot/$<CONFIG>/network")
+    target_include_directories(aspia_network PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.." "${flow_sdk}/include")
+    target_link_libraries(aspia_network PRIVATE "${flow_sdk}/x64/WinDivert.lib" iphlpapi ws2_32)
+    foreach(f IN ITEMS WinDivert.dll WinDivert64.sys)
+        add_custom_command(TARGET aspia_network POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${flow_sdk}/x64/${f}" "$<TARGET_FILE_DIR:aspia_network>" VERBATIM)
+    endforeach()
+endif()
 
 # Aspia Desktop Agent
 add_executable(aspia_desktop_agent WIN32 desktop_agent_entry_point.cc desktop_agent.rc)

@@ -520,11 +520,11 @@ void SystemSettings::setTrafficToolsEnabled(bool enabled)
 }
 bool SystemSettings::trafficSplitEnabled() const
 {
-    return settings_.get<bool>("TrafficSplitEnabled", true);
+    return settings_.get<bool>("TrafficWinDivertPilot", false);
 }
 void SystemSettings::setTrafficSplitEnabled(bool enabled)
 {
-    settings_.set<bool>("TrafficSplitEnabled", enabled);
+    settings_.set<bool>("TrafficWinDivertPilot", enabled);
 }
 bool SystemSettings::automaticCleanupEnabled() const
 {

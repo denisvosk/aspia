@@ -14,7 +14,7 @@ struct Stats {
 };
 class Meter final {
 public:
-    static constexpr bool kWinDivert=false;
+    static constexpr bool kWinDivert=true;
     using Adapters=std::map<std::uint64_t,std::pair<std::uint64_t,std::uint64_t>>;
     Meter();
     ~Meter();

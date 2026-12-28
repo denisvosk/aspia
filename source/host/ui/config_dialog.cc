@@ -82,8 +82,8 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addLayout(thresholds);
     auto* retention = new QLabel(tr("Event history: up to 35 days, subject to Windows retention."), diagnostics_page);
     retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
-    traffic_split_ = new QCheckBox(tr("Measure LAN and Internet traffic (ETW)"), diagnostics_page);
-    traffic_split_->setToolTip(tr("Stores byte totals only. Other private subnets are counted separately."));
+    traffic_split_ = new QCheckBox(tr("Measure traffic (WinDivert pilot)"), diagnostics_page);
+    traffic_split_->setToolTip(tr("Loads the WinDivert driver for passive measurement. Counts bytes by network without saving packets or blocking connections."));
     diagnostic_layout->addWidget(traffic_split_);
     connect(traffic_split_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     traffic_tools_ = new QCheckBox(tr("Record traffic for remote access tools"), diagnostics_page);
