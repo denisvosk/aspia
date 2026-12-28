@@ -1,1 +1,2 @@
 Pilot 1: Windows x64 only, separate from the monitoring update packages. Host with opt-in FLOW companion and matching Console. No releases or update feeds.
+Pilot 2: include IPv6 Winsock declarations before IP Helper on MSVC. Rebuild only the isolated x64 Host and Console pilot.

@@ -1,12 +1,15 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "build/build_config.h"
 #if defined(OS_WIN)
+// The Windows SDK declares MIB_TCP6TABLE_OWNER_PID only when ws2ipdef.h
+// (via ws2tcpip.h) precedes the first inclusion of IP Helper's TCP tables.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <iphlpapi.h>
 #include "host/support_guard.h"
 #include "base/logging.h"
 #include "base/win/session_info.h"
-#include <winsock2.h>
-#include <windows.h>
-#include <iphlpapi.h>
 #include <tlhelp32.h>
 #include <shlobj.h>
 #include <wtsapi32.h>
