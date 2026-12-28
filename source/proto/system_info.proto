@@ -684,6 +684,14 @@ message MonitoringNetwork {
     uint64 rx_peak_bps = 5; // Bytes per second, not bits.
     uint64 tx_peak_bps = 6;
 }
+// Endpoint TCP/UDP estimates. No addresses, process data or packet contents.
+message MonitoringTraffic {
+    uint64 lan_bytes = 1; // Both directions, directly connected subnets.
+    uint64 wan_bytes = 2; // Both directions, public peers.
+    uint64 private_bytes = 3; // Other private subnets (e.g. branches).
+    uint32 observed_ms = 4;
+    bool incomplete = 5;
+}
 message MonitoringSnapshot {
     int64 time_utc = 1;
     uint32 duration_ms = 2;
@@ -700,6 +708,7 @@ message MonitoringSnapshot {
     // Raw system clock at sampling time. If present, time_utc is the uptime-based timeline.
     int64 host_time_utc = 13;
     int64 router_time_utc = 14; // Estimated at the same sample tick; zero when unavailable.
+    MonitoringTraffic traffic = 15; // Absent on legacy Hosts or when disabled/unavailable.
 }
 message MonitoringRemote {
     bytes connection_id = 1;

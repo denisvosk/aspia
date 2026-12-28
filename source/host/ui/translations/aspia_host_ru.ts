@@ -903,6 +903,8 @@
     <message><source>Warn if free space is below:</source><translation>Свободного места меньше:</translation></message>
     <message><source>Warn if shadow copy is older than:</source><translation>Теневая копия старше:</translation></message>
     <message><source>Event history: up to 35 days, subject to Windows retention.</source><translation>История: до 35 дней, если события сохранены в Windows.</translation></message>
+    <message><source>Measure LAN and Internet traffic (ETW)</source><translation>Учитывать трафик локальной сети и интернета (ETW)</translation></message>
+    <message><source>Stores byte totals only. Other private subnets are counted separately.</source><translation>Сохраняются только объёмы трафика. Другие частные подсети учитываются отдельно.</translation></message>
     <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>
     <message><source>Unused files older than 7 days.</source><translation>Неиспользуемые файлы старше 7 дней.</translation></message>
     <message><source>Only unused ordinary files unchanged for 7 days are eligible. Links, folders, Installer, user Temp and shadow copies are excluded. Each run is bounded; disabling stops cleanup. Enabled by default; saved choices survive updates.</source><translation>Удаляются только неиспользуемые обычные файлы, не менявшиеся минимум 7 дней. Ссылки, папки, Installer, личные Temp и теневые копии исключены. Время и объём очистки ограничены. Снятие галки останавливает очистку. По умолчанию включено; выбранная настройка сохраняется при обновлениях.</translation></message>

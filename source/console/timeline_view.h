@@ -11,6 +11,55 @@
 
 namespace console::timeline {
 
+// Reserve a right margin only when zoomed in. A whole week must include
+// the first 6h43m that would otherwise be replaced by future time.
+inline double liveStart(std::int64_t now,double span,int days) {
+    const auto spare=std::max(0.,days*86400.-span);
+    return now-span+std::min(span,spare)*.04;
+}
+
+// Use the same non-overlapping intervals as the network graph. A partial
+// interval gets the difference of two cumulative allocations so adjoining
+// viewports conserve the entire sample, including the last byte.
+struct Traffic {
+    std::uint64_t lan=0,wan=0,other=0,observed_ms=0;
+    bool incomplete=false;
+    template<class Point>
+    void add(const Point& p,double from,double to) {
+        if(!p.duration_ms || !p.traffic_ms || to<=from)return;
+        const auto sum=[](std::uint64_t& dst,std::uint64_t n){
+            dst+=std::min(n,UINT64_MAX-dst);
+        };
+        if(from<=p.utc-p.duration_ms/1000. && to>=p.utc){
+            sum(lan,p.lan_bytes);sum(wan,p.wan_bytes);sum(other,p.private_bytes);
+            observed_ms+=p.traffic_ms;
+            incomplete|=p.traffic_incomplete;
+            return;
+        }
+        const auto bound=[&](double time){
+            return std::uint64_t(std::clamp<std::int64_t>(
+                std::llround((time-p.utc)*1000.)+p.duration_ms,0,p.duration_ms));
+        };
+        const auto left=bound(from),right=bound(to);
+        if(right<=left)return;
+        const auto part=[&](std::uint64_t bytes){
+            if(right-left==p.duration_ms)return bytes;
+            const auto quota=[&](std::uint64_t t){
+                return bytes/p.duration_ms*t+(bytes%p.duration_ms)*t/p.duration_ms;
+            };
+            return quota(right)-quota(left);
+        };
+        sum(lan,part(p.lan_bytes));sum(wan,part(p.wan_bytes));sum(other,part(p.private_bytes));
+        observed_ms+=part(p.traffic_ms);
+        incomplete|=p.traffic_incomplete;
+    }
+    int compare(const Traffic& b,bool internet,bool descending) const {
+        if(!observed_ms || !b.observed_ms)return (observed_ms!=0)==(b.observed_ms!=0)?0:observed_ms?-1:1;
+        const auto x=internet?wan:lan,y=internet?b.wan:b.lan;
+        return x==y?0:(x>y)==descending?-1:1;
+    }
+};
+
 // Time at the pointer stays fixed until the viewport reaches a history boundary.
 inline double zoomSpan(double span,double steps,double limit) {
     return std::clamp(span*std::exp(-0.18*steps),60.,limit);

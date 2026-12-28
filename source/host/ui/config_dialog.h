@@ -68,6 +68,7 @@ private:
 
     Ui::ConfigDialog ui;
     QCheckBox* diagnostic_modules_[6] = {};
+    QCheckBox* traffic_split_ = nullptr;
     QSpinBox* diagnostic_disk_ = nullptr;
     QSpinBox* diagnostic_shadows_ = nullptr;
     QCheckBox* automatic_cleanup_ = nullptr;

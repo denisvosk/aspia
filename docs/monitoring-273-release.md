@@ -206,8 +206,32 @@ a pink band is accompanied by the first observed Host reading if space permits.
 Idle time uses elapsed ticks, independent of Host wall-clock and Router changes.
 
 Physical connected Ethernet/Wi-Fi traffic includes LAN and Internet; virtual/VPN
-interfaces are excluded to avoid duplicate totals. This is not Internet-only
-attribution or per-process traffic accounting.
+interfaces are excluded to avoid duplicate totals. These adapter totals remain
+the source for the live rates and the detailed graph.
+
+Host Settings → Diagnostics → Measure LAN and Internet traffic (ETW) is **off by
+default**. The optional real-time trace aggregates TCP/UDP bytes on the workstation
+and stores only minute totals and coverage, without packet content, endpoints or
+process identifiers. LAN means on-link by interface prefix. WAN estimates public
+peers. Other private subnets are separate (not proof of a VPN). Tunnelling, proxies,
+protocol overhead, offload and ETW loss can cause differences from adapter totals.
+On Windows 7 an occupied kernel logger prevents this optional trace from starting.
+Existing trace sessions are never taken over.
+
+In Statistics, LAN and WAN are sortable received + sent byte estimates for the visible
+interval. Hover for other private traffic and measured time. Partial minutes are
+prorated; a dash means unavailable and * flags known partial data. No backfill.
+Test one workstation first: off → on → off, using the same idle, ordinary work and
+large SMB copy workloads. Compare Host and total CPU, working set, responsiveness,
+copy time, lost samples and whether the session exits on disable. Do not extrapolate
+portable classifier benchmarks to Windows trace or disk/network overhead.
+
+Run `.\ci\measure-traffic.ps1 -Seconds 120` in elevated Windows PowerShell 5.1
+from the repository root. Set the checkbox manually when prompted. The script
+measures Host CPU (percent of machine capacity), total system CPU including Host,
+and Host working set. It does not change settings or generate traffic. Repeat the
+same workload for each phase and time the copy separately. The last phase leaves
+ETW disabled if the prompts are followed.
 
 Host history is under `%ProgramData%\AspiaMonitoring`, restricted to SYSTEM and
 Administrators. Independent framed binary records are protected with Windows DPAPI
@@ -278,7 +302,7 @@ Windows acceptance with disposable test data. See admin-tools-security-review.md
 the security review and its limits.
 
 Not included: VSS deletion/storage resizing, arbitrary or mass remote commands,
-SMART/temperature/process monitoring, Internet-only traffic accounting, external
+SMART/temperature/process monitoring, exact Internet billing, external
 service probes, mobile monitoring, clipboard/session bridging or website redesign.
 
 ## 2.7.3.4941 compatibility fixes

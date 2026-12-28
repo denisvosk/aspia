@@ -20,6 +20,9 @@ include(translations)
 
 list(APPEND SOURCE_HOST_CORE
     monitor_service.cc
+    traffic_etw_win.cc
+    traffic_etw_win.h
+    traffic_split.h
     monitor_storage_win.cc
     monitor_storage_win.h
     monitor_service.h

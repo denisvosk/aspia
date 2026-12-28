@@ -21,6 +21,7 @@
 #if defined(OS_WIN)
 #include "base/win/session_info.h"
 #include "host/monitor_storage_win.h"
+#include "host/traffic_etw_win.h"
 #include "proto/router_peer.pb.h"
 #include <Windows.h>
 #include <ws2tcpip.h>
@@ -104,6 +105,14 @@ void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
     minute.set_ram_total(now.ram_total());minute.set_ram_used(now.ram_used());minute.set_uptime_ms(now.uptime_ms());
     minute.set_cpu_peak_permille(std::max(minute.cpu_peak_permille(),now.cpu_permille()));
     minute.set_network_known(minute.network_known()||now.network_known());
+    if(now.has_traffic()){
+        const auto& src=now.traffic();auto* dst=minute.mutable_traffic();
+        dst->set_lan_bytes(dst->lan_bytes()+src.lan_bytes());
+        dst->set_wan_bytes(dst->wan_bytes()+src.wan_bytes());
+        dst->set_private_bytes(dst->private_bytes()+src.private_bytes());
+        dst->set_observed_ms(dst->observed_ms()+src.observed_ms());
+        dst->set_incomplete(dst->incomplete()||src.incomplete());
+    }
     for(const auto& session:now.sessions()) {
         proto::system_info::MonitoringSession* dest=nullptr;
         for(auto& candidate:*minute.mutable_sessions())if(candidate.session_id()==session.session_id()){dest=&candidate;break;}
@@ -248,6 +257,7 @@ void MonitorService::run(){
     event(Event::HOST_START);
     // Boot is recorded only when observed near OS startup; service restart is not an OS reboot.
     if(GetTickCount64()<120000)event(Event::BOOT);
+    traffic::Meter traffic_meter;
     Counters counters;Snapshot current,minute;unsigned sample_slots=0,cpu_count=0;uint64_t cpu_sum=0;
     auto last=Clock::now(),next=last;
     // Only actual Windows session events establish a lock-state timestamp. Service
@@ -287,6 +297,16 @@ void MonitorService::run(){
             const bool stalled=elapsed>7500;
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
+            traffic::Totals bytes;
+            if(traffic_meter.sample(traffic_enabled_.load() && !stalled,counters.network,bytes) &&
+               current.duration_ms()){
+                auto* split=current.mutable_traffic();
+                split->set_lan_bytes(bytes.bytes[traffic::Lan]);
+                split->set_wan_bytes(bytes.bytes[traffic::Wan]);
+                split->set_private_bytes(bytes.bytes[traffic::OtherPrivate]);
+                split->set_observed_ms(current.duration_ms());
+                split->set_incomplete(bytes.incomplete);
+            }
             const auto step = timeline.observe({current.time_utc(), current.uptime_ms()});
             current.set_host_time_utc(current.time_utc());
             current.set_time_utc(timeline.at(current.uptime_ms()));

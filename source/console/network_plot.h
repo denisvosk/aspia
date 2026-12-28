@@ -12,6 +12,7 @@ namespace console {
 struct NetworkPlotSegment {
     double from=0,to=0,rx=0,tx=0;
     bool known=false;
+    int traffic_index=-1; // Same winning sample for bytes and graph, even on overlaps.
 };
 // Samples are constant-rate intervals, not point estimates to interpolate.
 // On overlaps the newest sequence wins, including an explicit unknown sample.
@@ -32,9 +33,10 @@ inline QVector<NetworkPlotSegment> networkPlotSegments(
         if(b<=a)return;
         NetworkPlotSegment s;s.from=a;s.to=b;
         if(!active.empty()) {const auto& p=points[active.rbegin()->second];s.known=p.network_known;
+            if(p.traffic_ms)s.traffic_index=active.rbegin()->second;
             if(s.known){s.rx=1000.*double(p.rx_bytes)/p.duration_ms;s.tx=1000.*double(p.tx_bytes)/p.duration_ms;}}
         if(!result.isEmpty()&&result.back().to==s.from&&result.back().known==s.known&&
-            result.back().rx==s.rx&&result.back().tx==s.tx)result.back().to=s.to;
+            result.back().traffic_index==s.traffic_index&&result.back().rx==s.rx&&result.back().tx==s.tx)result.back().to=s.to;
         else result.push_back(s);
     };
     double previous=from;

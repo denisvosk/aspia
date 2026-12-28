@@ -2612,6 +2612,18 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>LAN: local subnet. WAN: Internet. Received + sent in the visible range. Click to sort.</source><translation>LAN — своя подсеть. WAN — интернет. Приём + передача за видимый период. Нажмите для сортировки.</translation></message>
+    <message><source>No traffic breakdown in this range. Enable ETW in Host diagnostics for new measurements.</source><translation>За этот период разбивки нет. Для новых замеров включите учёт трафика ETW в диагностике Host.</translation></message>
+    <message><source>Received + sent: LAN %1, WAN %2.
+Other private subnets (VPN): %3.
+Measured: %4.</source><translation>Приём + передача: локалка %1, интернет %2.
+Другие частные подсети (VPN): %3.
+Время замеров: %4.</translation></message>
+    <message><source>* Partial data. Only measured traffic is included.</source><translation>* Неполные данные. Учтён только измеренный трафик.</translation></message>
+    <message><source>Visible: %1    |    %2 - %3</source><translation>На экране: %1    |    %2 — %3</translation></message>
+    <message><source>%1 d</source><translation>%1 сут.</translation></message>
+    <message><source>%1 d %2</source><translation>%1 сут. %2</translation></message>
+    <message><source>Activity and traffic totals follow this range. Partial minutes are estimated. Times use the Console clock.</source><translation>Активность и трафик пересчитываются для видимого периода. Трафик за часть минуты оценивается пропорционально. Время консоли.</translation></message>
     <message><source>Activity</source><translation>Активность</translation></message>
     <message><source>Input in the visible range (hh:mm:ss). Click to sort. A dash means no observations.</source><translation>Время ввода на видимом участке (чч:мм:сс). Нажмите для сортировки. Прочерк — нет наблюдений.</translation></message>
     <message><source>Input: %1

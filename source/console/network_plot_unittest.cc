@@ -1,10 +1,26 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/network_plot.h"
+#include "console/timeline_view.h"
 #include <gtest/gtest.h>
 namespace console {
 namespace {
 MonitoringPoint sample(quint64 seq,qint64 end,quint64 rx,bool known=true){
     MonitoringPoint p;p.seq=seq;p.utc=end;p.duration_ms=10000;p.rx_bytes=rx*10;p.network_known=known;return p;
+}
+TEST(NetworkPlot,TrafficUsesOnlyTheWinningVisibleSampleEvenAtIdenticalAdapterRates){
+    auto first=sample(1,20,300),second=sample(2,25,300);
+    first.traffic_ms=second.traffic_ms=10000;
+    first.lan_bytes=1000;second.wan_bytes=400;
+    const QVector<MonitoringPoint> points{first,second,second};
+    const auto segments=networkPlotSegments(points,12,23);
+    timeline::Traffic amounts;
+    for(const auto& part:segments) {
+        ASSERT_GE(part.traffic_index,0);
+        amounts.add(points[part.traffic_index],part.from,part.to);
+    }
+    EXPECT_EQ(amounts.lan,300);
+    EXPECT_EQ(amounts.wan,320);
+    EXPECT_EQ(amounts.observed_ms,11000);
 }
 TEST(NetworkPlot,ZeroAndSubthresholdTrafficPaintNoBaseline){
     const auto zero=networkPlotSegments({sample(1,20,0)},10,20);

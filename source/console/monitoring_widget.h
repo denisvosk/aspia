@@ -45,6 +45,7 @@ private:
     QString clock_key_;
     qint64 clock_start_=0,clock_end_=0;
     bool clock_dirty_=true;
+    QLabel* visible_range_=nullptr;
     QLabel *heading_=nullptr,*range_=nullptr,*input_=nullptr,*observed_=nullptr,*received_=nullptr,*sent_=nullptr,*events_=nullptr,*message_=nullptr;
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;

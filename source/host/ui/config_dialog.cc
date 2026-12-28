@@ -82,6 +82,10 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addLayout(thresholds);
     auto* retention = new QLabel(tr("Event history: up to 35 days, subject to Windows retention."), diagnostics_page);
     retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
+    traffic_split_ = new QCheckBox(tr("Measure LAN and Internet traffic (ETW)"), diagnostics_page);
+    traffic_split_->setToolTip(tr("Stores byte totals only. Other private subnets are counted separately."));
+    diagnostic_layout->addWidget(traffic_split_);
+    connect(traffic_split_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     automatic_cleanup_ = new QCheckBox(tr("Weekly cleanup: ETLLogs and Windows Temp"), diagnostics_page);
     diagnostic_layout->addWidget(automatic_cleanup_);
     auto* cleanup_help = new QLabel(tr("Unused files older than 7 days."), diagnostics_page);
@@ -781,6 +785,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setDiagnosticModules(diagnostic_mask);
         settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
+        settings.setTrafficSplitEnabled(traffic_split_->isChecked());
         settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
         settings.flush();
 
@@ -880,6 +885,7 @@ void ConfigDialog::reloadAll()
     for (int i = 0; i < 6; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
+    traffic_split_->setChecked(settings.trafficSplitEnabled());
     automatic_cleanup_->setChecked(settings.automaticCleanupEnabled());
     reloadCleanupStatus();
 

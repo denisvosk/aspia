@@ -510,6 +510,14 @@ void SystemSettings::setDiagnosticShadowDays(int days)
     settings_.set<int>("DiagnosticShadowDays", days);
 }
 
+bool SystemSettings::trafficSplitEnabled() const
+{
+    return settings_.get<bool>("TrafficSplitEnabled", false);
+}
+void SystemSettings::setTrafficSplitEnabled(bool enabled)
+{
+    settings_.set<bool>("TrafficSplitEnabled", enabled);
+}
 bool SystemSettings::automaticCleanupEnabled() const
 {
     // Missing means the feature has never been configured (fresh install or older Host).

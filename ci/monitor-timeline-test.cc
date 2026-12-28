@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/timeline_view.h"
+#include "host/traffic_split.h"
 #include <iostream>
 #include <random>
 #include <stdexcept>
@@ -17,6 +18,48 @@ void require(bool ok,const char* why) {
 
 int main() {
     using namespace console::timeline;
+    require(liveStart(1800000000,604800.,7)==1800000000-604800,"whole week");
+    struct Amount {
+        std::int64_t utc;
+        unsigned duration_ms,traffic_ms;
+        std::uint64_t lan_bytes,wan_bytes,private_bytes;
+        bool traffic_incomplete;
+    };
+    const Amount record{60,60000,60000,50001,4009,222,false};
+    Traffic left,right,missing,zero;
+    left.add(record,0,17.4);right.add(record,17.4,60);
+    require(left.lan+right.lan==50001 && left.wan+right.wan==4009 &&
+            left.other+right.other==222 && left.observed_ms==17400,"split traffic allocation");
+    zero.add(Amount{60,60000,60000,0,0,0,false},0,60);
+    require(zero.compare(missing,true,false)<0 && zero.compare(missing,false,true)<0 &&
+            left.compare(right,true,true)>0,"unknown sorts after observed zero");
+    require(right.compare(left,false,false)>0 && left.compare(right,false,false)<0,"LAN ordering");
+    {
+        using namespace host::traffic;
+        Interfaces local;
+        local.entries[0]={{192,168,84,20},4,24};
+        local.count=1;
+        Totals totals;
+        // v2 packet prefix: PID, size, destination, source.
+        std::uint8_t packet[]={1,0,0,0,0,4,0,0,192,168,84,20,192,168,84,4};
+        observe(totals,local,2,11,packet,sizeof(packet));
+        std::swap_ranges(packet+8,packet+12,packet+12);
+        observe(totals,local,2,10,packet,sizeof(packet));
+        packet[10]=85;observe(totals,local,2,10,packet,sizeof(packet));
+        local.entries[0].prefix=23;observe(totals,local,2,10,packet,sizeof(packet));
+        packet[8]=8;observe(totals,local,2,10,packet,sizeof(packet));
+        observe(totals,local,2,14,packet,sizeof(packet)); // retransmit
+        packet[12]=127;observe(totals,local,2,10,packet,sizeof(packet)); // unknown interface
+        require(totals.bytes[Lan]==3072 && totals.bytes[OtherPrivate]==1024 &&
+                totals.bytes[Wan]==1024 && !totals.incomplete,"network order, both directions, masks");
+        local.entries[1]={{0x20,1,1},16,64};local.count=2;
+        std::uint8_t v6[40]={1,0,0,0,17,0,0,0,0x20,1,1};
+        v6[24]=0x20;v6[25]=1;v6[26]=2;
+        observe(totals,local,2,27,v6,sizeof(v6));
+        require(totals.bytes[Wan]==1041,"IPv6 receive");
+        observe(totals,local,2,27,v6,39);
+        require(totals.incomplete && totals.bytes[Wan]==1041,"short ETW record");
+    }
     const auto full=std::vector<Point>{{120,120,60000,0xfff,0x801}};
     Activity sample(full);
     require(sample.observed.duration(63000,118000)==55000,"edge observation");

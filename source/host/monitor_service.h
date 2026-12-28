@@ -20,6 +20,7 @@ public:
     using Callback = std::function<void(Report)>;
     static MonitorService& instance();
     void start();
+    void setTrafficSplit(bool enabled){traffic_enabled_.store(enabled);}
     void stop();
     bool request(Request request, uint32_t session_id, Callback callback);
     void observeRouterTime(int64_t utc);
@@ -34,6 +35,7 @@ private:
     void run();
     struct Input { bool known=false; uint64_t idle=0; std::chrono::steady_clock::time_point received; };
     struct Query { Request request; uint32_t session; Callback callback; };
+    std::atomic<bool> traffic_enabled_{false};
     std::mutex mutex_;
     std::condition_variable wake_;
     bool stopping_=true;
