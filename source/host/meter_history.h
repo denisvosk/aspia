@@ -6,6 +6,20 @@
 #include <cstdint>
 
 namespace host::traffic {
+// One bin per digest and family; running several copies is not several elapsed intervals.
+inline void addTrack(proto::system_info::MonitoringSnapshot& sample,const std::string& digest,
+                     unsigned tool,std::uint64_t rx,std::uint64_t tx,unsigned mask) {
+    if((digest.empty() && !tool) || (!digest.empty() && digest.size()!=32) || tool>6 || !(mask&4095u))return;
+    for(auto& t:*sample.mutable_tracks()){
+        if(t.tool()!=tool || t.sha256()!=digest)continue;
+        t.set_rx(t.rx()+rx);t.set_tx(t.tx()+tx);t.set_active_5s(t.active_5s()|(mask&4095u));
+        return;
+    }
+    if(sample.tracks_size()>=32){sample.set_tracks_partial(true);return;}
+    auto* t=sample.add_tracks();t->set_sha256(digest);t->set_tool(tool);
+    t->set_rx(rx);t->set_tx(tx);t->set_active_5s(mask&4095u);
+}
+
 // Preserve the last state, counters for the full window and CPU mean/peak.
 // An unmeasured interval must not be averaged as an idle CPU.
 inline void accumulateMeter(proto::system_info::MonitoringMeter* dst,

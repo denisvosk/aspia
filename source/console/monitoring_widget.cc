@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_widget.h"
+#include "console/program_panel.h"
 #include "console/monitoring_controller.h"
 #include "console/monitoring_report.h"
 #include "console/computer_visual.h"
@@ -769,9 +770,28 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     visible_range_=new QLabel(this);
     visible_range_->setContentsMargins(6,2,6,0);
     visible_range_->setToolTip(tr("Activity and traffic totals follow this range. Partial minutes are estimated. Times use the Console clock."));
-    layout->addWidget(visible_range_);
+    auto* strip=new QHBoxLayout;
+    strip->addWidget(visible_range_,1);
+    auto* apps=new QPushButton(programs::tx("Network applications"),this);
+    auto* tracks=new QPushButton(programs::tx("Application tracks"),this);
+    apps->setCheckable(true);tracks->setCheckable(true);
+    strip->addWidget(apps);strip->addWidget(tracks);layout->addLayout(strip);
     auto* splitter=new QSplitter(Qt::Vertical,this);timeline_=new MonitoringTimeline(controller,splitter);
     auto* lower=new QWidget(splitter);auto* lower_layout=new QVBoxLayout(lower);lower_layout->setContentsMargins(0,0,0,0);lower_layout->setSpacing(3);
+    programs_=new programs::Panel(controller_,lower);
+    programs_->hide();lower_layout->addWidget(programs_,1);
+    auto* scroll=new QScrollArea(lower);scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tracks_=new programs::Tracks(kName,scroll);scroll->setWidget(tracks_);
+    scroll->setMinimumHeight(62);scroll->setMaximumHeight(200);
+    scroll->hide();track_box_=scroll;lower_layout->addWidget(scroll);
+    connect(apps,&QPushButton::toggled,this,[this](bool on){
+        programs_->setVisible(on);controller_->showCatalog(on && isVisible());
+        if(on)programs_->reloadList();
+    });
+    connect(tracks,&QPushButton::toggled,this,[this](bool on){
+        track_box_->setVisible(on);if(on)updateDetails();
+    });
     auto* network_controls=new QHBoxLayout;
     auto* expand=new QToolButton(lower);expand->setText(tr("Network details"));expand->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     expand->setArrowType(Qt::RightArrow);expand->setCheckable(true);expand->setMinimumHeight(26);network_controls->addWidget(expand);
@@ -949,13 +969,17 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
 QWidget* MonitoringWidget::controlsWidget()const{return controls_;}
 void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
     if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& target){return target.key==selected_;}))selected_.clear();
+    programs_->setScope(targets_);
     timeline_->setTargets(targets_);timeline_->select(selected_);updateDetails();}
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
 void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);scheduleDetails();}
 void MonitoringWidget::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);setPolling(polling_requested_);updateDetails();meter_timer_->start(1000);
+    QWidget::showEvent(event);
+    if(!programs_->isHidden()){controller_->showCatalog(true);programs_->reloadList();}
+    setPolling(polling_requested_);updateDetails();meter_timer_->start(1000);
 }
 void MonitoringWidget::hideEvent(QHideEvent* event) {
+    controller_->showCatalog(false);
     meter_timer_->stop();details_timer_->stop();
     controller_->setHistoryEnabled(false);timeline_->pause();QWidget::hideEvent(event);
 }
@@ -1081,6 +1105,8 @@ void MonitoringWidget::updateDetails() {
         .arg(duration,clockStamp(start),clockStamp(end)));
     auto* graph=static_cast<NetworkDetail*>(network_detail_);
     updateClockTable(selected_);
+    if(!track_box_->isHidden())
+        tracks_->setData(controller_->points(selected_),timeline_->start(),timeline_->end(),*programs_);
     if(selected_.isEmpty()) {
         heading_->setText(tr("Select a computer"));range_->clear();events_->clear();message_->clear();message_->hide();
         for(auto* label:{input_,observed_,received_,sent_})label->setText(QStringLiteral("\u2014"));

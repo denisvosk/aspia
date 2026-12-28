@@ -31,6 +31,8 @@ list(APPEND SOURCE_CONSOLE
     monitoring_report.h
     monitoring_widget.cc
     monitoring_widget.h
+    program_panel.h
+    program_catalog.h
     timeline_view.h
     traffic_log.h
     traffic_meter_display.h

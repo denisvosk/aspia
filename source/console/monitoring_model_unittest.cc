@@ -1,14 +1,71 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
 #include "console/traffic_log.h"
+#include "console/program_catalog.h"
 #include "host/meter_history.h"
+#include "host/traffic_processes.h"
 #include <gtest/gtest.h>
 #include <limits>
+#include <algorithm>
 namespace console {
 namespace {
 using Event=proto::system_info::MonitoringEvent;
 MonitoringMarker marker(quint64 seq,qint64 utc,Event::Kind kind,quint32 session=1,const std::string& id={}) {
     MonitoringMarker m;m.seq=seq;m.utc=utc;m.event.set_kind(kind);m.event.set_session_id(session);m.event.set_connection_id(id);return m;
+}
+TEST(MonitoringModel, CatalogMergesCopiesByFullDigestAcrossHostsOnly) {
+    programs::Builds builds;
+    auto add=[&](const QString& machine,const std::string& path,const std::string& digest,quint64 creation){
+        proto::system_info::NetworkCatalog catalog;
+        auto* r=catalog.add_images();
+        r->set_pid(114);r->set_creation(creation);r->set_path(path);r->set_sha256(digest);
+        r->set_rx(100);r->set_tx(55);
+        programs::merge(builds,machine,machine,catalog);
+    };
+    const std::string a(32,'a'),b=std::string(31,'a')+"b";
+    add(QStringLiteral("PC1"),"C:\\a\\AnyDesk.exe",a,1);
+    add(QStringLiteral("PC2"),"C:\\b\\1.exe",a,1);
+    add(QStringLiteral("PC2"),"C:\\b\\1.exe",b,2);
+    add(QStringLiteral("PC2"),"C:\\b\\1.exe","",3);
+    add(QStringLiteral("PC2"),"C:\\b\\1.exe","",4);
+    ASSERT_EQ(builds.size(),4);
+    const auto group=builds.value(QString::fromLatin1(QByteArray::fromStdString(a).toHex()));
+    EXPECT_EQ(group.instances.size(),2);EXPECT_EQ(group.hosts.size(),2);
+    EXPECT_EQ(group.received,200u);EXPECT_EQ(group.sent,110u);
+    EXPECT_EQ(group.aliases.size(),2);
+}
+TEST(MonitoringModel, PidReuseAndSelectedTracksAreBounded) {
+    host::traffic::PidWindow batch;
+    batch.observe(4100,90,8,false);batch.observe(4100,101,21,true);
+    batch.observe(4100,111,4,false);
+    const auto p=std::find_if(batch.rows.begin(),batch.rows.end(),[](const auto& item){return item.pid==4100;});
+    ASSERT_NE(p,batch.rows.end());
+    EXPECT_TRUE(p->matches(90));EXPECT_FALSE(p->matches(91));
+    EXPECT_EQ(p->rx,12u);EXPECT_EQ(p->tx,21u);
+    for(unsigned i=5;i<1000;++i)batch.observe(i,100,1,true);
+    EXPECT_TRUE(batch.partial);
+    host::traffic::Family names;
+    names.hint(1);names.hint(0);names.hint(1);EXPECT_EQ(names.id,1u);
+    names.hint(4);names.hint(1);EXPECT_TRUE(names.conflict);EXPECT_EQ(names.id,0u);
+}
+TEST(MonitoringModel, ApplicationsPreserveBuildAndHideDetailsFromJson) {
+    proto::system_info::MonitoringRecord record;
+    auto& s=*record.mutable_sample();
+    const std::string a(32,'a'),b(32,'b');
+    host::traffic::addTrack(s,a,1,10,20,1);
+    host::traffic::addTrack(s,a,1,3,4,1);
+    host::traffic::addTrack(s,a,1,11,20,8);
+    host::traffic::addTrack(s,b,1,20,0,4);
+    host::traffic::addTrack(s,"",0,123,4,1);
+    auto point=monitoringComputerPoint(record);
+    ASSERT_EQ(point.programs.size(),2);
+    EXPECT_EQ(point.programs.at(0).rx,24u);
+    EXPECT_EQ(point.programs.at(0).tx,44u);
+    EXPECT_EQ(point.programs.at(0).activity,9u);
+    EXPECT_NE(point.programs.at(0).digest,point.programs.at(1).digest);
+    for(int i=0;i<40;++i)host::traffic::addTrack(s,std::string(32,char(i)),0,1,1,1);
+    EXPECT_EQ(s.tracks_size(),32);EXPECT_TRUE(s.tracks_partial());
+    EXPECT_EQ(host::traffic::meterSample(s).tracks_size(),0);
 }
 TEST(MonitoringModel, MeterHistoryExcludesMissingCpuAndPreservesSeparateToolCounters) {
     proto::system_info::MonitoringMeter bucket,first,last;

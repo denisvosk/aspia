@@ -26,3 +26,5 @@ Request 15: Build 2.7.3 x86/x64 with the SMB login, network document path and sh
 Request 16: Build the general Host, Console and Router 2.7.3 x86/x64 packages with saved network account matching from c0f568d4. Keep all existing tests and upgrade gates; no experimental driver or pilot components. Draft only.
 
 Request 17: Build the 2.7.3 ETW counter, opt-in tool byte histories, Host diagnostics and timeline fixes for manual testing x86/x64. Retain all upgrade and verification gates. Draft only; no WinDivert payload or deployment.
+
+Request 18: General ETW 2.7.3 x86/x64 release candidate. Host and Console application catalog, selected traffic tracks, timeline direction and frozen 2.7.0 wire gate. Retain Router compatibility, six-package verification and service upgrade tests. Draft only; no site deployment or WinDivert.

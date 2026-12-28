@@ -25,6 +25,8 @@ list(APPEND SOURCE_HOST_CORE
     traffic_split.h
     meter_history.h
     traffic_tools_win.h
+    traffic_processes.h
+    traffic_identity_win.h
     monitor_storage_win.cc
     monitor_storage_win.h
     monitor_service.h
@@ -201,6 +203,7 @@ if (WIN32)
 
     set(HOST_PLATFORM_LIBS
         advapi32
+        bcrypt
         wevtapi
         wbemuuid
         vssapi

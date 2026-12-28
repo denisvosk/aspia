@@ -67,6 +67,30 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
        (report.current().host_time_utc() && !common::monitor_clock::valid(report.current().host_time_utc()))) {
         finish({},tr("Invalid monitoring response"));return;
     }
+    if(report.has_catalog()){
+        const auto& catalog=report.catalog();
+        if((!request_.want_catalog() && !request_.has_watch()) || request_.meter_log() ||
+           catalog.images_size()>384 || catalog.ByteSizeLong()>64*1024 ||
+           (catalog.images_size() && (!request_.want_catalog() || !catalog.enabled()))){
+            finish({},tr("Invalid monitoring response"));return;
+        }
+        for(const auto& row:catalog.images()){
+            if(!row.pid() || !row.creation() || row.tool()>6 || row.kind()>3 ||
+               row.path().empty() || row.path().size()>1536 || row.version().size()>48 ||
+               (!row.sha256().empty() && row.sha256().size()!=32)){
+                finish({},tr("Invalid monitoring response"));return;
+            }
+        }
+    }
+    auto valid_tracks=[this](const proto::system_info::MonitoringSnapshot& s){
+        if(s.tracks_size()>32 || (s.tracks_size() && !request_.want_tracks()))return false;
+        for(const auto& t:s.tracks()){
+            if(!t.active_5s() || t.active_5s()>4095 || t.tool()>6 ||
+               (t.sha256().empty() ? !t.tool() : t.sha256().size()!=32))return false;
+        }
+        return true;
+    };
+    if(!valid_tracks(report.current())){finish({},tr("Invalid monitoring response"));return;}
     for(const auto& remote:report.current().active_remote())if(remote.connection_id().size()>256) {
         finish({},tr("Invalid monitoring response"));return;
     }
@@ -79,7 +103,7 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
     }
     quint64 previous=0;
     for(const auto& record:report.records()) {
-        if(!record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
+        if(!valid_tracks(record.sample()) || !record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
            !common::monitor_clock::valid(record.time_utc()) ||
            (record.sample().router_time_utc() && !common::monitor_clock::valid(record.sample().router_time_utc())) ||
            (record.host_time_utc() && !common::monitor_clock::valid(record.host_time_utc())) ||

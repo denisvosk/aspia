@@ -8,7 +8,6 @@
 #include <windows.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
-#include "host/traffic_tools_win.h"
 #include <evntrace.h>
 #include <evntcons.h>
 #include <algorithm>
@@ -112,29 +111,16 @@ struct Meter::Session {
     std::uint64_t previous_cpu=0, previous_total=0;
     std::atomic<std::uint64_t> bytes[Count]{};
     ULONG lost=0,buffers_lost=0;
-    // The trace consumer is single threaded. Disabling or polling exchanges a
-    // fixed snapshot; never enumerate processes or allocate in the callback.
+    // No process walk, allocation, hashing or file I/O on the ETW thread.
     SRWLOCK tools_lock=SRWLOCK_INIT;
-    std::atomic<bool> any_tools{false};
-    ToolProcesses tools;
-    std::uint64_t tool_bytes[kTools][2]{};
+    std::atomic<bool> tracking{false};
+    PidWindow window;
 
-    void updateTools(bool enabled,Totals& out) {
-        ToolProcesses next;
-        if(enabled)next.refresh();
+    void roll(PidWindow* out) {
         AcquireSRWLockExclusive(&tools_lock);
-        const bool measured=enabled && (tools.state&kToolScan)!=0;
-        if(enabled){
-            out.tool_state=next.state;
-            if(!measured || (tools.state&kToolPartial) || next.count!=tools.count)
-                out.tool_state|=kToolPartial;
-            for(unsigned i=0;i<next.count;++i)
-                if(tools.find(next.entries[i].pid)!=next.entries[i].index)out.tool_state|=kToolPartial;
-        }
-        if(measured)std::memcpy(out.tool_bytes,tool_bytes,sizeof(tool_bytes));
-        std::memset(tool_bytes,0,sizeof(tool_bytes));
-        tools=next;
-        any_tools.store(next.count!=0,std::memory_order_relaxed);
+        if(out)*out=window;
+        window={};
+        tracking.store(out!=nullptr,std::memory_order_relaxed);
         ReleaseSRWLockExclusive(&tools_lock);
     }
 
@@ -148,16 +134,12 @@ struct Meter::Session {
         const auto opcode=header.EventDescriptor.Opcode;
         const bool counted=observe(delta,self.interfaces,header.EventDescriptor.Version,opcode,
                                    record->UserData,record->UserDataLength);
-        if(counted && self.any_tools.load(std::memory_order_relaxed)){
-            // TCP/UDP v2 transfer events contain the originating PID in the payload.
+        if(counted && self.tracking.load(std::memory_order_relaxed)){
             DWORD pid{};
             std::memcpy(&pid,record->UserData,sizeof(pid));
             AcquireSRWLockExclusive(&self.tools_lock);
-            const auto tool=self.tools.find(pid);
-            if(tool<kTools){
-                const unsigned send=(opcode==10 || opcode==26)?1u:0u;
-                self.tool_bytes[tool][send]+=delta.bytes[Lan]+delta.bytes[Wan]+delta.bytes[OtherPrivate];
-            }
+            self.window.observe(pid,std::uint64_t(header.TimeStamp.QuadPart),
+                delta.bytes[Lan]+delta.bytes[Wan]+delta.bytes[OtherPrivate],opcode==10 || opcode==26);
             ReleaseSRWLockExclusive(&self.tools_lock);
         }
         if(delta.incomplete)self.incomplete.store(true,std::memory_order_relaxed);
@@ -257,7 +239,7 @@ struct Meter::Session {
 
 Meter::Meter()=default;
 Meter::~Meter()=default;
-bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,bool track_tools) {
+bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,PidWindow* processes) {
     const bool first=std::exchange(first_sample_,false);
     out={};
     if(!enabled){
@@ -275,7 +257,7 @@ bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,bool track_
     if(session_ && session_->interfaces==list) {
         stats_.error=session_->take(out,stats_);
         if(stats_.error==ERROR_SUCCESS){
-            session_->updateTools(track_tools,out);
+            session_->roll(processes);
             return true;
         }
         session_.reset();retry_at_=now+60000;
@@ -286,7 +268,7 @@ bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,bool track_
     if(!list.count){stats_.error=ERROR_NETWORK_UNREACHABLE;return false;}
     std::unique_ptr<Session> next(new(std::nothrow) Session(list));
     if(!next){stats_.error=ERROR_NOT_ENOUGH_MEMORY;retry_at_=now+60000;return false;}
-    if(track_tools)next->updateTools(true,out);
+    next->roll(processes);
     const auto status=next->start(stats_);
     stats_.error=status;
     if(status!=ERROR_SUCCESS){

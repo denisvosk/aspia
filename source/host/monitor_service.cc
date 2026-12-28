@@ -24,6 +24,7 @@
 #include "base/win/session_info.h"
 #include "host/monitor_storage_win.h"
 #include "host/traffic_etw_win.h"
+#include "host/traffic_tools_win.h"
 #include "proto/router_peer.pb.h"
 #include <Windows.h>
 #include <ws2tcpip.h>
@@ -157,6 +158,9 @@ void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
     minute.set_ram_total(now.ram_total());minute.set_ram_used(now.ram_used());minute.set_uptime_ms(now.uptime_ms());
     minute.set_cpu_peak_permille(std::max(minute.cpu_peak_permille(),now.cpu_permille()));
     minute.set_network_known(minute.network_known()||now.network_known());
+    if(now.tracks_partial())minute.set_tracks_partial(true);
+    for(const auto& track:now.tracks())
+        traffic::addTrack(minute,track.sha256(),track.tool(),track.rx(),track.tx(),1u<<slot);
     if(now.has_meter())traffic::accumulateMeter(minute.mutable_meter(),now.meter());
     if(now.has_traffic()){
         const auto& src=now.traffic();auto* dst=minute.mutable_traffic();
@@ -312,6 +316,7 @@ void MonitorService::run(){
     // Boot is recorded only when observed near OS startup; service restart is not an OS reboot.
     if(GetTickCount64()<120000)event(Event::BOOT);
     traffic::Meter traffic_meter;
+    traffic::ProgramCatalog programs;
     std::deque<Snapshot> meter_samples;
     const auto service_start=GetTickCount64();
     bool was_active=false;
@@ -354,10 +359,17 @@ void MonitorService::run(){
             const bool stalled=elapsed>7500;
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
+            // Place observations by elapsed time, not number of callbacks. A delayed
+            // worker must leave missing slots rather than shift a whole minute's input.
+            const unsigned elapsed_slot=std::clamp<unsigned>(
+                (minute.duration_ms()+current.duration_ms()+2500)/5000,1,12)-1;
             traffic::Totals bytes;
             const auto flags=traffic_enabled_.load();
             const bool enabled=(flags&1u)!=0, tools=(flags&2u)!=0;
-            if(traffic_meter.sample(enabled && !stalled,counters.network,bytes,tools) &&
+            const bool catalog=(flags&4u)!=0;
+            programs.configure(tools,catalog);
+            traffic::PidWindow processes;
+            if(traffic_meter.sample(enabled && !stalled,counters.network,bytes,(tools||catalog)?&processes:nullptr) &&
                current.duration_ms()){
                 auto* split=current.mutable_traffic();
                 split->set_windivert(traffic::Meter::kWinDivert);
@@ -366,6 +378,12 @@ void MonitorService::run(){
                 split->set_private_bytes(bytes.bytes[traffic::OtherPrivate]);
                 split->set_observed_ms(current.duration_ms());
                 split->set_incomplete(bytes.incomplete);
+                try {
+                    programs.consume(processes,bytes,current,minute,elapsed_slot);
+                } catch(...) {
+                    current.set_tracks_partial(true);
+                    bytes.tool_state|=traffic::kToolPartial;
+                }
             }
             const auto& stats=traffic_meter.stats();
             auto* meter=current.mutable_meter();
@@ -440,10 +458,6 @@ void MonitorService::run(){
             meter_samples.emplace_back(traffic::meterSample(current));
             if(meter_samples.size()>360)meter_samples.pop_front();
             if(current.duration_ms()){
-                // Place observations by elapsed time, not number of callbacks. A delayed
-                // worker must leave missing slots rather than shift a whole minute's input.
-                const unsigned elapsed_slot=std::clamp<unsigned>(
-                    (minute.duration_ms()+current.duration_ms()+2500)/5000,1,12)-1;
                 accumulate(minute,current,elapsed_slot);++sample_slots;
                 if(current.cpu_known()){cpu_sum+=current.cpu_permille();++cpu_count;}
             }
@@ -499,6 +513,20 @@ void MonitorService::run(){
                 if(query.callback)query.callback(std::move(report));
                 continue;
             }
+            const auto mode=traffic_enabled_.load();
+            const bool show_tracks=query.request.want_tracks() && (mode&6u);
+            auto filter_tracks=[&](Snapshot* snapshot){
+                if(!show_tracks){
+                    snapshot->clear_tracks();snapshot->clear_tracks_partial();
+                }else if(!(mode&4u)){
+                    auto* tracks=snapshot->mutable_tracks();
+                    for(int i=tracks->size()-1;i>=0;--i)
+                        if(!tracks->Get(i).tool())tracks->DeleteSubrange(i,1);
+                        else tracks->Mutable(i)->clear_sha256();
+                }
+            };
+            filter_tracks(report.mutable_current());
+            programs.respond(query.request,report,(mode&4u)!=0);
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
@@ -511,9 +539,14 @@ void MonitorService::run(){
                     const qint64 from=std::max<qint64>(query.request.from_utc(),now-mc::kRetention);
                     const qint64 window=std::min<qint64>(query.request.lookback_seconds(),mc::kRetention);
                     auto page=journal->read(after,from,std::clamp<unsigned>(query.request.limit(),1,256),
-                                            240*1024,run_after,window ? now-window : 0);
+                                            report.has_catalog()?160*1024:224*1024,run_after,window ? now-window : 0);
                     report.set_next_seq(page.next);report.set_more(page.more);report.set_gap(report.gap()||page.gap);
-                    for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);if(r.has_sample())r.mutable_sample()->clear_meter();*report.add_records()=std::move(r);}
+                    for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);if(r.has_sample()){
+                            auto* sample=r.mutable_sample();
+                            sample->clear_meter();
+                            filter_tracks(sample);
+                        }
+                        *report.add_records()=std::move(r);}
                 }
             }else{if(report.note().empty())report.set_note("history.journal");if(query.request.history())report.set_gap(true);}
             if(query.callback)query.callback(std::move(report));

@@ -594,6 +594,8 @@
 </context>
 <context>
     <name>host::ConfigDialog</name>
+    <message><source>Network applications: catalog and selected tracks</source><translation>Сетевые программы: каталог и запись выбранных дорожек</translation></message>
+    <message><source>Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents.</source><translation>Администраторы Router смогут видеть пути EXE, PID, SHA-256, объёмы трафика и выбирать программы для записи. Без содержимого пакетов.</translation></message>
     <message>
         <location filename="../config_dialog.cc" line="414"/>
         <location filename="../config_dialog.cc" line="580"/>

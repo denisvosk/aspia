@@ -126,6 +126,8 @@ public:
     int diagnosticShadowDays() const;
     void setDiagnosticShadowDays(int days);
 
+    bool trafficCatalogEnabled() const;
+    void setTrafficCatalogEnabled(bool enabled);
     bool trafficToolsEnabled() const;
     void setTrafficToolsEnabled(bool enabled);
     bool trafficSplitEnabled() const;

@@ -2,6 +2,7 @@
 #ifndef HOST_TRAFFIC_ETW_WIN_H
 #define HOST_TRAFFIC_ETW_WIN_H
 #include "host/traffic_split.h"
+#include "host/traffic_processes.h"
 #include <map>
 #include <memory>
 #include <utility>
@@ -19,7 +20,7 @@ public:
     Meter();
     ~Meter();
     // Called on the monitoring worker, once per physical adapter sample.
-    bool sample(bool enabled,const Adapters& physical,Totals& out,bool track_tools=false);
+    bool sample(bool enabled,const Adapters& physical,Totals& out,PidWindow* processes=nullptr);
     const Stats& stats()const {return stats_;}
 private:
     struct Session;

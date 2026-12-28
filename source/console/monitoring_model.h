@@ -3,10 +3,17 @@
 #define CONSOLE_MONITORING_MODEL_H
 #include "proto/system_info.pb.h"
 #include <QVector>
+#include <QByteArray>
 #include <QString>
 #include <cstdint>
 namespace console {
 // Compact samples avoid retaining a Protobuf allocation tree for every minute and adapter.
+struct ProgramPoint {
+    QByteArray digest;
+    quint64 rx=0,tx=0;
+    quint16 activity=0;
+    quint8 family=0;
+};
 struct MonitoringPoint {
     quint64 seq = 0;
     qint64 utc = 0;
@@ -20,6 +27,8 @@ struct MonitoringPoint {
     quint64 lan_bytes=0,wan_bytes=0,private_bytes=0;
     quint32 traffic_ms=0;
     bool traffic_incomplete=false,windivert=false;
+    QVector<ProgramPoint> programs;
+    bool programs_partial=false;
 };
 struct MonitoringMarker {
     quint64 seq = 0;

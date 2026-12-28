@@ -45,7 +45,15 @@ QVector<MonitoringRemoteInterval> monitoringRemoteIntervals(const QVector<Monito
 
 MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord& record, quint32 target) {
     MonitoringPoint p; p.seq=record.seq();p.utc=record.time_utc();p.host_utc=record.host_time_utc();
-    const auto& sample=record.sample(); p.router_utc=sample.router_time_utc(); p.duration_ms=sample.duration_ms();p.network_known=sample.network_known();
+    const auto& sample=record.sample();
+    p.programs_partial=sample.tracks_partial();
+    if(sample.tracks_size()<=32)for(const auto& t:sample.tracks()){
+        if(!t.active_5s() || t.active_5s()>4095 || t.tool()>6 ||
+           (t.sha256().empty() ? !t.tool() : t.sha256().size()!=32))continue;
+        p.programs.push_back(ProgramPoint{QByteArray::fromStdString(t.sha256()),t.rx(),t.tx(),
+                                         quint16(t.active_5s()),quint8(t.tool())});
+    }
+    p.router_utc=sample.router_time_utc(); p.duration_ms=sample.duration_ms();p.network_known=sample.network_known();
     if(sample.has_traffic() && sample.traffic().observed_ms() &&
        sample.traffic().observed_ms()<=p.duration_ms){
         const auto& split=sample.traffic();

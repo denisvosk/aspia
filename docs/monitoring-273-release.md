@@ -237,12 +237,35 @@ Existing trace sessions are never taken over. Turning the counter off leaves the
 normal adapter counters and service health measurements available.
 
 Host Settings → Diagnostics → Record traffic for remote access tools is a separate
-opt-in, effective only with the counter on. The live view and JSON distinguish
-presence of a known executable from measured RX/TX. Exact executable basenames
-map to AnyDesk, RustDesk, TeamViewer, RuDesktop, Kontur.Dostup and RuDesk.
-This is not evidence of an interactive session, who connected or which role
-a machine played. Keep-alives and updates count too. Renamed programs, short
-connections between polls, PID reuse and unrecognised helpers limit attribution.
+opt-in, effective only with the counter on. The live view and JSON count observed
+traffic for six families: AnyDesk, RustDesk, TeamViewer, RuDesktop, Kontur and
+RuDesk. Process names and embedded version strings are hints, not verified
+publishers or proof of a remote session. A silent process need not be reported.
+No process snapshot walk is needed for ETW attribution. Short-lived or protected
+processes and unresolved PID generations can leave gaps.
+
+Host → Diagnostics → Network applications is a **separate opt-in, off by default**.
+Statistics → Network applications in Console requests a snapshot from the
+current administrative group. The full 32-byte SHA-256, not the display prefix,
+merges copies across PCs and paths. Expand a family, then a build, for retained
+paths and PIDs. Unhashed processes stay separate. The background worker uses
+local executable metadata, a bounded queue and a 128 MiB per-file hash ceiling.
+The Windows/background view is a display filter, not a trust decision. Totals
+cover retained generations since collection began, up to 384 per Host, subject
+to the 60 KiB catalog budget. Paths and PIDs are excluded from meter JSON and
+the monitoring archive. Cache totals do not imply a currently running process.
+
+Choose families or up to 48 exact builds and click Apply to all. The Console
+saves these selectors in user settings. Authorized polls (including other
+groups when selected) renew the Host's in-memory selection for 24 hours or
+until service restart; the most recent explicit selection wins. No local opt-in
+means no remote selection. Without a selection the separate tools checkbox
+records all six families. It continues to control the diagnostic JSON independently.
+Statistics → Application tracks follows the selected PC and visible time window.
+Completed minutes carry up to 32 build/family tracks with five-second activity
+bits; late metadata is only backfilled within the still-open minute. A missing
+line is not proof of inactivity. Keep-alives and updates count too.
+
 The normal build uses transfer event PIDs. The separate x64 WinDivert pilot
 matches packets to locally observed TCP tuples or unambiguous UDP bindings.
 The tools are not a second source of bytes to add to LAN/WAN. Neither build

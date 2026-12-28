@@ -91,6 +91,11 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addWidget(traffic_tools_);
     connect(traffic_split_, &QCheckBox::toggled, traffic_tools_, &QWidget::setEnabled);
     connect(traffic_tools_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
+    traffic_catalog_ = new QCheckBox(tr("Network applications: catalog and selected tracks"), diagnostics_page);
+    traffic_catalog_->setToolTip(tr("Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents."));
+    diagnostic_layout->addWidget(traffic_catalog_);
+    connect(traffic_split_, &QCheckBox::toggled, traffic_catalog_, &QWidget::setEnabled);
+    connect(traffic_catalog_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     automatic_cleanup_ = new QCheckBox(tr("Weekly cleanup: ETLLogs and Windows Temp"), diagnostics_page);
     diagnostic_layout->addWidget(automatic_cleanup_);
     auto* cleanup_help = new QLabel(tr("Unused files older than 7 days."), diagnostics_page);
@@ -790,6 +795,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setDiagnosticModules(diagnostic_mask);
         settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
+        settings.setTrafficCatalogEnabled(traffic_catalog_->isChecked());
         settings.setTrafficToolsEnabled(traffic_tools_->isChecked());
         settings.setTrafficSplitEnabled(traffic_split_->isChecked());
         settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
@@ -892,6 +898,8 @@ void ConfigDialog::reloadAll()
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
     traffic_split_->setChecked(settings.trafficSplitEnabled());
+    traffic_catalog_->setChecked(settings.trafficCatalogEnabled());
+    traffic_catalog_->setEnabled(traffic_split_->isChecked());
     traffic_tools_->setChecked(settings.trafficToolsEnabled());
     traffic_tools_->setEnabled(traffic_split_->isChecked());
     automatic_cleanup_->setChecked(settings.automaticCleanupEnabled());

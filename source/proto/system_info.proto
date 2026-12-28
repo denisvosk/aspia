@@ -739,6 +739,39 @@ message MonitoringMeter {
     uint32 tool_partial = 35;
     bool tools_enabled = 36;
 }
+// Admin-only optional catalog. Never included in meter JSON or the persistent archive.
+message NetworkExecutable {
+    bytes sha256 = 1; // 32 bytes, or empty for a single unresolved generation
+    string path = 2;
+    uint32 pid = 3;
+    fixed64 creation = 4; // process creation FILETIME; PID alone is not an identity
+    uint32 tool = 5; // same numbers as MonitoringToolTraffic; 0 = no match
+    uint32 kind = 6; // 0 application, 1 Windows directory, 2 background, 3 conflicting hints
+    uint64 rx = 7;
+    uint64 tx = 8;
+    string version = 9;
+    uint64 last_seen_ms = 10; // uptime, not wall clock
+}
+message NetworkCatalog {
+    bool enabled = 1;
+    bool partial = 2;
+    repeated NetworkExecutable images = 3;
+    uint32 unresolved = 4;
+    uint32 pending = 5;
+    bool watch_applied = 6;
+}
+// Explicit subscription. Only Host-local opt-in permits any recording.
+message NetworkWatch {
+    repeated bytes sha256 = 1;
+    uint32 families = 2;
+}
+message NetworkTrack {
+    bytes sha256 = 1;
+    uint32 tool = 2;
+    uint64 rx = 3;
+    uint64 tx = 4;
+    uint32 active_5s = 5;
+}
 message MonitoringSnapshot {
     int64 time_utc = 1;
     uint32 duration_ms = 2;
@@ -757,6 +790,8 @@ message MonitoringSnapshot {
     int64 router_time_utc = 14; // Estimated at the same sample tick; zero when unavailable.
     MonitoringTraffic traffic = 15; // Absent on legacy Hosts or when disabled/unavailable.
     MonitoringMeter meter = 16;
+    repeated NetworkTrack tracks = 17; // no paths / PID; <=32 per minute
+    bool tracks_partial = 18;
 }
 message MonitoringRemote {
     bytes connection_id = 1;
@@ -792,6 +827,9 @@ message MonitoringRequest {
     uint64 after_seq = 3;
     int64 from_utc = 4;
     uint32 limit = 5; // <=256 records, <=256 KiB plaintext response.
+    bool want_catalog = 14;
+    bool want_tracks = 15;
+    NetworkWatch watch = 16;
     bool meter_log = 13; // Bounded admin export, no file paths or process inventory.
     uint32 lookback_seconds = 6; // Relative window for this Host run, limited to retention.
 }
@@ -810,6 +848,7 @@ message MonitoringReport {
     repeated MonitoringSnapshot meter_samples = 13; // Only for meter_log; at most 360.
     string meter_host_version = 14;
     bool meter_storage_ok = 15;
+    NetworkCatalog catalog = 16;
     uint64 run_after_seq = 11; // Only newer records belong to the current clock anchor.
 }
 

@@ -4371,4 +4371,35 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>RX+TX: LAN %1 | WAN %2 | Other private %3</source><translation>Приём + передача: LAN %1 | WAN %2 | Др. частные сети %3</translation></message>
     <message><source> (partial)</source><translation> (неполные данные)</translation></message>
 </context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>No SHA-256</source><translation>Нет SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Выбрано: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Разные признаки: </translation></message>
+    <message><source>All versions</source><translation>Все версии</translation></message>
+    <message><source>Applications</source><translation>Приложения</translation></message>
+    <message><source>Remote tools</source><translation>Удалёнки</translation></message>
+    <message><source>Windows / background</source><translation>Windows / фон</translation></message>
+    <message><source>Selected</source><translation>Отмеченные</translation></message>
+    <message><source>All</source><translation>Все</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Компьютер, EXE, путь, PID или SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Копировать SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Apply to all</source><translation>Применить ко всем</translation></message>
+    <message><source>One selection for all polled Hosts with the catalog enabled. A family includes future versions; SHA-256 selects one build. Up to 48 hashes. Renewed at polls for 24 hours or until Host restarts.</source><translation>Единый выбор для всех опрашиваемых хостов с включённым каталогом. Семейство включает будущие версии, SHA-256 — одну сборку. До 48 хешей. Действует 24 часа после опроса или до перезапуска Host.</translation></message>
+    <message><source>Application / computer</source><translation>Программа / компьютер</translation></message>
+    <message><source>PCs / PID</source><translation>ПК / PID</translation></message>
+    <message><source>Received</source><translation>Получено</translation></message>
+    <message><source>Sent</source><translation>Отправлено</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Версия / SHA-256 / путь к программе</translation></message>
+    <message><source>Retained process totals since collection started, independent of the visible time range. Names are hints, not verified signatures. Enable Network applications in Host settings, Diagnostics.</source><translation>Объём по сохранённым процессам с начала сбора, независимо от масштаба ленты. Имена — подсказки, не проверенные подписи. Включите «Сетевые программы» в параметрах Host → Диагностика.</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Выберите сборку с известным SHA-256.</translation></message>
+    <message><source>Limit: 48 individual builds.</source><translation>Можно выбрать до 48 отдельных сборок.</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Applied: %6</source><translation>Каталог: %1/%2 ПК   Выключен: %3   Неполные данные: %4   В очереди: %5   Применено: %6</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>За этот период трафик приложений не записан.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Трафик программ с шагом 5 с. Обмен данными не подтверждает сеанс. Неполные минуты — оценка.</translation></message>
+    <message><source>   Partial data</source><translation>   Неполные данные</translation></message>
+    <message><source>Network applications</source><translation>Программы в сети</translation></message>
+    <message><source>Application tracks</source><translation>Дорожки программ</translation></message>
+</context>
 </TS>

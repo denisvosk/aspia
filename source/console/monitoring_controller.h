@@ -28,6 +28,10 @@ public:
     void setHistoryIntervalSeconds(int seconds);
     int historyIntervalSeconds() const {return history_interval_seconds_;}
     void refresh(bool history=false);
+    void showCatalog(bool on);
+    void setWatch(const QStringList& rules);
+    QStringList watch() const {return rules_;}
+    const proto::system_info::NetworkCatalog* catalog(const QString& key) const;
     void stop();
     proto::system_info::MonitoringReport latest(const QString& key) const;
     qint64 liveAgeSeconds(const QString& key) const;
@@ -49,6 +53,8 @@ private:
     struct Entry {
         proto::system_info::MonitoringReport latest;
         QVector<MonitoringPoint> points;
+        std::shared_ptr<proto::system_info::NetworkCatalog> catalog;
+        quint64 track_cost=0;
         QVector<MonitoringMarker> markers;
         QString journal, error, scope, history_note;
         quint64 cursor=0;
@@ -64,6 +70,9 @@ private:
         int pages=0,busy_retries=0;
         quint64 previous_cursor=0;
     };
+    void preparePrograms(proto::system_info::MonitoringRequest& query,bool first) const;
+    bool catalog_open_=false,watch_configured_=false;
+    QStringList rules_;
     void pump();
     void emitProgress();
     void continuePending();

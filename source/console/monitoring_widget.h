@@ -16,6 +16,7 @@ class QHideEvent;
 namespace console {
 class MonitoringController;
 class MonitoringTimeline;
+namespace programs { class Panel; class Tracks; }
 class MonitoringWidget final : public QWidget {
     Q_OBJECT
 public:
@@ -42,6 +43,9 @@ private:
     void setPeriod(int days);
     MonitoringController* controller_;
     MonitoringTimeline* timeline_;
+    programs::Panel* programs_=nullptr;
+    programs::Tracks* tracks_=nullptr;
+    QWidget* track_box_=nullptr;
     QWidget* network_detail_=nullptr;
     QTreeWidget* clock_table_=nullptr;
     QPushButton* clock_button_=nullptr;

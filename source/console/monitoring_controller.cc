@@ -6,10 +6,15 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QSet>
+#include <QSettings>
 #include <algorithm>
 namespace console {
 using Report=proto::system_info::MonitoringReport;
 MonitoringController::MonitoringController(QObject* parent):QObject(parent) {
+    const QSettings settings;
+    const auto key=QStringLiteral("Monitoring/NetworkWatch1");
+    watch_configured_=settings.contains(key);
+    if(watch_configured_)rules_=settings.value(key).toStringList();
     history_from_=QDateTime::currentSecsSinceEpoch()-86400;
     connect(&refresh_timer_,&QTimer::timeout,this,[this](){if(enabled_)refresh(false);});
     connect(&history_timer_,&QTimer::timeout,this,[this](){if(history_enabled_)refresh(true);});
@@ -41,7 +46,7 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         }
         if(identityChanged) {
             auto cached=entries_.find(a.key);
-            if(cached!=entries_.end()){cached->authorized=false;invalidated.insert(a.key);}
+            if(cached!=entries_.end()){cached->authorized=false;cached->catalog.reset();invalidated.insert(a.key);}
         }
         if(identityChanged||i>=targets_.size()||a.key!=targets_[i].key)changed=true;
     }
@@ -49,7 +54,11 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         const auto it=entries_.find(target.key);
         if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target)){entries_.erase(it);invalidated.insert(target.key);}
     }
-    if(changed)cancelAllRequests();
+    if(changed){
+        cancelAllRequests();
+        for(auto it=entries_.begin();it!=entries_.end();++it)
+            if(!seen.contains(it.key()))it->catalog.reset();
+    }
     targets_=std::move(unique);
     for(const auto& key:invalidated)emit resultChanged(key);
     if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
@@ -193,7 +202,10 @@ void MonitoringController::restore(const QString& scope,const Report& report,qin
         if(record.has_sample()) {
             auto point=monitoringComputerPoint(record);
             auto it=std::lower_bound(entry.points.begin(),entry.points.end(),point.seq,[](const MonitoringPoint& p,quint64 seq){return p.seq<seq;});
-            if(it==entry.points.end()||it->seq!=point.seq)entry.points.insert(it,point);
+            if(it==entry.points.end()||it->seq!=point.seq){
+                    entry.points.insert(it,point);
+                    entry.track_cost+=quint64(point.programs.size())*112;
+                }
         }
         if(record.has_event()) {
             MonitoringMarker marker;marker.seq=record.seq();marker.utc=record.time_utc();marker.event=record.event();
@@ -208,6 +220,36 @@ QString MonitoringController::failure(Report::Status state) {
     case Report::UNAVAILABLE:return tr("Monitoring is unavailable on this Host");
     case Report::BUSY:return tr("Host is busy; try the next refresh");
     default:return tr("No monitoring data");}
+}
+void MonitoringController::showCatalog(bool on){
+    if(catalog_open_==on)return;
+    catalog_open_=on;
+    if(on)refresh(true);
+}
+const proto::system_info::NetworkCatalog* MonitoringController::catalog(const QString& key) const {
+    auto it=entries_.constFind(key);
+    if(it==entries_.cend() || !it->authorized)return nullptr;
+    return it->catalog.get();
+}
+void MonitoringController::setWatch(const QStringList& rules){
+    rules_=rules;watch_configured_=true;
+    QSettings().setValue(QStringLiteral("Monitoring/NetworkWatch1"),rules_);
+    refresh(true);
+}
+void MonitoringController::preparePrograms(proto::system_info::MonitoringRequest& query,bool first) const {
+    query.set_want_tracks(query.history() || catalog_open_);
+    if(!first)return;
+    query.set_want_catalog(catalog_open_ && query.history());
+    if(!watch_configured_)return;
+    auto* watch=query.mutable_watch();
+    for(const auto& rule:rules_){
+        if(rule.size()==2 && rule[0]==QLatin1Char('F')){
+            int n=rule.mid(1).toInt();
+            if(n>=1 && n<=6)watch->set_families(watch->families()|(1u<<(n-1)));
+        }else if(watch->sha256_size()<48 && monitoring_archive_detail::validHex(rule,64)){
+            watch->add_sha256(QByteArray::fromHex(rule.toLatin1()).toStdString());
+        }
+    }
 }
 void MonitoringController::pump() {
     if(!pending_.isEmpty()&&running_.size()<2) {
@@ -226,6 +268,7 @@ void MonitoringController::pump() {
         proto::system_info::MonitoringRequest query;
         query.set_history(work->history);query.set_journal_id(entry.journal.toStdString());
         query.set_after_seq(entry.cursor);query.set_from_utc(history_from_);query.set_limit(256);
+        preparePrograms(query,true);
         work->previous_cursor=entry.cursor;
         work->request=new MonitoringRequest(work->target.config,query,
             [this,work](const Report& report,const QString& error){received(work,report,error);},this);
@@ -240,6 +283,7 @@ void MonitoringController::next(const std::shared_ptr<Work>& work) {
     proto::system_info::MonitoringRequest query;query.set_history(work->history);
     query.set_journal_id(entry.journal.toStdString());query.set_after_seq(entry.cursor);
     query.set_from_utc(history_from_);query.set_limit(256);work->previous_cursor=entry.cursor;
+    preparePrograms(query,work->pages==0);
     work->request->readNext(query);
 }
 void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& incoming,const QString& error) {
@@ -287,10 +331,20 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         entry.receipt_utc=0;
         entry.since_receipt.invalidate();
     }
+    // Do not persist paths or PID in the Console archive or the Computers model.
+    if(report.has_catalog()){
+        if(!report.catalog().enabled() || (catalog_open_ && work->history && !work->pages)){
+            entry.catalog=std::make_shared<proto::system_info::NetworkCatalog>();
+            entry.catalog->Swap(report.mutable_catalog());
+        }
+        report.clear_catalog();
+    }else if(catalog_open_ && work->history && !work->pages){
+        entry.catalog.reset();
+    }
     entry.latest=report;entry.latest.clear_records();
     const auto journal=QString::fromStdString(report.journal_id());
     if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {
-        entry.points.clear();entry.markers.clear();entry.cursor=0;entry.gap=true;
+        entry.points.clear();entry.track_cost=0;entry.markers.clear();entry.cursor=0;entry.gap=true;
     }
     // Temporary Host storage failure must not erase already downloaded history.
     if(!journal.isEmpty())entry.journal=journal;
@@ -311,7 +365,10 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
                 const auto point=monitoringComputerPoint(record);
                 auto it=std::lower_bound(entry.points.begin(),entry.points.end(),point.seq,
                     [](const MonitoringPoint& p,quint64 seq){return p.seq<seq;});
-                if(it==entry.points.end()||it->seq!=point.seq)entry.points.insert(it,point);
+                if(it==entry.points.end()||it->seq!=point.seq){
+                    entry.points.insert(it,point);
+                    entry.track_cost+=quint64(point.programs.size())*112;
+                }
             }
             if(record.has_event()) {
                 const auto& event=record.event();
@@ -348,11 +405,14 @@ void MonitoringController::finish(const std::shared_ptr<Work>& work) {
 }
 void MonitoringController::trimCache() {
     const auto cutoff=QDateTime::currentSecsSinceEpoch()-35*86400;
-    auto cost=[](const Entry& e){return quint64(e.points.size())*sizeof(MonitoringPoint)+quint64(e.markers.size())*512;};
+    auto cost=[](const Entry& e){return quint64(e.points.size())*sizeof(MonitoringPoint)+e.track_cost+quint64(e.markers.size())*512;};
     quint64 bytes=0;
     auto prune=[&](QHash<QString,Entry>& map){for(auto it=map.begin();it!=map.end();++it) {
         auto& e=it.value();
-        e.points.erase(std::remove_if(e.points.begin(),e.points.end(),[&](const MonitoringPoint& p){return p.utc<cutoff;}),e.points.end());
+        e.points.erase(std::remove_if(e.points.begin(),e.points.end(),[&](const MonitoringPoint& p){
+            if(p.utc>=cutoff)return false;
+            e.track_cost-=quint64(p.programs.size())*112;return true;
+        }),e.points.end());
         e.markers.erase(std::remove_if(e.markers.begin(),e.markers.end(),[&](const MonitoringMarker& p){return p.utc<cutoff;}),e.markers.end());
         bytes+=cost(e);
     }};
@@ -365,7 +425,11 @@ void MonitoringController::trimCache() {
             if(cost(it.value())&&(!oldest||it->last_access<oldest->last_access))oldest=&it.value();};
         choose(restored_);choose(entries_);if(!oldest)break;
         const auto previous=cost(*oldest);
-        if(!oldest->points.isEmpty())oldest->points.remove(0,std::max(1,oldest->points.size()/2));
+        if(!oldest->points.isEmpty()){
+            const int n=std::max(1,oldest->points.size()/2);
+            for(int i=0;i<n;++i)oldest->track_cost-=quint64(oldest->points[i].programs.size())*112;
+            oldest->points.remove(0,n);
+        }
         if(!oldest->markers.isEmpty())oldest->markers.remove(0,std::max(1,oldest->markers.size()/2));
         oldest->gap=true;bytes-=previous-cost(*oldest);
     }
