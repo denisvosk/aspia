@@ -523,11 +523,14 @@ protected:
             setRowHeight(row_height_+qRound(steps*5),int(e->position().y()));
         }else if(horizontal || (e->modifiers()&Qt::ShiftModifier)) {
             follow_now_=false;zoom_goal_=0;
+            // Qt may deliver Shift+wheel on either axis. Keep native horizontal scrolling unchanged.
+            const double direction=(e->modifiers()&Qt::ShiftModifier)?1.:-1.;
             if(px) {
-                stopMotion();start_-=px*span_/graphWidth();moved();
+                stopMotion();start_+=direction*px*span_/graphWidth();moved();
             }else{
-                if (steps*velocity_>0)velocity_=0;
-                velocity_=std::clamp(velocity_-steps*graphWidth()*0.65,-6000.,6000.);
+                const double impulse=direction*steps*graphWidth()*0.65;
+                if (impulse*velocity_<0)velocity_=0;
+                velocity_=std::clamp(velocity_+impulse,-6000.,6000.);
                 startMotion();
             }
         }else{
@@ -539,7 +542,7 @@ protected:
     }
 public:
     static QString navigationTip() {
-        return MonitoringWidget::tr("Wheel: scroll computers. Shift+wheel: pan time (up: earlier, down: later). Ctrl+wheel: zoom time at pointer. Alt+wheel: row height. Drag to pan.");
+        return MonitoringWidget::tr("Wheel: scroll computers. Shift+wheel: pan time (up: later, down: earlier). Ctrl+wheel: zoom time at pointer. Alt+wheel: row height. Drag to pan.");
     }
 private:
     void choose(QString key) {

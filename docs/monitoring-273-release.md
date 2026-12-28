@@ -73,7 +73,7 @@ Click the heading to sort, highest first; unknown values stay last either way.
 Intervals are clipped and merged before counting. Hover to see observation coverage.
 
 The vertical wheel scrolls computers over both names and tracks at any zoom.
-Shift+wheel pans time (up for earlier, down for later). Horizontal scrolling
+Shift+wheel pans time (up for later, down for earlier). Horizontal scrolling
 and dragging also pan time.
 Ctrl+wheel zooms smoothly around the pointer from one minute to the selected
 history horizon. Day/week/month and scale presets still jump directly.
