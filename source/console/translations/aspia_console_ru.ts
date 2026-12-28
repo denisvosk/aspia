@@ -2625,6 +2625,11 @@ First observed: %4 on timeline, %5 on Host.</source><translation>На компь
 Начало участка: по шкале %4, на компьютере %5.</translation></message>
     <message><source>Wheel: pan time over a zoomed graph, scroll rows over names. Ctrl+wheel: zoom at pointer. Alt+wheel: row height. Drag to pan.</source><translation>Колесо над увеличенным графиком — сдвиг по времени, над именами — прокрутка списка. Ctrl + колесо — масштаб под курсором. Alt + колесо — высота строк. Ленту можно перетаскивать мышью.</translation></message>
     <message><source>Row height:</source><translation>Высота строк:</translation></message>
+    <message><source>Threshold on graph</source><translation>Порог на графике</translation></message>
+    <message><source>Decrease row height</source><translation>Уменьшить высоту дорожек</translation></message>
+    <message><source>Increase row height</source><translation>Увеличить высоту дорожек</translation></message>
+    <message><source>%1 px</source><translation>%1 пкс</translation></message>
+    <message><source>Reset row height to %1 px</source><translation>Вернуть высоту дорожек по умолчанию (%1 пкс)</translation></message>
     <message><source>Clock changes (%1)</source><translation>Изменения времени (%1)</translation></message>
     <message><source>Clock changes in the visible range. Pink bands show recorded intervals with a different Host clock.</source><translation>Изменения часов на видимом участке. Малиновая полоса показывает интервалы, когда часы компьютера расходились со шкалой.</translation></message>
     <message><source>Timeline (Console)</source><translation>На шкале консоли</translation></message>

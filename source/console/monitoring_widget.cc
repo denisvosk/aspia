@@ -52,7 +52,7 @@ namespace console {
 namespace {
 using Event=proto::system_info::MonitoringEvent;
 constexpr int kHeader=36,kIdLeft=196,kInputLeft=238,kName=336;
-constexpr int kMinRow=26,kMaxRow=112;
+constexpr int kMinRow=26,kDefaultRow=32,kMaxRow=112;
 const QColor kClockColor(186,19,104);
 
 QString activityText(qint64 ms) {
@@ -140,7 +140,7 @@ public:
     explicit MonitoringTimeline(MonitoringController* controller,QWidget* parent)
         :QAbstractScrollArea(parent),controller_(controller) {
         setMouseTracking(true);viewport()->setMouseTracking(true);setMinimumHeight(180);
-        row_height_=std::clamp(QSettings().value(QStringLiteral("Monitoring/row-height"),32).toInt(),kMinRow,kMaxRow);
+        row_height_=std::clamp(QSettings().value(QStringLiteral("Monitoring/row-height"),kDefaultRow).toInt(),kMinRow,kMaxRow);
         verticalScrollBar()->setSingleStep(row_height_);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
         connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this](){viewport()->update();});
@@ -174,9 +174,20 @@ public:
     void setSpan(double seconds){span_=std::clamp(seconds,60.,double(period_)*86400.);jumpNow();}
     double span()const{return span_;}
     int rowHeight()const{return row_height_;}
-    void setRowHeight(int value,int y=kHeader){
+    void setRowHeight(int value,int y=-1){
         value=std::clamp(value,kMinRow,kMaxRow);
         if (value==row_height_)return;
+        // Toolbar changes have no pointer over the tracks. Keep the selected
+        // track in view if visible, otherwise preserve the top of the list.
+        if(y<0 && !selected_.isEmpty()){
+            for(int i=0;i<targets_.size();++i){
+                if(targets_[i].key!=selected_)continue;
+                const int top=kHeader+i*row_height_-verticalScrollBar()->value();
+                if(top<viewport()->height() && top+row_height_>kHeader)
+                    y=top+row_height_/2;
+                break;
+            }
+        }
         const int offset=std::max(y-kHeader,0);
         const double row=double(verticalScrollBar()->value()+offset)/row_height_;
         row_height_=value;
@@ -574,7 +585,7 @@ private:
     QTimer animation_;
     QElapsedTimer motion_time_;
     double velocity_=0,zoom_goal_=0,anchor_=0;
-    int row_height_=32,sort_column_=0;
+    int row_height_=kDefaultRow,sort_column_=0;
     Qt::SortOrder sort_order_=Qt::AscendingOrder;
     double threshold_=10240,start_=0,span_=86400,drag_start_=0,max_rate_=1024;
     qint64 range_from_=0;
@@ -660,21 +671,60 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     const int saved_threshold=QSettings().value(QStringLiteral("Monitoring/track-threshold"),10240).toInt();
     const int threshold_index=threshold->findData(saved_threshold);threshold->setCurrentIndex(threshold_index<0?2:threshold_index);
     threshold->setToolTip(tr("Display filter only. Reports and traffic totals include all collected data."));network_controls->addWidget(threshold);
-    auto* apply_threshold=new QCheckBox(tr("Apply threshold to details"),lower);
+    auto* apply_threshold=new QCheckBox(tr("Threshold on graph"),lower);
+    apply_threshold->setToolTip(tr("Apply threshold to details"));
     apply_threshold->setChecked(QSettings().value(QStringLiteral("Monitoring/detail-threshold"),false).toBool());
     network_controls->addWidget(apply_threshold);
     network_controls->addStretch();
+    auto* height_controls=new QHBoxLayout;
+    height_controls->setSpacing(3);
     auto* height_label=new QLabel(tr("Row height:"),lower);
+    height_controls->addWidget(height_label);
     auto* height_slider=new QSlider(Qt::Horizontal,lower);
     height_slider->setRange(kMinRow,kMaxRow);height_slider->setValue(timeline_->rowHeight());
-    height_slider->setFixedWidth(104);height_slider->setPageStep(8);
+    height_slider->setMinimumWidth(48);height_slider->setMaximumWidth(104);
+    height_slider->setPageStep(8);
     height_label->setBuddy(height_slider);
     height_slider->setAccessibleName(tr("Row height:"));
     height_slider->setToolTip(MonitoringTimeline::navigationTip());
-    network_controls->addWidget(height_label);network_controls->addWidget(height_slider);
-    timeline_->rowHeightChanged=[height_slider](int value){
+    auto add_step=[lower,height_controls,height_slider](const QString& text,const QString& tip,
+                                                       QAbstractSlider::SliderAction action){
+        auto* button=new QToolButton(lower);
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setAccessibleName(tip);
+        button->setMinimumSize(26,26);
+        button->setAutoRepeat(true);
+        connect(button,&QToolButton::clicked,height_slider,[height_slider,action](){
+            height_slider->triggerAction(action);
+        });
+        height_controls->addWidget(button);
+        return button;
+    };
+    auto* smaller=add_step(QStringLiteral("\u2212"),tr("Decrease row height"),QAbstractSlider::SliderPageStepSub);
+    height_controls->addWidget(height_slider);
+    auto* larger=add_step(QStringLiteral("+"),tr("Increase row height"),QAbstractSlider::SliderPageStepAdd);
+    auto* reset_height=new QToolButton(lower);
+    reset_height->setToolTip(tr("Reset row height to %1 px").arg(kDefaultRow));
+    reset_height->setAccessibleName(reset_height->toolTip());
+    reset_height->setMinimumHeight(26);
+    reset_height->setText(tr("%1 px").arg(kMaxRow));
+    reset_height->setMinimumWidth(reset_height->sizeHint().width());
+    height_controls->addWidget(reset_height);
+    network_controls->addLayout(height_controls);
+    auto show_height=[smaller,larger,reset_height](int value){
+        smaller->setEnabled(value>kMinRow);
+        larger->setEnabled(value<kMaxRow);
+        reset_height->setText(tr("%1 px").arg(value));
+    };
+    show_height(timeline_->rowHeight());
+    connect(reset_height,&QToolButton::clicked,height_slider,[height_slider](){
+        height_slider->setValue(kDefaultRow);
+    });
+    timeline_->rowHeightChanged=[height_slider,show_height](int value){
         const QSignalBlocker blocker(height_slider);
         height_slider->setValue(value);
+        show_height(value);
         QSettings().setValue(QStringLiteral("Monitoring/row-height"),value);
     };
     connect(height_slider,&QSlider::valueChanged,this,[this](int value){timeline_->setRowHeight(value);});

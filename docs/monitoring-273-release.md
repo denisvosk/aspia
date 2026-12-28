@@ -77,6 +77,8 @@ the full period is visible, the wheel scrolls rows. Shift+wheel pans time.
 Ctrl+wheel zooms smoothly around the pointer from one minute to the selected
 history horizon. Day/week/month and scale presets still jump directly.
 Alt+wheel or the height slider changes track height (26–112 px, default 32).
+The −/+ buttons step by 8 px and repeat while held. Click the pixel value to
+restore 32 px. The controls keep the selected track in view when it is visible.
 Pink vertical markers show observed clock steps; the pink band marks sampled
 periods with a clock offset of at least 30 seconds. Hover for both readings.
 Clock changes below the graph lists the selected computer's changes in view.
