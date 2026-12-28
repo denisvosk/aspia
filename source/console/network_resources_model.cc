@@ -8,20 +8,18 @@
 namespace console {
 QString networkLogin(const proto::system_info::NetworkAccount& a) {
     using Account=proto::system_info::NetworkAccount;
+    // Display configured file-server accounts only. Even a verified SMB
+    // connection can report the local Windows identity instead.
+    if(a.state()!=Account::SAVED)return {};
     const auto server=QString::fromStdString(a.server());
-    const auto owner=QString::fromStdString(a.windows_user());
     const auto user=QString::fromStdString(a.network_user()).trimmed();
-    if(user.isEmpty()||user==QStringLiteral("(unknown)"))return {};
-    if(a.state()==Account::CONNECTED && !a.smb_verified() && !owner.isEmpty() &&
-       (!user.compare(owner,Qt::CaseInsensitive)||
-        !user.compare(owner.section('\\',-1),Qt::CaseInsensitive)))return {};
-    if(!server.isEmpty()&&user.startsWith(server+QLatin1Char('\\'),Qt::CaseInsensitive))
+    if(server.isEmpty()||user.isEmpty()||user==QStringLiteral("(unknown)"))return {};
+    if(user.startsWith(server+QLatin1Char('\\'),Qt::CaseInsensitive))
         return user.mid(server.size()+1);
     return user;
 }
 FileAccount accountForFile(const proto::system_info::NetworkResourcesReport& report,
                            const proto::system_info::NetworkOpenFile& file) {
-    using Account=proto::system_info::NetworkAccount;
     const auto server=QString::fromStdString(file.server());
     const auto owner=QString::fromStdString(file.user());
     const auto path=QString::fromStdString(file.path());
@@ -29,22 +27,16 @@ FileAccount accountForFile(const proto::system_info::NetworkResourcesReport& rep
     if(server.isEmpty()||owner.isEmpty()||share.isEmpty()||
        !path.startsWith(QStringLiteral("\\\\")+server+QLatin1Char('\\'),Qt::CaseInsensitive))return {};
     QStringList logins;
-    FileAccount::Source best=FileAccount::None;
     for(const auto& a:report.accounts()) {
         if(a.session_id()!=file.session_id()||server.compare(QString::fromStdString(a.server()),Qt::CaseInsensitive)||
            owner.compare(QString::fromStdString(a.windows_user()),Qt::CaseInsensitive))continue;
-        auto source=FileAccount::Saved;
-        if(a.state()==Account::CONNECTED) {
-            if(share.compare(QString::fromStdString(a.share()),Qt::CaseInsensitive))continue;
-            source=a.smb_verified()?FileAccount::Smb:FileAccount::Mapping;
-        } else if(a.state()!=Account::SAVED)continue;
         const auto login=networkLogin(a);
-        if(login.isEmpty()||source<best)continue;
-        if(source>best){best=source;logins.clear();}
+        if(login.isEmpty())continue;
         if(!logins.contains(login,Qt::CaseInsensitive))logins.append(login);
     }
     if(logins.size()>1)return {QString(),FileAccount::Ambiguous};
-    return {logins.value(0),best};
+    if(logins.isEmpty())return {};
+    return {logins.first(),FileAccount::Saved};
 }
 bool networkAuxiliaryFile(const proto::system_info::NetworkOpenFile& file) {
     if(file.object_kind()==proto::system_info::NetworkOpenFile::FOLDER)return false;
@@ -170,9 +162,9 @@ NetworkAccountsMatrix networkAccountsMatrix(const QVector<InventoryTarget>& comp
         QHash<QString, QStringList> users;
         bool unresolved = false;
         if (!failed && !unavailable) for (const auto& account : it->accounts()) {
+            if (networkLogin(account).isEmpty()) continue;
             const auto key = networkEndpointForClient(QString::fromStdString(account.server()), unique_servers);
             if (key.isEmpty()) { unresolved = true; continue; }
-            if (networkLogin(account).isEmpty()) continue;
             QString user = QString::fromStdString(account.network_user()).trimmed();
             // Omit only a qualifier known to identify this exact server. Domain names
             // remain part of the account, including different domains with equal usernames.

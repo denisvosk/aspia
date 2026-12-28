@@ -6,7 +6,7 @@
 namespace console {
 struct FileAccount {
     QString name;
-    enum Source { None, Mapping, Saved, Smb, Ambiguous } source=None;
+    enum Source { None, Saved, Ambiguous } source=None;
 };
 QString networkLogin(const proto::system_info::NetworkAccount& account);
 FileAccount accountForFile(const proto::system_info::NetworkResourcesReport& report,

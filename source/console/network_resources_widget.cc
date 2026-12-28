@@ -291,9 +291,7 @@ void NetworkResourcesWidget::showDetails(){
             const bool is_folder=file.object_kind()==NetworkObject::FOLDER;
             const bool launch=is_folder&&!file.launch_path().empty();
             const auto account=accountForFile(report,file);
-            const auto origin=account.source==FileAccount::Smb?tr("SMB connection"):
-                account.source==FileAccount::Saved?tr("Saved"):
-                account.source==FileAccount::Mapping?tr("Mapping"):
+            const auto origin=account.source==FileAccount::Saved?tr("Saved"):
                 account.source==FileAccount::Ambiguous?tr("Multiple accounts"):tr("Unknown");
             const QString path=text(launch?file.launch_path():file.path());
             const QString kind=launch?tr("At launch"):networkAuxiliaryFile(file)?tr("Auxiliary"):
@@ -319,8 +317,7 @@ void NetworkResourcesWidget::showDetails(){
         for(const auto& account:report.accounts()) {
             const auto login=networkLogin(account);
             if(login.isEmpty())continue;
-            QString state=account.state()==proto::system_info::NetworkAccount::SAVED?tr("Saved"):
-                account.smb_verified()?tr("SMB connection"):tr("Mapping");
+            const auto state=tr("Saved");
             QStringList values{source.name,source.host_id?QString::number(source.host_id):source.address,text(account.server()),login,state,text(account.windows_user()),text(account.share())};
             if(!filter.isEmpty()&&!values.join(' ').contains(filter,Qt::CaseInsensitive))continue;
             auto* item=new NetworkResourceItem(accounts_,values);item->setData(0,Qt::UserRole,source.key);
@@ -358,6 +355,7 @@ void NetworkResourcesWidget::exportCsv(){auto* tree=detail_tabs_->currentIndex()
 void NetworkResourcesWidget::exportAccountsMatrix(){
     QVector<InventoryTarget> servers;QSet<QString> seen;
     for(auto report=reports_.cbegin();report!=reports_.cend();++report)for(const auto& account:report->accounts()) {
+        if(networkLogin(account).isEmpty())continue;
         const auto name=QString::fromStdString(common::network_resources::fileServerIdentity(account.server()));
         if(name.isEmpty()||seen.contains(name))continue;
         seen.insert(name);InventoryTarget server;server.key=name;server.name=name;server.local_name=name;server.address=name;

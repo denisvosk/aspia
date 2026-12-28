@@ -14,19 +14,55 @@ TEST(NetworkResources,LoginMatchesOwnerSessionServerAndShare){
     a->set_network_user("PC\\owner");a->set_state(A::CONNECTED);a->set_share("shared");
     EXPECT_TRUE(networkLogin(*a).isEmpty());
     auto* b=r.add_accounts();*b=*a;b->set_state(A::SAVED);b->clear_share();b->set_network_user("files\\User-03");
-    EXPECT_EQ(accountForFile(r,*f).name,QString("User-03"));
+    auto match=[&](){return accountForFile(r,*f);};
+    EXPECT_EQ(match().name,QString("User-03"));
     auto* c=r.add_accounts();*c=*b;c->set_network_user("Domain\\other");c->set_session_id(4);
-    EXPECT_EQ(accountForFile(r,*f).source,FileAccount::Saved);
+    EXPECT_EQ(match().source,FileAccount::Saved);
     c->set_session_id(3);c->set_windows_user("PC\\other");
-    EXPECT_EQ(accountForFile(r,*f).name,QString("User-03"));
+    EXPECT_EQ(match().name,QString("User-03"));
     c->set_windows_user("PC\\owner");
-    EXPECT_EQ(accountForFile(r,*f).source,FileAccount::Ambiguous);
+    EXPECT_EQ(match().source,FileAccount::Ambiguous);
     a->set_smb_verified(true);a->set_network_user("Domain\\active");a->set_share("elsewhere");
-    EXPECT_TRUE(accountForFile(r,*f).name.isEmpty());
+    EXPECT_TRUE(match().name.isEmpty());
     a->set_share("SHARED");
-    EXPECT_EQ(accountForFile(r,*f).name,QString("Domain\\active"));
+    EXPECT_EQ(match().source,FileAccount::Ambiguous);
+    c->set_session_id(4);
+    EXPECT_EQ(match().name,QString("User-03"));
+    EXPECT_EQ(match().source,FileAccount::Saved);
+    b->set_session_id(4);
+    EXPECT_TRUE(match().name.isEmpty());
+    EXPECT_EQ(match().source,FileAccount::None);
+    a->set_share("elsewhere");
+    EXPECT_EQ(match().source,FileAccount::None);
     b->set_server("192.0.2.1");b->set_network_user("192.0.2.1\\example");
     EXPECT_EQ(networkLogin(*b),QString("example"));
+}
+TEST(NetworkResources,SavedLoginReplacesVerifiedDesktopEchoInFilesAndMatrix){
+    using A=proto::system_info::NetworkAccount;
+    proto::system_info::NetworkResourcesReport r;
+    r.set_computer_name("WS");r.set_status(r.PARTIAL);r.set_accounts_available(true);
+    auto* a=r.add_accounts();a->set_server("FILES");a->set_share("docs");
+    a->set_session_id(2);a->set_windows_user("WS\\owner");a->set_network_user("ws\\Owner");
+    a->set_state(A::CONNECTED);a->set_smb_verified(true);
+    EXPECT_TRUE(networkLogin(*a).isEmpty());
+    auto* b=r.add_accounts();*b=*a;b->set_server("files");b->clear_share();
+    b->set_network_user("FILES\\User-03");b->set_state(A::SAVED);b->set_smb_verified(false);
+    EXPECT_EQ(networkLogin(*b),QString("User-03"));
+    proto::system_info::NetworkOpenFile f;f.set_server("files");f.set_path("\\\\files\\docs\\");
+    f.set_user("ws\\OWNER");f.set_session_id(2);f.set_object_kind(f.FOLDER);
+    f.set_launch_path("\\\\files\\docs\\a.log");
+    EXPECT_EQ(accountForFile(r,f).name,QString("User-03"));
+    EXPECT_EQ(accountForFile(r,f).source,FileAccount::Saved);
+    f.set_object_kind(f.REGULAR_FILE);f.clear_launch_path();f.set_path("\\\\files\\docs\\book.xlsx");
+    EXPECT_EQ(accountForFile(r,f).name,QString("User-03"));
+    EXPECT_EQ(accountForFile(r,f).source,FileAccount::Saved);
+    auto pc=endpoint("pc","WS","192.0.2.1"),server=endpoint("srv","files","192.0.2.2");
+    const auto matrix=networkAccountsMatrix({pc},{server},{{pc.key,r}},{});
+    EXPECT_EQ(matrix.rows[0][4],QString("User-03"));
+    r.mutable_accounts()->RemoveLast();
+    EXPECT_EQ(accountForFile(r,f).source,FileAccount::None);
+    const auto empty=networkAccountsMatrix({pc},{server},{{pc.key,r}},{});
+    EXPECT_EQ(empty.rows[0][4],QString("Not found in partial data"));
 }
 TEST(NetworkResources,SeparateDocumentsFromFolderHandlesAndLaunchHints){
     using F=proto::system_info::NetworkOpenFile;
@@ -127,7 +163,8 @@ TEST(NetworkResources,ConfirmedCloseDoesNotRemoveReusedOrUnresolvedHandle){
 }
 
 void addAccount(proto::system_info::NetworkResourcesReport& report,const char* server,const char* user){
-    auto* account=report.add_accounts();account->set_server(server);account->set_network_user(user);
+    auto* account=report.add_accounts();account->set_state(account->SAVED);
+    account->set_server(server);account->set_network_user(user);
 }
 
 TEST(NetworkResources,AccountMatrixUsesServerIdentitiesAndKeepsDomainDistinctions){
