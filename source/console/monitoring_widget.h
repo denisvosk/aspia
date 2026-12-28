@@ -9,6 +9,7 @@ class QComboBox;
 class QSpinBox;
 class QPushButton;
 class QLabel;
+class QTreeWidget;
 class QShowEvent;
 class QHideEvent;
 namespace console {
@@ -30,6 +31,8 @@ protected:
     void hideEvent(QHideEvent*) final;
 private:
     void updateDetails();
+    void updateClockTable(const QString& key);
+    void syncZoom();
     void exportReport(bool html);
     void setPolling(bool enabled);
     void updatePollingControls();
@@ -37,6 +40,11 @@ private:
     MonitoringController* controller_;
     MonitoringTimeline* timeline_;
     QWidget* network_detail_=nullptr;
+    QTreeWidget* clock_table_=nullptr;
+    QPushButton* clock_button_=nullptr;
+    QString clock_key_;
+    qint64 clock_start_=0,clock_end_=0;
+    bool clock_dirty_=true;
     QLabel *heading_=nullptr,*range_=nullptr,*input_=nullptr,*observed_=nullptr,*received_=nullptr,*sent_=nullptr,*events_=nullptr,*message_=nullptr;
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;

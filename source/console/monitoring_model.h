@@ -15,6 +15,8 @@ struct MonitoringPoint {
     quint16 observed = 0, input = 0;
     quint8 desktop_state = 0;
     bool input_known = false, network_known = false;
+    qint64 router_utc = 0;
+    qint64 host_utc = 0; // Uncorrected Host reading; absent on legacy Hosts.
 };
 struct MonitoringMarker {
     quint64 seq = 0;

@@ -2223,6 +2223,7 @@
 </context>
 <context>
     <name>console::DiagnosticWidget</name>
+    <message><source>Host minus Router at sampling time. If unavailable, the reference is Console receipt time.</source><translation>Время компьютера минус время Aspia Router. Если Router не передаёт время, сравниваем со временем получения на консоли.</translation></message>
     <message><source>Clock offset</source><translation>Расхождение времени</translation></message>
     <message><source> min</source><translation> мин</translation></message>
     <message><source>Address / ID</source><translation>Адрес / ID</translation></message>
@@ -2607,6 +2608,26 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>Activity</source><translation>Активность</translation></message>
+    <message><source>Input in the visible range (hh:mm:ss). Click to sort. A dash means no observations.</source><translation>Время ввода на видимом участке (чч:мм:сс). Нажмите для сортировки. Прочерк — нет наблюдений.</translation></message>
+    <message><source>Input: %1
+Observed: %2
+Intervals with input, not a click count.</source><translation>Активность ввода: %1
+Наблюдалось: %2
+Сумма интервалов с вводом, а не количество нажатий.</translation></message>
+    <message><source>Timeline: %1</source><translation>На шкале: %1</translation></message>
+    <message><source>Host: %1. Offset from %2: %3.
+First observed: %4 on timeline, %5 on Host.</source><translation>На компьютере: %1. Отклонение (%2): %3.
+Начало участка: по шкале %4, на компьютере %5.</translation></message>
+    <message><source>Wheel: pan time over a zoomed graph, scroll rows over names. Ctrl+wheel: zoom at pointer. Alt+wheel: row height. Drag to pan.</source><translation>Колесо над увеличенным графиком — сдвиг по времени, над именами — прокрутка списка. Ctrl + колесо — масштаб под курсором. Alt + колесо — высота строк. Ленту можно перетаскивать мышью.</translation></message>
+    <message><source>Row height:</source><translation>Высота строк:</translation></message>
+    <message><source>Clock changes (%1)</source><translation>Изменения времени (%1)</translation></message>
+    <message><source>Clock changes in the visible range. Pink bands show recorded intervals with a different Host clock.</source><translation>Изменения часов на видимом участке. Малиновая полоса показывает интервалы, когда часы компьютера расходились со шкалой.</translation></message>
+    <message><source>Timeline (Console)</source><translation>На шкале консоли</translation></message>
+    <message><source>Previous Host reading</source><translation>До перевода на компьютере</translation></message>
+    <message><source>New Host reading</source><translation>После перевода на компьютере</translation></message>
+    <message><source>Change</source><translation>Сдвиг</translation></message>
+    <message><source>No clock changes recorded in this range.</source><translation>На видимом участке нет записей о переводе часов.</translation></message>
     <message><source>System clock change: %1. Last reading: %2. New reading: %3.</source><translation>Скачок часов: %1. Предыдущий замер: %2. Новый замер: %3.</translation></message>
     <message><source>Clock changes: %1. Last detected at %2. %3</source><translation>Изменений времени: %1. Последнее на шкале: %2. %3</translation></message>
     <message>
@@ -4233,6 +4254,13 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
 </context>
 <context>
     <name>ClockDisplay</name>
+    <message><source>Router</source><translation>Router</translation></message>
+    <message><source>Console</source><translation>Консоль</translation></message>
+    <message><source>Host: %1
+Router: %2
+Approximate clock offset: %3 (Host minus Router)</source><translation>Время компьютера: %1
+Время Aspia Router: %2
+Примерное расхождение: %3 (компьютер минус Router)</translation></message>
     <message><source>%1 d %2</source><translation>%1 дн. %2</translation></message>
     <message><source>Host: %1
 Received: %2

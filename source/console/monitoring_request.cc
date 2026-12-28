@@ -60,6 +60,7 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
        report.current().network_size()>64 || report.current().active_remote_size()>128 ||
        report.current().duration_ms()>120000 || report.current().time_utc()<0 ||
        report.current().time_utc()>common::monitor_clock::kMaxUtc ||
+       (report.current().router_time_utc() && !common::monitor_clock::valid(report.current().router_time_utc())) ||
        (report.current().host_time_utc() && !common::monitor_clock::valid(report.current().host_time_utc()))) {
         finish({},tr("Invalid monitoring response"));return;
     }
@@ -70,6 +71,7 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
     for(const auto& record:report.records()) {
         if(!record.seq() || record.seq()<=previous || record.ByteSizeLong()>48*1024 ||
            !common::monitor_clock::valid(record.time_utc()) ||
+           (record.sample().router_time_utc() && !common::monitor_clock::valid(record.sample().router_time_utc())) ||
            (record.host_time_utc() && !common::monitor_clock::valid(record.host_time_utc())) ||
            (record.event().kind()==proto::system_info::MonitoringEvent::CLOCK_CHANGE &&
             (!common::monitor_clock::valid(record.event().previous_clock_utc()) ||

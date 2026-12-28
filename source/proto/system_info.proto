@@ -660,6 +660,9 @@ message DiagnosticsReport {
     uint32 enabled_modules = 14;
     repeated uint32 event_channels = 15;
     proto.InventorySnapshot inventory = 16;
+    // Paired near delivery, so time spent collecting checks is not counted as clock skew.
+    int64 host_time_utc = 17;
+    int64 router_time_utc = 18;
 }
 
 // Lightweight local observations. No key contents, mouse coordinates or packet inspection.
@@ -696,6 +699,7 @@ message MonitoringSnapshot {
     repeated MonitoringRemote active_remote = 12;
     // Raw system clock at sampling time. If present, time_utc is the uptime-based timeline.
     int64 host_time_utc = 13;
+    int64 router_time_utc = 14; // Estimated at the same sample tick; zero when unavailable.
 }
 message MonitoringRemote {
     bytes connection_id = 1;

@@ -20,7 +20,15 @@ inline QString clockDifference(qint64 delta) {
     if (delta) result.prepend(delta < 0 ? QLatin1Char('-') : QLatin1Char('+'));
     return result;
 }
-inline QString clockComparison(qint64 host, qint64 received) {
+inline QString clockSource(bool router) {
+    return router ? QCoreApplication::translate("ClockDisplay","Router") :
+                    QCoreApplication::translate("ClockDisplay","Console");
+}
+inline QString clockComparison(qint64 host, qint64 received, qint64 router=0) {
+    if (common::monitor_clock::valid(router))
+        return QCoreApplication::translate("ClockDisplay",
+            "Host: %1\nRouter: %2\nApproximate clock offset: %3 (Host minus Router)")
+            .arg(clockStamp(host),clockStamp(router),clockDifference(host-router));
     return QCoreApplication::translate("ClockDisplay",
         "Host: %1\nReceived: %2\nApproximate clock offset: %3 (Host minus Console)")
         .arg(clockStamp(host),clockStamp(received),clockDifference(host-received));

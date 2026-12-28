@@ -22,6 +22,9 @@ public:
     void start();
     void stop();
     bool request(Request request, uint32_t session_id, Callback callback);
+    void observeRouterTime(int64_t utc);
+    int64_t routerTimeAt(uint64_t uptime_ms);
+    void stampDiagnosticTime(proto::system_info::DiagnosticsReport& report);
     void observeInput(uint32_t session_id, bool known, uint64_t idle_ms);
     void sessionEvent(uint32_t kind, uint32_t session_id);
     void recordRemote(const proto::SessionAuditRecord& record, uint32_t session_id);
@@ -34,6 +37,8 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     bool stopping_=true;
+    int64_t router_time_=0;
+    uint64_t router_tick_=0;
     std::thread thread_;
     std::map<uint32_t,Input> inputs_;
     std::map<std::string,proto::system_info::MonitoringRemote> active_remote_;

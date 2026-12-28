@@ -31,6 +31,7 @@ list(APPEND SOURCE_CONSOLE
     monitoring_report.h
     monitoring_widget.cc
     monitoring_widget.h
+    timeline_view.h
     address_book_dialog.cc
     address_book_dialog.h
     address_book_dialog.ui

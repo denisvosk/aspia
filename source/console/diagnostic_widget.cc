@@ -124,8 +124,9 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     computers_->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
     computers_->setSortingEnabled(true);
     computers_->sortItems(Name, Qt::AscendingOrder);
-    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 145, 240};
+    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 192, 240};
     for (int i = 0; i < ColumnCount; ++i) computers_->setColumnWidth(i, widths[i]);
+    computers_->headerItem()->setToolTip(ClockOffset,tr("Host minus Router at sampling time. If unavailable, the reference is Console receipt time."));
     computers_->setColumnHidden(Threads, true);
     computers_->header()->setStretchLastSection(true);
     computers_->header()->setSectionsMovable(true);
@@ -346,8 +347,14 @@ void DiagnosticWidget::requestNext(const std::shared_ptr<Work>& work) {
         auto page = diagnosticPage(report);
         // Keep the receipt with the page, so displaying cached observations
         // does not turn the age of a previous diagnostic into a clock warning.
-        if (!report.channel() && report.status()==R::SUCCESS && common::monitor_clock::valid(report.collected_at()))
+        if (!report.channel() && report.status()==R::SUCCESS && common::monitor_clock::valid(report.collected_at())) {
             page.insert(QStringLiteral("received_at_utc"),QString::number(QDateTime::currentSecsSinceEpoch()));
+            if (common::monitor_clock::valid(report.host_time_utc())) {
+                page.insert(QStringLiteral("host_time_utc"),QString::number(qint64(report.host_time_utc())));
+                if (common::monitor_clock::valid(report.router_time_utc()))
+                    page.insert(QStringLiteral("router_time_utc"),QString::number(qint64(report.router_time_utc())));
+            }
+        }
         const int bytes = QJsonDocument(page).toJson(QJsonDocument::Compact).size();
         received_bytes_ += bytes;
         if (work->bytes + bytes > kHostBudget || received_bytes_ > kGroupBudget) {
@@ -473,12 +480,15 @@ void DiagnosticWidget::rebuild() {
         for (const auto& item : result.value(QStringLiteral("pages")).toArray()) {
             const auto page=item.toObject();
             const auto received=page.value(QStringLiteral("received_at_utc")).toString().toLongLong();
-            const auto host=page.value(QStringLiteral("collected_at_utc")).toString().toLongLong();
+            auto host=page.value(QStringLiteral("host_time_utc")).toString().toLongLong();
+            if (!host) host=page.value(QStringLiteral("collected_at_utc")).toString().toLongLong();
             if (!common::monitor_clock::valid(received) || !common::monitor_clock::valid(host)) continue;
-            const auto offset=host-received;
-            row->setText(ClockOffset,clockDifference(offset));
+            const auto router=page.value(QStringLiteral("router_time_utc")).toString().toLongLong();
+            const bool by_router=common::monitor_clock::valid(router);
+            const auto offset=host-(by_router?router:received);
+            row->setText(ClockOffset,clockDifference(offset)+QStringLiteral(" · ")+clockSource(by_router));
             row->setData(ClockOffset,kSortValueRole,qAbs(offset));
-            row->setToolTip(ClockOffset,clockComparison(host,received));
+            row->setToolTip(ClockOffset,clockComparison(host,received,router));
             if (common::monitor_clock::warning(offset)) row->setForeground(ClockOffset,QColor(190,44,30));
             break;
         }

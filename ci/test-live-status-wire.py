@@ -104,6 +104,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert final_status.local_ip == report.live_status.details.local_ip
     assert not old_online.host_version
 
+    # New clock references are optional, not part of an authorization decision.
+    Auth = message('proto.AdministrativeAuthorizationResponse')
+    legacy = Auth.FromString(bytes([8, 42, 16, 1]))
+    assert legacy.request_id == 42 and legacy.allowed and not legacy.router_time_utc
+    legacy.router_time_utc = 1800000000
+    assert Auth.FromString(legacy.SerializeToString()) == legacy
+    for name in ('MonitoringSnapshot', 'DiagnosticsReport'):
+        Clock = message('proto.system_info.' + name)
+        assert not Clock.FromString(b'').router_time_utc
+        paired = Clock(host_time_utc=1799740800, router_time_utc=1800000000)
+        assert Clock.FromString(paired.SerializeToString()) == paired
+
     # Offline identity survives book serialization and an older reader round trip.
     row.last_known_computer_name = 'WORKSTATION'
     row.last_known_name_address = row.address

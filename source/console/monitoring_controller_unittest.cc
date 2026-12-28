@@ -110,6 +110,30 @@ TEST_F(MonitoringControllerTest, CorrectOnlyCurrentRunAndPreserveOriginalClock) 
     EXPECT_EQ(controller.latest(key).current().time_utc(),controller.receivedUtc(key));
     EXPECT_EQ(controller.liveAgeSeconds(key),0);
 }
+TEST_F(MonitoringControllerTest, StableScaleAcrossWallTimeChangesAndUnevenResponseDelay) {
+    MonitoringController controller; controller.setTargets({target()});
+    const auto key=target().key;
+    controller.setHistoryEnabled(true);
+    const auto start=QDateTime::currentSecsSinceEpoch()-3*86400;
+    for(int i=0;i<2;++i){
+        if(i)controller.refresh(true);
+        ASSERT_EQ(calls.size(),i+1);
+        auto reply=response(start+i*60);
+        const auto raw=start+i*60+i*3*86400;
+        reply.mutable_current()->set_host_time_utc(raw);
+        reply.mutable_current()->set_uptime_ms(60000*(i+1));
+        auto* record=reply.add_records();
+        record->set_seq(i+1);record->set_time_utc(start+i*60);
+        record->set_host_time_utc(raw);record->mutable_sample()->set_duration_ms(60000);
+        reply.set_next_seq(i+1);
+        const auto callback=calls.back().callback;
+        callback(reply,QString());
+    }
+    const auto points=controller.points(key);
+    ASSERT_EQ(points.size(),2);
+    EXPECT_EQ(points[1].utc-points[0].utc,60);
+    EXPECT_EQ(points[1].host_utc-points[0].host_utc,3*86400+60);
+}
 TEST_F(MonitoringControllerTest, LegacySkewedSampleIsFreshButCachedRepliesDoNotRenewIt) {
     MonitoringController controller; controller.setTargets({target()});
     const auto key=target().key;

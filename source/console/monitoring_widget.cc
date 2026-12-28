@@ -5,6 +5,13 @@
 #include "console/computer_visual.h"
 #include "console/clock_display.h"
 #include "console/network_plot.h"
+#include "console/timeline_view.h"
+#include <QElapsedTimer>
+#include <QTimer>
+#include <QSlider>
+#include <QTreeWidget>
+#include <QHeaderView>
+#include <QApplication>
 #include <QFileDialog>
 #include <QSaveFile>
 #include <QMessageBox>
@@ -44,7 +51,53 @@
 namespace console {
 namespace {
 using Event=proto::system_info::MonitoringEvent;
-constexpr int kHeader=36,kName=280,kRow=32,kIdWidth=58,kStateWidth=26;
+constexpr int kHeader=36,kIdLeft=196,kInputLeft=238,kName=336;
+constexpr int kMinRow=26,kMaxRow=112;
+const QColor kClockColor(186,19,104);
+
+QString activityText(qint64 ms) {
+    if (ms<0) return QStringLiteral("\u2014");
+    const auto seconds=ms/1000;
+    return QStringLiteral("%1:%2:%3").arg(seconds/3600,2,10,QLatin1Char('0'))
+        .arg(seconds/60%60,2,10,QLatin1Char('0')).arg(seconds%60,2,10,QLatin1Char('0'));
+}
+
+struct TimelineRow {
+    timeline::Activity activity;
+    QVector<NetworkPlotSegment> network;
+    std::vector<timeline::ClockBand> offsets;
+    qint64 input_ms=-1,observed_ms=0;
+    double from=0,to=0;
+    int count=0;
+
+    TimelineRow(const QVector<MonitoringPoint>& points,const QVector<MonitoringMarker>& markers)
+        : activity(points),count(points.size()) {
+        // Keep the expensive event sweep outside wheel/drag frames.
+        network=networkPlotSegments(points,0,double(common::monitor_clock::kMaxUtc));
+        std::vector<timeline::ClockStep> steps;
+        for (const auto& m:markers)
+            if (m.event.kind()==Event::CLOCK_CHANGE)
+                steps.push_back({m.utc,m.event.observed_clock_utc(),m.event.clock_step_seconds()});
+        offsets=timeline::clockBands(points,std::move(steps));
+        if (!points.isEmpty()) {
+            from=double(common::monitor_clock::kMaxUtc);
+            for (const auto& p:points) if (p.duration_ms) {
+                from=std::min(from,p.utc-p.duration_ms/1000.);
+                to=std::max(to,double(p.utc));
+            }
+        }
+    }
+    double measure(qint64 start,qint64 end) {
+        observed_ms=activity.observed.duration(start*1000,end*1000);
+        input_ms=observed_ms?activity.input.duration(start*1000,end*1000):-1;
+        double peak=0;
+        auto it=std::upper_bound(network.cbegin(),network.cend(),double(start),
+            [](double time,const NetworkPlotSegment& s){return time<s.to;});
+        for (;it!=network.cend() && it->from<end;++it)
+            if (it->known) peak=std::max({peak,it->rx,it->tx});
+        return peak;
+    }
+};
 QColor markerColor(Event::Kind kind) {
     switch(kind){case Event::LOGON:case Event::UNLOCK:return QColor(22,119,57);
     case Event::LOCK:case Event::LOGOFF:return QColor(182,49,49);
@@ -84,109 +137,159 @@ QString networkTooltip(const NetworkPlotSegment& sample,double threshold) {
 }
 class MonitoringTimeline final:public QAbstractScrollArea {
 public:
-    explicit MonitoringTimeline(MonitoringController* controller,QWidget* parent):QAbstractScrollArea(parent),controller_(controller) {
+    explicit MonitoringTimeline(MonitoringController* controller,QWidget* parent)
+        :QAbstractScrollArea(parent),controller_(controller) {
         setMouseTracking(true);viewport()->setMouseTracking(true);setMinimumHeight(180);
-        verticalScrollBar()->setSingleStep(kRow);setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        row_height_=std::clamp(QSettings().value(QStringLiteral("Monitoring/row-height"),32).toInt(),kMinRow,kMaxRow);
+        verticalScrollBar()->setSingleStep(row_height_);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
         connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this](){viewport()->update();});
-        connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this](int value){if(!setting_){follow_now_=false;scale_dirty_=true;start_=range_from_+value;viewport()->update();if(rangeChanged)rangeChanged();}});
+        connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this](int value){
+            if (setting_) return;
+            stopMotion();
+            follow_now_=false;
+            start_=range_from_+value;
+            moved();
+        });
+        animation_.setInterval(16);
+        animation_.setTimerType(Qt::PreciseTimer);
+        connect(&animation_,&QTimer::timeout,this,[this](){animate();});
         setPeriod(1);
     }
-    std::function<void(QString)> selected;
-    std::function<void(QString)> activated;
-    void setEndpointStatus(const QString& key,int online){online_[key]=online;viewport()->update();}
+    std::function<void(QString)> selected,activated;
     std::function<void()> rangeChanged;
-    void setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
+    std::function<void(int)> rowHeightChanged;
+    void setEndpointStatus(const QString& key,int online){online_[key]=online;viewport()->update();}
+    void setTargets(QVector<InventoryTarget> targets){
+        stopMotion();targets_=std::move(targets);
         if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& t){return t.key==selected_;}))selected_.clear();
-        sortTargets();scale_dirty_=true;updateScroll();viewport()->update();}
+        rows_.clear();
+        if(sort_column_!=2)sortTargets();
+        scale_dirty_=true;updateScroll();viewport()->update();
+    }
     void setThreshold(double threshold){threshold_=std::max(0.,threshold);viewport()->update();}
     const QVector<InventoryTarget>& targets()const{return targets_;}
     void select(const QString& key){selected_=key;viewport()->update();}
     void setPeriod(int days){period_=days;span_=days*86400.;jumpNow();}
-    void setSpan(double seconds){span_=std::clamp(seconds,900.,double(period_)*86400.);jumpNow();}
-    void jumpNow(){follow_now_=true;scale_dirty_=true;const auto now=QDateTime::currentSecsSinceEpoch();range_from_=now-qint64(period_)*86400;start_=now-span_*.96;updateScroll();viewport()->update();if(rangeChanged)rangeChanged();}
-    void pause(){follow_now_=false;}
+    void setSpan(double seconds){span_=std::clamp(seconds,60.,double(period_)*86400.);jumpNow();}
+    double span()const{return span_;}
+    int rowHeight()const{return row_height_;}
+    void setRowHeight(int value,int y=kHeader){
+        value=std::clamp(value,kMinRow,kMaxRow);
+        if (value==row_height_)return;
+        const int offset=std::max(y-kHeader,0);
+        const double row=double(verticalScrollBar()->value()+offset)/row_height_;
+        row_height_=value;
+        verticalScrollBar()->setSingleStep(value);
+        updateScroll();
+        verticalScrollBar()->setValue(qRound(row*value)-offset);
+        viewport()->update();
+        if (rowHeightChanged)rowHeightChanged(value);
+    }
+    void jumpNow(){
+        stopMotion();follow_now_=true;
+        const auto now=QDateTime::currentSecsSinceEpoch();
+        range_from_=now-qint64(period_)*86400;
+        start_=now-span_*.96;
+        moved();
+    }
+    void pause(){stopMotion();follow_now_=false;}
     qint64 start()const{return qint64(start_);}
     qint64 end()const{return qint64(start_+span_);}
-    void refresh(){scale_dirty_=true;if(follow_now_){const auto now=QDateTime::currentSecsSinceEpoch();range_from_=now-qint64(period_)*86400;start_=now-span_*.96;}updateScroll();viewport()->update();}
+    void refresh(const QString& key){
+        rows_.erase(key);scale_dirty_=true;
+        if(follow_now_){
+            const auto now=QDateTime::currentSecsSinceEpoch();
+            range_from_=now-qint64(period_)*86400;
+            start_=now-span_*.96;
+        }
+        updateScroll();viewport()->update();
+    }
 protected:
     void resizeEvent(QResizeEvent* event)override{QAbstractScrollArea::resizeEvent(event);updateScroll();}
     void paintEvent(QPaintEvent*)override {
         QPainter painter(viewport());painter.fillRect(viewport()->rect(),Qt::white);
-        const int width=viewport()->width(),height=viewport()->height(),graph=std::max(1,width-kName);
-        painter.fillRect(0,0,width,kHeader,QColor(242,245,248));painter.setPen(QColor(45,55,65));
-        painter.drawText(QRect(8,0,kName-16,kHeader),Qt::AlignVCenter,MonitoringWidget::tr("Computer"));
-        painter.drawText(QRect(kName-kIdWidth-kStateWidth,0,kIdWidth,kHeader),Qt::AlignVCenter,QStringLiteral("ID"));
-        const int arrow_x=sort_column_?kName-kStateWidth-12:kName-kIdWidth-kStateWidth-16;
+        const int width=viewport()->width(),height=viewport()->height(),graph=graphWidth();
+        painter.fillRect(0,0,width,kHeader,QColor(242,245,248));
+        painter.setPen(QColor(45,55,65));
+        const int edges[]={0,kIdLeft,kInputLeft,kName};
+        const QString labels[]={MonitoringWidget::tr("Computer"),QStringLiteral("ID"),MonitoringWidget::tr("Activity")};
+        for(int i=0;i<3;++i) {
+            const QRect label(edges[i]+6,0,edges[i+1]-edges[i]-22,kHeader);
+            painter.drawText(label,Qt::AlignVCenter,painter.fontMetrics().elidedText(labels[i],Qt::ElideRight,label.width()));
+            painter.fillRect(edges[i+1]-1,0,1,kHeader,QColor(215,220,225));
+        }
+        const int arrow_x=edges[sort_column_+1]-10;
         const int arrow_y=kHeader/2;painter.setBrush(QColor(65,90,110));painter.setPen(Qt::NoPen);
         painter.drawPolygon(sort_order_==Qt::AscendingOrder?QPolygon({QPoint(arrow_x-3,arrow_y+2),QPoint(arrow_x+3,arrow_y+2),QPoint(arrow_x,arrow_y-2)}):
             QPolygon({QPoint(arrow_x-3,arrow_y-2),QPoint(arrow_x+3,arrow_y-2),QPoint(arrow_x,arrow_y+2)}));
         painter.save();painter.setClipRect(QRect(kName,0,graph,height));
-        double tick=300;const double steps[]={300,900,1800,3600,10800,21600,43200,86400,172800,604800};
+        double tick=5;const double steps[]={5,10,15,30,60,120,300,600,900,1800,3600,7200,10800,21600,43200,86400,172800,604800};
         for(double step:steps){tick=step;if(span_/step<=double(graph)/105.)break;}
+        const QString format=tick<60?QStringLiteral("hh:mm:ss\ndd.MM"):
+            span_>172800?QStringLiteral("dd.MM\nhh:mm"):QStringLiteral("hh:mm\ndd.MM");
         for(double t=std::ceil(start_/tick)*tick;t<start_+span_;t+=tick) {
-            const int px=x(t);painter.setPen(QColor(225,229,234));painter.drawLine(px,kHeader,px,height);
-            painter.setPen(QColor(60,65,70));
+            const int px=x(t);painter.setPen(QColor(60,65,70));
             const auto dt=QDateTime::fromSecsSinceEpoch(qint64(t)).toLocalTime();
-            painter.drawText(QRect(px+4,1,125,kHeader-2),Qt::AlignVCenter,dt.toString(span_>172800?QStringLiteral("dd.MM\nhh:mm"):QStringLiteral("hh:mm\ndd.MM")));
+            painter.drawText(QRect(px+4,1,125,kHeader-2),Qt::AlignVCenter,dt.toString(format));
         }
         painter.restore();
         const int scroll=verticalScrollBar()->value();
-        const int first=std::max(0,scroll/kRow),last=std::min(targets_.size(),(scroll+height-kHeader)/kRow+1);
-        // Shared scale covers the whole group, so scrolling vertically does not
-        // change the apparent traffic of otherwise identical computers.
-        if(scale_dirty_) {
-            max_rate_=0;network_segments_.clear();
-            for(const auto& target:targets_){auto segments=networkPlotSegments(controller_->points(target.key),start_,start_+span_);
-                max_rate_=std::max(max_rate_,networkPlotMaximum(segments));network_segments_.insert(target.key,std::move(segments));}
-            max_rate_=networkPlotNiceMaximum(max_rate_);
-            scale_dirty_=false;
-        }
-        const double max_rate=max_rate_;
+        const int first=std::max(0,scroll/row_height_),last=std::min(targets_.size(),(scroll+height-kHeader)/row_height_+1);
+        prepareRows();
+        const int strip=std::max(4,row_height_/7),bottom=std::max(3,row_height_/10);
         painter.save();painter.setClipRect(QRect(0,kHeader,width,std::max(0,height-kHeader)));
         for(int row=first;row<last;++row) {
-            const auto& target=targets_[row];const int y=kHeader+row*kRow-scroll;
-            painter.fillRect(0,y,width,kRow,target.key==selected_?QColor(226,239,252):(row%2?QColor(249,250,252):QColor(Qt::white)));
-            painter.setPen(QColor(220,224,230));painter.drawLine(0,y+kRow-1,width,y+kRow-1);
+            const auto& target=targets_[row];const int y=kHeader+row*row_height_-scroll;
+            const auto& data=rows_.at(target.key);
+            painter.fillRect(0,y,width,row_height_,target.key==selected_?QColor(226,239,252):(row%2?QColor(249,250,252):QColor(Qt::white)));
+            painter.setPen(QColor(220,224,230));painter.drawLine(0,y+row_height_-1,width,y+row_height_-1);
             painter.setPen(QColor(30,35,40));
-            const int name_width=kName-kIdWidth-kStateWidth-34;
+            const int name_width=kIdLeft-34;
             computerPresenceIcon(online_.value(target.key,target.online_state)).paint(&painter,
-                QRect(7,y+(kRow-kComputerIconSize)/2,kComputerIconSize,kComputerIconSize));
-            painter.drawText(QRect(29,y,name_width,kRow),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
+                QRect(7,y+(row_height_-kComputerIconSize)/2,kComputerIconSize,kComputerIconSize));
+            painter.drawText(QRect(29,y,name_width,row_height_),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
             const auto report=controller_->latest(target.key);
             painter.setPen(QColor(65,72,80));
-            painter.drawText(QRect(kName-kIdWidth-kStateWidth,y,kIdWidth-4,kRow),Qt::AlignVCenter,
-                painter.fontMetrics().elidedText(target.address,Qt::ElideRight,kIdWidth-4));
-            painter.save();painter.setClipRect(QRect(kName,y,graph,kRow-1),Qt::IntersectClip);
-            // Pale hatch distinguishes missing observations from observed inactivity.
-            painter.fillRect(QRect(kName,y+2,graph,4),QBrush(QColor(228,231,235),Qt::BDiagPattern));
-            bool any=false;
-            for(const auto& point:controller_->points(target.key)) {
-                const double duration=point.duration_ms/1000.;if(duration<=0)continue;
-                const double begin=point.utc-duration;
-                if(point.utc<start_||begin>start_+span_)continue;
-                any=true;
-                if(x(point.utc)-x(begin)<2) {
-                    const int px=x(begin);const bool observed=point.observed!=0,input=point.input!=0;
-                    if(observed)painter.fillRect(QRect(px,y+2,2,4),input?QColor(35,137,68):QColor(224,239,226));
-                }else for(int bit=0;bit<12;++bit) {
-                    const double t=begin+bit*5.,until=std::min(double(point.utc),t+5.);if(until<=t)break;
-                    if(!(point.observed&(1u<<bit)))continue;
-                    painter.fillRect(QRect(x(t),y+2,std::max(1,x(until)-x(t)),4),QColor(224,239,226));
-                    if(point.input&(1u<<bit)) {
-                        painter.fillRect(QRect(x(t),y+2,std::max(1,x(until)-x(t)),4),QColor(35,137,68));
-                    }
-                }
+            painter.drawText(QRect(kIdLeft+6,y,kInputLeft-kIdLeft-8,row_height_),Qt::AlignVCenter,
+                painter.fontMetrics().elidedText(target.address,Qt::ElideRight,kInputLeft-kIdLeft-8));
+            painter.setPen(data.input_ms>0?QColor(22,110,59):QColor(98,110,123));
+            painter.drawText(QRect(kInputLeft,y,kName-kInputLeft-10,row_height_),
+                             Qt::AlignVCenter|Qt::AlignRight,activityText(data.input_ms));
+            painter.save();painter.setClipRect(QRect(kName,y,graph,row_height_-1),Qt::IntersectClip);
+            for(double t=std::ceil(start_/tick)*tick;t<start_+span_;t+=tick)
+                painter.fillRect(x(t),y,1,row_height_-1,QColor(218,225,230,150));
+            // The common axis is never moved to the Host's raw date. Tint
+            // the entire time slice below the input, network and session plots.
+            for(const auto& band:data.offsets) {
+                if(band.from>=start_+span_)break;
+                if(band.to<=start_)continue;
+                const int left=x(band.from),length=std::max(1,x(band.to)-left);
+                painter.fillRect(left,y,length,row_height_-1,QColor(206,31,116,32));
             }
-            const QRectF network_plot(kName,y+8,graph,16);
-            drawNetworkPlot(painter,network_plot,networkPlotProfile(network_segments_.value(target.key),
-                network_plot,start_,start_+span_,max_rate,threshold_));
+            bool any=data.to>start_ && data.from<start_+span_;
+            painter.fillRect(QRect(kName,y+2,graph,strip),QBrush(QColor(228,231,235),Qt::BDiagPattern));
+            auto bands=[&](const timeline::Bands& intervals,const QColor& color) {
+                int last=-1;
+                intervals.visible(start()*1000,end()*1000,[&](auto a,auto b){
+                    const int left=x(a/1000.),right=std::max(left+1,x(b/1000.));
+                    if(right<=last)return;
+                    painter.fillRect(std::max(left,last),y+2,right-std::max(left,last),strip,color);
+                    last=right;
+                });
+            };
+            bands(data.activity.observed,QColor(224,239,226));
+            bands(data.activity.input,QColor(35,137,68));
+            const QRectF network_plot(kName,y+strip+4,graph,row_height_-strip-bottom-9);
+            drawNetworkPlot(painter,network_plot,networkPlotProfile(data.network,network_plot,start_,start_+span_,max_rate_,threshold_));
             const auto markers=controller_->markers(target.key);
             auto remote=[&](qint64 from,qint64 to,unsigned role,bool exact) {
                 if(to<start_||from>start_+span_||to<from)return;
+                any=true;
                 QColor color=role==2?QColor(131,65,167):role==1?QColor(40,104,173):QColor(115,115,115);
                 painter.setPen(QPen(color,1,exact?Qt::SolidLine:Qt::DashLine));
                 painter.setBrush(QColor(color.red(),color.green(),color.blue(),120));
-                painter.drawRect(QRect(x(from),y+27,std::max(1,x(to)-x(from)),3));
+                painter.drawRect(QRect(x(from),y+row_height_-bottom-2,std::max(1,x(to)-x(from)),bottom));
             };
             for(const auto& marker:markers) {
                 const auto& e=marker.event;
@@ -194,7 +297,7 @@ protected:
                     any=true;
                     const int px=x(marker.utc);
                     painter.setPen(QPen(markerColor(e.kind()),e.kind()==Event::CLOCK_CHANGE?3:1));
-                    painter.drawLine(px,y+1,px,y+30);
+                    painter.drawLine(px,y+1,px,y+row_height_-2);
                     painter.setBrush(markerColor(e.kind()));
                     const QPolygon arrow({QPoint(px-3,y+1),QPoint(px+3,y+1),QPoint(px,y+5)});
                     painter.drawPolygon(arrow);
@@ -202,8 +305,29 @@ protected:
             }
             for(const auto& session:monitoringRemoteIntervals(markers,report.current(),kAllMonitoringSessions))
                 remote(session.from,session.to,session.role,session.exact);
+            for(const auto& band:data.offsets) {
+                if(band.from>=start_+span_)break;
+                if(band.to<=start_)continue;
+                const int left=std::max(kName,x(band.from));
+                const int right=std::min(width,x(band.to));
+                if(band.from>=start_){
+                    painter.fillRect(left,y,2,row_height_-1,kClockColor);
+                    painter.fillRect(left,y,5,4,kClockColor);
+                }
+                // A clipped band still shows the original start, not the
+                // left edge of the viewport. Do not cover short intervals.
+                const auto label=QDateTime::fromSecsSinceEpoch(qint64(std::llround(band.from))+band.axis_delta)
+                    .toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm:ss"));
+                const int label_width=painter.fontMetrics().horizontalAdvance(label)+8;
+                if(right-left>=label_width+12 && row_height_>=painter.fontMetrics().height()+10){
+                    const QRect tag(left+5,y+strip+2,label_width,painter.fontMetrics().height()+1);
+                    painter.fillRect(tag,QColor(255,235,244,185));
+                    painter.setPen(QColor(144,54,102));
+                    painter.drawText(tag,Qt::AlignCenter,label);
+                }
+            }
             if(!any){painter.setPen(QColor(100,108,118));const auto status=controller_->historyStatus(target.key);
-                painter.drawText(QRect(kName+8,y+6,graph-16,22),Qt::AlignVCenter,
+                painter.drawText(QRect(kName+8,y+5,graph-16,row_height_-5),Qt::AlignVCenter,
                     painter.fontMetrics().elidedText(status.isEmpty()?MonitoringController::tr("No recorded samples in this period"):status,Qt::ElideRight,graph-16));}
             painter.restore();
         }
@@ -213,80 +337,249 @@ protected:
         if(now_x>=kName&&now_x<width){painter.setPen(QPen(QColor(190,45,55),1));painter.drawLine(now_x,kHeader,now_x,height);}
     }
     void mouseDoubleClickEvent(QMouseEvent* e)override {
-        const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
-        if(e->button()==Qt::LeftButton&&e->pos().y()>=kHeader&&row>=0&&row<targets_.size()) {
-            drag_=false;viewport()->unsetCursor();if(activated)activated(targets_[row].key);e->accept();
+        stopMotion();
+        const int row=rowAt(e->pos().y());
+        if(e->button()==Qt::LeftButton && row>=0) {
+            // Do not connect a different computer if a refresh resorted the list mid-click.
+            const auto key=targets_[row].key;
+            if(activated && key==selected_)activated(key);
+            e->accept();
         }
     }
     void contextMenuEvent(QContextMenuEvent* e)override {
-        const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
-        if(e->pos().y()<kHeader||row<0||row>=targets_.size())return;
+        stopMotion();
+        const int row=rowAt(e->pos().y());
+        if(row<0)return;
         const auto key=targets_[row].key;
+        choose(key);
         QMenu menu(this);auto* connect=menu.addAction(MonitoringWidget::tr("Connect to computer"));
-        if(menu.exec(e->globalPos())==connect&&activated)activated(key);
+        if(menu.exec(e->globalPos())==connect && activated && key==selected_)activated(key);
     }
     void mousePressEvent(QMouseEvent* e)override {
+        stopMotion();
         if(e->button()!=Qt::LeftButton)return;
-        if(e->pos().y()<kHeader&&e->pos().x()<kName) {
-            const int column=e->pos().x()<kName-kIdWidth-kStateWidth?0:1;
-            sort_order_=column==sort_column_&&sort_order_==Qt::AscendingOrder?Qt::DescendingOrder:Qt::AscendingOrder;
-            sort_column_=column;sortTargets();viewport()->update();e->accept();return;
+        if(e->pos().y()<kHeader && e->pos().x()<kName) {
+            const int column=e->pos().x()<kIdLeft?0:e->pos().x()<kInputLeft?1:2;
+            sort_order_=column==sort_column_ ?
+                (sort_order_==Qt::AscendingOrder?Qt::DescendingOrder:Qt::AscendingOrder) :
+                (column==2?Qt::DescendingOrder:Qt::AscendingOrder);
+            sort_column_=column;
+            prepareRows();sortTargets();
+            verticalScrollBar()->setValue(0);
+            viewport()->update();e->accept();return;
         }
-        const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
-        if(e->pos().y()>=kHeader&&row>=0&&row<targets_.size()) {
-            selected_=targets_[row].key;if(selected)selected(selected_);viewport()->update();
+        const int row=rowAt(e->pos().y());
+        if(row>=0)choose(targets_[row].key);
+        if(e->pos().x()>=kName){
+            pressed_=true;drag_x_=e->pos().x();drag_start_=start_;
+            last_x_=drag_x_;motion_time_.start();
         }
-        if(e->pos().x()>=kName){follow_now_=false;drag_=true;drag_x_=e->pos().x();drag_start_=start_;viewport()->setCursor(Qt::ClosedHandCursor);}
+        e->accept();
     }
     void mouseMoveEvent(QMouseEvent* e)override {
-        if(drag_){scale_dirty_=true;start_=drag_start_-(e->pos().x()-drag_x_)*span_/std::max(1,viewport()->width()-kName);clampStart();updateScroll();viewport()->update();if(rangeChanged)rangeChanged();return;}
-        if(e->pos().x()<kName||e->pos().y()<kHeader)return;
-        const int row=(e->pos().y()-kHeader+verticalScrollBar()->value())/kRow;
-        if(row<0||row>=targets_.size())return;
-        const auto utc=qint64(start_+(e->pos().x()-kName)*span_/std::max(1,viewport()->width()-kName));
-        QString tip=QDateTime::fromSecsSinceEpoch(utc).toLocalTime().toString(QStringLiteral("dd.MM.yyyy hh:mm:ss"));
+        if(pressed_){
+            const int dx=e->pos().x()-drag_x_;
+            if(!drag_ && std::abs(dx)<QApplication::startDragDistance())return;
+            drag_=true;follow_now_=false;
+            viewport()->setCursor(Qt::ClosedHandCursor);
+            const auto ms=motion_time_.elapsed();
+            if(ms>0) {
+                const double speed=(last_x_-e->pos().x())*1000./ms;
+                velocity_=std::clamp(0.35*velocity_+0.65*speed,-4000.,4000.);
+                last_x_=e->pos().x();motion_time_.restart();
+            }
+            start_=drag_start_-dx*span_/graphWidth();moved();
+            return;
+        }
+        const auto pos=e->pos();
+        if(pos.y()<kHeader) {
+            if(pos.x()>=kInputLeft && pos.x()<kName)
+                QToolTip::showText(e->globalPos(),MonitoringWidget::tr("Input in the visible range (hh:mm:ss). Click to sort. A dash means no observations."),viewport());
+            else if(pos.x()>=kName)
+                QToolTip::showText(e->globalPos(),navigationTip(),viewport());
+            else QToolTip::hideText();
+            return;
+        }
+        const int row=rowAt(pos.y());
+        if(row<0)return;
+        const auto& target=targets_[row];
+        const auto it=rows_.find(target.key);
+        if(it==rows_.end())return;
+        const auto& data=it->second;
+        if(pos.x()<kName) {
+            const QString tip=pos.x()<kIdLeft?target.name:pos.x()<kInputLeft?target.address:
+                MonitoringWidget::tr("Input: %1\nObserved: %2\nIntervals with input, not a click count.")
+                    .arg(activityText(data.input_ms),activityText(data.observed_ms?data.observed_ms:-1));
+            QToolTip::showText(e->globalPos(),tip,viewport());return;
+        }
+        const double t=start_+(pos.x()-kName)*span_/graphWidth();
+        QString tip=MonitoringWidget::tr("Timeline: %1").arg(clockStamp(qint64(t)));
+        for(const auto& band:data.offsets){
+            const bool near_start=band.from>=start_ && band.from<start_+span_ && std::abs(x(band.from)-pos.x())<=4;
+            if(!near_start && (t<band.from || t>=band.to))continue;
+            const auto begin=qint64(std::llround(band.from));
+            tip+=QLatin1Char('\n')+MonitoringWidget::tr("Host: %1. Offset from %2: %3.\nFirst observed: %4 on timeline, %5 on Host.")
+                .arg(clockStamp((near_start?begin:qint64(t))+band.axis_delta),clockSource(band.router),
+                     clockDifference(band.offset),clockStamp(begin),clockStamp(begin+band.axis_delta));
+            break;
+        }
         int nearby=0;
-        for(const auto& marker:controller_->markers(targets_[row].key)) {
-            if (marker.utc<start_ || marker.utc>start_+span_ || std::abs(x(marker.utc)-e->pos().x())>4) continue;
-            if (marker.event.kind()==Event::CLOCK_CHANGE) {
+        for(const auto& marker:controller_->markers(target.key)) {
+            if(marker.utc<start_ || marker.utc>start_+span_ || std::abs(x(marker.utc)-pos.x())>4)continue;
+            if(marker.event.kind()==Event::CLOCK_CHANGE) {
                 tip+=QLatin1Char('\n')+markerText(marker.event);
                 break;
             }
-            if (!nearby++) tip+=QLatin1Char('\n')+markerText(marker.event);
+            if(!nearby++)tip+=QLatin1Char('\n')+markerText(marker.event);
         }
         NetworkPlotSegment sample;
-        for(const auto& segment:network_segments_.value(targets_[row].key))if(utc>=segment.from&&utc<segment.to){sample=segment;break;}
+        const auto segment=std::upper_bound(data.network.cbegin(),data.network.cend(),t,
+            [](double time,const NetworkPlotSegment& s){return time<s.to;});
+        if(segment!=data.network.cend() && segment->from<=t)sample=*segment;
         tip+=QLatin1Char('\n')+networkTooltip(sample,threshold_);
         QToolTip::showText(e->globalPos(),tip,viewport());
     }
-    void mouseReleaseEvent(QMouseEvent*)override{drag_=false;viewport()->unsetCursor();}
+    void mouseReleaseEvent(QMouseEvent* e)override{
+        if(e->button()!=Qt::LeftButton)return;
+        if(drag_ && motion_time_.elapsed()<90 && std::abs(velocity_)>60)startMotion();
+        else velocity_=0;
+        pressed_=drag_=false;viewport()->unsetCursor();
+    }
     void wheelEvent(QWheelEvent* e)override {
+        if (pressed_) {e->accept();return;}
+        const QPoint pixels=e->pixelDelta(),angles=e->angleDelta();
+        const bool horizontal=std::abs(angles.x())>std::abs(angles.y()) ||
+                              std::abs(pixels.x())>std::abs(pixels.y());
+        const int px=horizontal?pixels.x():pixels.y();
+        const double steps=px?px/90.:(horizontal?angles.x():angles.y())/120.;
+        if(!steps){e->accept();return;}
         if(e->modifiers()&Qt::ControlModifier) {
-            follow_now_=false;scale_dirty_=true;
-            const double ratio=std::clamp((e->position().x()-kName)/std::max(1,viewport()->width()-kName),0.,1.);
-            const double anchor=start_+ratio*span_;
-            span_=std::clamp(span_*(e->angleDelta().y()>0?.5:2.),900.,double(period_)*86400.);
-            start_=anchor-ratio*span_;clampStart();updateScroll();viewport()->update();if(rangeChanged)rangeChanged();e->accept();
-        }else if(e->modifiers()&Qt::ShiftModifier){follow_now_=false;scale_dirty_=true;start_-=e->angleDelta().y()*span_/1200.;clampStart();updateScroll();viewport()->update();if(rangeChanged)rangeChanged();e->accept();}
-        else QAbstractScrollArea::wheelEvent(e);
+            follow_now_=false;velocity_=0;
+            anchor_=std::clamp((e->position().x()-kName)/graphWidth(),0.,1.);
+            zoom_goal_=timeline::zoomSpan(zoom_goal_>0?zoom_goal_:span_,steps,period_*86400.);
+            startMotion();
+        }else if(e->modifiers()&Qt::AltModifier) {
+            stopMotion();
+            setRowHeight(row_height_+qRound(steps*5),int(e->position().y()));
+        }else if(horizontal || (e->modifiers()&Qt::ShiftModifier) ||
+                 (e->position().x()>=kName && span_<period_*86400.)) {
+            follow_now_=false;zoom_goal_=0;
+            if(px) {
+                stopMotion();start_-=px*span_/graphWidth();moved();
+            }else{
+                if (steps*velocity_>0)velocity_=0;
+                velocity_=std::clamp(velocity_-steps*graphWidth()*0.65,-6000.,6000.);
+                startMotion();
+            }
+        }else{
+            stopMotion();
+            auto* bar=verticalScrollBar();
+            bar->setValue(bar->value()-(px?px:qRound(steps*row_height_*3)));
+        }
+        e->accept();
+    }
+public:
+    static QString navigationTip() {
+        return MonitoringWidget::tr("Wheel: pan time over a zoomed graph, scroll rows over names. Ctrl+wheel: zoom at pointer. Alt+wheel: row height. Drag to pan.");
     }
 private:
+    void choose(QString key) {
+        selected_=key;
+        if(selected)selected(key);
+        viewport()->update();
+    }
+    int rowAt(int y)const {
+        if(y<kHeader)return -1;
+        const int row=(y-kHeader+verticalScrollBar()->value())/row_height_;
+        return row<targets_.size()?row:-1;
+    }
+    int graphWidth()const{return std::max(1,viewport()->width()-kName);}
+    int x(double utc)const{return kName+int(std::clamp((utc-start_)*graphWidth()/span_,-32760.,32760.));}
+    void startMotion(){
+        if(!animation_.isActive()){motion_time_.start();animation_.start();}
+    }
+    void stopMotion(){
+        animation_.stop();velocity_=0;zoom_goal_=0;
+        pressed_=drag_=false;viewport()->unsetCursor();
+    }
+    void animate(){
+        const double dt=std::clamp(motion_time_.restart()/1000.,.001,.1);
+        if(zoom_goal_>0){
+            double next=zoom_goal_+(span_-zoom_goal_)*std::exp(-dt/.055);
+            if(std::abs(next-zoom_goal_)<zoom_goal_*.0005){next=zoom_goal_;stopMotion();}
+            start_=timeline::zoomStart(start_,span_,next,anchor_);
+            span_=next;moved();
+        }else{
+            const double last=start_;
+            start_+=timeline::glide(velocity_,dt)*span_/graphWidth();
+            velocity_*=timeline::decay(dt);
+            moved();
+            if(std::abs(velocity_)<8. || last==start_)stopMotion();
+        }
+    }
+    void moved(){
+        scale_dirty_=true;updateScroll();viewport()->update();
+        if(rangeChanged)rangeChanged();
+    }
+    void prepareRows() {
+        if(!scale_dirty_)return;
+        double peak=0;
+        for(const auto& target:targets_) {
+            auto it=rows_.find(target.key);
+            const auto points=controller_->points(target.key);
+            // The archive can also evict a different row to stay under its byte limit.
+            if(it!=rows_.end() && it->second.count!=points.size()) {
+                rows_.erase(it);it=rows_.end();
+            }
+            if(it==rows_.end())
+                it=rows_.try_emplace(target.key,points,controller_->markers(target.key)).first;
+            peak=std::max(peak,it->second.measure(start(),end()));
+        }
+        max_rate_=networkPlotNiceMaximum(peak);
+        if(sort_column_==2)sortTargets();
+        scale_dirty_=false;
+    }
     void sortTargets() {
         QCollator collator;collator.setCaseSensitivity(Qt::CaseInsensitive);collator.setNumericMode(true);
         std::sort(targets_.begin(),targets_.end(),[&](const InventoryTarget& a,const InventoryTarget& b) {
-            int order=collator.compare(sort_column_?a.address:a.name,sort_column_?b.address:b.name);
-            if(!order)order=collator.compare(sort_column_?a.name:a.address,sort_column_?b.name:b.address);
+            if(sort_column_==2) {
+                const auto order=timeline::compareInput(rows_.at(a.key).input_ms,rows_.at(b.key).input_ms,
+                                                       sort_order_==Qt::DescendingOrder);
+                if(order)return order<0;
+            }
+            const bool id=sort_column_==1;
+            int order=collator.compare(id?a.address:a.name,id?b.address:b.name);
+            if(!order)order=collator.compare(id?a.name:a.address,id?b.name:b.address);
             if(!order)order=QString::compare(a.key,b.key,Qt::CaseSensitive);
-            return sort_order_==Qt::AscendingOrder?order<0:order>0;
+            return sort_column_==2 || sort_order_==Qt::AscendingOrder?order<0:order>0;
         });
     }
-    int sort_column_=0;Qt::SortOrder sort_order_=Qt::AscendingOrder;
-    int x(double utc)const{return kName+int(std::clamp((utc-start_)*std::max(1,viewport()->width()-kName)/span_,-32760.,32760.));}
-    void clampStart(){const double end=QDateTime::currentSecsSinceEpoch()+span_*.04;start_=std::clamp(start_,double(range_from_),std::max(double(range_from_),end-span_));}
-    void updateScroll(){clampStart();setting_=true;verticalScrollBar()->setRange(0,std::max(0,targets_.size()*kRow-viewport()->height()+kHeader));verticalScrollBar()->setPageStep(std::max(1,viewport()->height()-kHeader));horizontalScrollBar()->setRange(0,std::max(0,int(QDateTime::currentSecsSinceEpoch()+span_*.04-span_-range_from_)));horizontalScrollBar()->setPageStep(int(span_));horizontalScrollBar()->setSingleStep(std::max(1,int(span_/20)));horizontalScrollBar()->setValue(int(start_-range_from_));setting_=false;}
-    MonitoringController* controller_;QVector<InventoryTarget> targets_;QString selected_;QHash<QString,int> online_;
-    QHash<QString,QVector<NetworkPlotSegment>> network_segments_;double threshold_=10240;
-    double start_=0,span_=86400,drag_start_=0,max_rate_=1024;bool scale_dirty_=true;qint64 range_from_=0;int period_=1,drag_x_=0;bool setting_=false,drag_=false,follow_now_=true;
+    void updateScroll(){
+        const double latest=std::max(double(range_from_),QDateTime::currentSecsSinceEpoch()-span_*.96);
+        start_=std::clamp(start_,double(range_from_),latest);
+        setting_=true;
+        verticalScrollBar()->setRange(0,std::max(0,targets_.size()*row_height_-viewport()->height()+kHeader));
+        verticalScrollBar()->setPageStep(std::max(1,viewport()->height()-kHeader));
+        horizontalScrollBar()->setRange(0,int(latest-range_from_));
+        horizontalScrollBar()->setPageStep(int(span_));
+        horizontalScrollBar()->setSingleStep(std::max(1,int(span_/20)));
+        horizontalScrollBar()->setValue(int(start_-range_from_));
+        setting_=false;
+    }
+    MonitoringController* controller_;
+    QVector<InventoryTarget> targets_;
+    QString selected_;
+    QHash<QString,int> online_;
+    std::map<QString,TimelineRow> rows_;
+    QTimer animation_;
+    QElapsedTimer motion_time_;
+    double velocity_=0,zoom_goal_=0,anchor_=0;
+    int row_height_=32,sort_column_=0;
+    Qt::SortOrder sort_order_=Qt::AscendingOrder;
+    double threshold_=10240,start_=0,span_=86400,drag_start_=0,max_rate_=1024;
+    qint64 range_from_=0;
+    int period_=1,drag_x_=0,last_x_=0;
+    bool scale_dirty_=true,setting_=false,drag_=false,pressed_=false,follow_now_=true;
 };
 namespace {
 class NetworkDetail final:public QWidget {
@@ -369,7 +662,41 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     threshold->setToolTip(tr("Display filter only. Reports and traffic totals include all collected data."));network_controls->addWidget(threshold);
     auto* apply_threshold=new QCheckBox(tr("Apply threshold to details"),lower);
     apply_threshold->setChecked(QSettings().value(QStringLiteral("Monitoring/detail-threshold"),false).toBool());
-    network_controls->addWidget(apply_threshold);network_controls->addStretch();lower_layout->addLayout(network_controls);
+    network_controls->addWidget(apply_threshold);
+    network_controls->addStretch();
+    auto* height_label=new QLabel(tr("Row height:"),lower);
+    auto* height_slider=new QSlider(Qt::Horizontal,lower);
+    height_slider->setRange(kMinRow,kMaxRow);height_slider->setValue(timeline_->rowHeight());
+    height_slider->setFixedWidth(104);height_slider->setPageStep(8);
+    height_label->setBuddy(height_slider);
+    height_slider->setAccessibleName(tr("Row height:"));
+    height_slider->setToolTip(MonitoringTimeline::navigationTip());
+    network_controls->addWidget(height_label);network_controls->addWidget(height_slider);
+    timeline_->rowHeightChanged=[height_slider](int value){
+        const QSignalBlocker blocker(height_slider);
+        height_slider->setValue(value);
+        QSettings().setValue(QStringLiteral("Monitoring/row-height"),value);
+    };
+    connect(height_slider,&QSlider::valueChanged,this,[this](int value){timeline_->setRowHeight(value);});
+    clock_button_=new QPushButton(tr("Clock changes (%1)").arg(0),lower);
+    clock_button_->setCheckable(true);
+    clock_button_->setToolTip(tr("Clock changes in the visible range. Pink bands show recorded intervals with a different Host clock."));
+    network_controls->addWidget(clock_button_);
+    lower_layout->addLayout(network_controls);
+    clock_table_=new QTreeWidget(lower);
+    clock_table_->setHeaderLabels({tr("Timeline (Console)"),tr("Previous Host reading"),tr("New Host reading"),tr("Change")});
+    clock_table_->setRootIsDecorated(false);
+    clock_table_->setUniformRowHeights(true);
+    clock_table_->setAlternatingRowColors(true);
+    clock_table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    clock_table_->header()->setSectionResizeMode(QHeaderView::Stretch);
+    clock_table_->setMinimumHeight(fontMetrics().height()*5+12);
+    clock_table_->setMaximumHeight(fontMetrics().height()*10+12);
+    clock_table_->hide();lower_layout->addWidget(clock_table_);
+    connect(clock_button_,&QPushButton::toggled,this,[this](bool on){
+        clock_table_->setVisible(on);
+        if(on){clock_dirty_=true;updateDetails();}
+    });
     network_detail_=new NetworkDetail(lower);network_detail_->hide();lower_layout->addWidget(network_detail_,1);
     auto set_threshold=[this,threshold,apply_threshold](){
         const int value=threshold->currentData().toInt();timeline_->setThreshold(value);
@@ -379,7 +706,7 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     };
     connect(threshold,QOverload<int>::of(&QComboBox::currentIndexChanged),this,set_threshold);
     connect(apply_threshold,&QCheckBox::toggled,this,set_threshold);set_threshold();
-    connect(expand,&QToolButton::toggled,this,[this,expand](bool visible){expand->setArrowType(visible?Qt::DownArrow:Qt::RightArrow);network_detail_->setVisible(visible);});
+    connect(expand,&QToolButton::toggled,this,[this,expand](bool visible){expand->setArrowType(visible?Qt::DownArrow:Qt::RightArrow);network_detail_->setVisible(visible);if(visible)updateDetails();});
     auto* summary=new QFrame(lower);summary->setObjectName(QStringLiteral("monitoringSummary"));
     summary->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
     summary->setStyleSheet(QStringLiteral("QFrame#monitoringSummary { background:#f7f9fc; border:1px solid #d7dfe8; border-radius:4px; }"));
@@ -401,7 +728,9 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     const std::pair<QString,int> choices[]={{tr("Day"),1},{tr("Week"),7},{tr("Month"),30}};
     for(const auto& choice:choices){auto* button=new QPushButton(choice.first,controls_);button->setCheckable(true);button->setChecked(choice.second==1);button->setFixedHeight(28);periods->addButton(button,choice.second);controls->addWidget(button);connect(button,&QPushButton::clicked,this,[this,days=choice.second](){setPeriod(days);});}
     controls->addWidget(new QLabel(tr("Scale:"),controls_));zoom_=new QComboBox(controls_);zoom_->setFixedHeight(28);
-    zoom_->addItem(tr("1 hour"),3600);zoom_->addItem(tr("6 hours"),21600);zoom_->addItem(tr("Day"),86400);zoom_->addItem(tr("Week"),604800);zoom_->addItem(tr("Month"),2592000);zoom_->setCurrentIndex(2);controls->addWidget(zoom_);
+    zoom_->addItem(tr("1 hour"),3600);zoom_->addItem(tr("6 hours"),21600);zoom_->addItem(tr("Day"),86400);zoom_->addItem(tr("Week"),604800);zoom_->addItem(tr("Month"),2592000);zoom_->setCurrentIndex(2);
+    zoom_->setMinimumWidth(112);zoom_->setToolTip(MonitoringTimeline::navigationTip());
+    controls->addWidget(zoom_);
     auto* now=new QPushButton(tr("Now"),controls_);now->setFixedHeight(28);controls->addWidget(now);
     auto* refresh=new QPushButton(tr("Refresh"),controls_);refresh->setFixedHeight(28);controls->addWidget(refresh);
     polling_button_=new QPushButton(tr("Stop"),controls_);polling_button_->setFixedHeight(28);controls->addWidget(polling_button_);
@@ -418,20 +747,37 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     connect(export_html,&QAction::triggered,this,[this](){exportReport(true);});
     connect(export_csv,&QAction::triggered,this,[this](){exportReport(false);});
     status_=new QLabel(controls_);controls->addWidget(status_);
-    connect(zoom_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](){timeline_->setSpan(zoom_->currentData().toDouble());});
+    connect(zoom_,QOverload<int>::of(&QComboBox::activated),this,[this,periods](int index){
+        const int seconds=zoom_->itemData(index).toInt();
+        if(seconds>period_days_*86400){
+            if(auto* button=periods->button(seconds/86400))button->click();
+        }else timeline_->setSpan(seconds);
+    });
     connect(now,&QPushButton::clicked,this,[this](){timeline_->jumpNow();});
     connect(refresh,&QPushButton::clicked,this,[this](){
         const bool was_running=controller_->isHistoryEnabled();setPolling(true);if(was_running)controller_->refresh(true);
     });
     connect(polling_button_,&QPushButton::clicked,this,[this](){setPolling(!controller_->isHistoryEnabled());});
     connect(controller_,&MonitoringController::pollingChanged,this,[this](){updatePollingControls();});
-    connect(controller_,&MonitoringController::resultChanged,this,[this](const QString&){timeline_->refresh();updateDetails();});
+    connect(controller_,&MonitoringController::resultChanged,this,[this](const QString& key){
+        if(key==selected_)clock_dirty_=true;
+        timeline_->refresh(key);
+        if(isVisible())updateDetails();
+    });
     connect(controller_,&MonitoringController::historyProgressChanged,this,[this](int queued,int running){
         history_queued_=queued;history_running_=running;updatePollingControls();
     });
     timeline_->selected=[this](QString key){selected_=key;updateDetails();emit endpointSelected(key);};
     timeline_->activated=[this](QString key){emit connectRequested(key);};
-    timeline_->rangeChanged=[this](){updateDetails();};
+    // Continuous motion repaints the tracks each frame. Coalesce the more
+    // expensive table and detailed network plot updates, including the last one.
+    auto* details_timer=new QTimer(this);
+    details_timer->setSingleShot(true);
+    connect(details_timer,&QTimer::timeout,this,[this](){if(isVisible())updateDetails();});
+    timeline_->rangeChanged=[this,details_timer](){
+        syncZoom();
+        if(!details_timer->isActive())details_timer->start(70);
+    };
     updateDetails();updatePollingControls();
 }
 QWidget* MonitoringWidget::controlsWidget()const{return controls_;}
@@ -441,7 +787,7 @@ void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
 void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);updateDetails();}
 void MonitoringWidget::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);setPolling(polling_requested_);
+    QWidget::showEvent(event);setPolling(polling_requested_);updateDetails();
 }
 void MonitoringWidget::hideEvent(QHideEvent* event) {
     controller_->setHistoryEnabled(false);timeline_->pause();QWidget::hideEvent(event);
@@ -494,8 +840,52 @@ void MonitoringWidget::exportReport(bool html) {
     if(!file.open(QIODevice::WriteOnly)||file.write(data)!=data.size()||!file.commit())
         QMessageBox::warning(this,tr("Export report"),tr("Could not save the report: %1").arg(file.errorString()));
 }
+void MonitoringWidget::syncZoom() {
+    if(!zoom_)return;
+    const QSignalBlocker blocker(zoom_);
+    const int seconds=qRound(timeline_->span());
+    int index=zoom_->findData(seconds);
+    constexpr int presets=5;
+    if(index<0) {
+        const auto label=activityText(qint64(seconds)*1000);
+        if(zoom_->count()==presets)zoom_->addItem(label,seconds);
+        else {zoom_->setItemText(presets,label);zoom_->setItemData(presets,seconds);}
+        index=presets;
+    } else if(index<presets && zoom_->count()>presets)zoom_->removeItem(presets);
+    zoom_->setCurrentIndex(index);
+}
+
+void MonitoringWidget::updateClockTable(const QString& key) {
+    if(!clock_dirty_ && key==clock_key_ && clock_start_==timeline_->start() && clock_end_==timeline_->end())return;
+    clock_dirty_=false;clock_key_=key;
+    clock_start_=timeline_->start();clock_end_=timeline_->end();
+    clock_table_->clear();
+    int count=0;
+    if(!key.isEmpty()){
+        const auto markers=controller_->markers(key);
+        for(auto it=markers.crbegin();it!=markers.crend();++it) {
+            const auto& e=it->event;
+            if(it->utc<clock_start_ || it->utc>=clock_end_ || e.kind()!=Event::CLOCK_CHANGE)continue;
+            ++count;
+            if(!clock_button_->isChecked())continue;
+            auto* item=new QTreeWidgetItem(clock_table_,QStringList{
+                clockStamp(it->utc),clockStamp(e.previous_clock_utc()),
+                clockStamp(e.observed_clock_utc()),clockDifference(e.clock_step_seconds())});
+            item->setForeground(3,QBrush(kClockColor));
+        }
+    }
+    clock_button_->setText(tr("Clock changes (%1)").arg(count));
+    clock_button_->setEnabled(!key.isEmpty());
+    if(key.isEmpty())clock_button_->setChecked(false);
+    else if(!count && clock_button_->isChecked()) {
+        auto* item=new QTreeWidgetItem(clock_table_,QStringList{tr("No clock changes recorded in this range.")});
+        item->setFirstColumnSpanned(true);
+    }
+}
+
 void MonitoringWidget::updateDetails() {
     auto* graph=static_cast<NetworkDetail*>(network_detail_);
+    updateClockTable(selected_);
     if(selected_.isEmpty()) {
         heading_->setText(tr("Select a computer"));range_->clear();events_->clear();message_->clear();message_->hide();
         for(auto* label:{input_,observed_,received_,sent_})label->setText(QStringLiteral("\u2014"));
@@ -504,9 +894,10 @@ void MonitoringWidget::updateDetails() {
     QString title=selected_;for(const auto& target:targets_)if(target.key==selected_){title=target.name;break;}heading_->setText(title);
     const auto points=controller_->points(selected_);const auto markers=controller_->markers(selected_);
     const auto total=monitoringTotals(points,markers,timeline_->start(),timeline_->end());
-    bool input_observed=false,network_observed=false;
+    const bool input_observed=total.observed_seconds>0;
+    bool network_observed=false;
     for(const auto& point:points)if(point.duration_ms&&point.utc>timeline_->start()&&point.utc-point.duration_ms/1000.<timeline_->end()) {
-        input_observed=input_observed||point.observed;network_observed=network_observed||point.network_known;
+        if(point.network_known){network_observed=true;break;}
     }
     range_->setText(QDateTime::fromSecsSinceEpoch(timeline_->start()).toLocalTime().toString(QStringLiteral("dd.MM hh:mm"))+QStringLiteral(" \u2014 ")+
         QDateTime::fromSecsSinceEpoch(timeline_->end()).toLocalTime().toString(QStringLiteral("dd.MM hh:mm")));
@@ -528,6 +919,7 @@ void MonitoringWidget::updateDetails() {
     if (latest) notes.append(tr("Clock changes: %1. Last detected at %2. %3")
         .arg(changes).arg(clockStamp(latest->utc),markerText(latest->event)));
     message_->setText(notes.join(QLatin1Char('\n')));message_->setVisible(!notes.isEmpty());
-    message_->setToolTip(controller_->archiveStatus());graph->setData(points,timeline_->start(),timeline_->end());
+    message_->setToolTip(controller_->archiveStatus());
+    if(!graph->isHidden())graph->setData(points,timeline_->start(),timeline_->end());
 }
 }

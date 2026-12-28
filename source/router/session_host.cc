@@ -87,6 +87,9 @@ void SessionHost::readAdministrativeAuthorization(const proto::AdministrativeAut
                     request.host_id(), request.token(), database->findUser(name)));
         }
     }
+    if (result->allowed())
+        result->set_router_time_utc(std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
     sendMessage(proto::ROUTER_CHANNEL_ID_SESSION, response);
 }
 

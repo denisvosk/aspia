@@ -381,6 +381,8 @@ void ClientSessionSystemInfo::sendDiagnosticReport(proto::system_info::Diagnosti
                                                   uint32_t channel, bool completed)
 {
     if (completed) diagnostic_inflight_ = false;
+    if (!channel && report.status()==proto::system_info::DiagnosticsReport::SUCCESS)
+        MonitorService::instance().stampDiagnosticTime(report);
     report.set_channel(channel);
     proto::system_info::SystemInfo response;
     response.mutable_footer()->set_category("diagnostics.v1");

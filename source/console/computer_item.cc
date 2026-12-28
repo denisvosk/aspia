@@ -152,14 +152,16 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     setText(COLUMN_INDEX_RX,speed(rx));setText(COLUMN_INDEX_TX,speed(tx));
     setData(COLUMN_INDEX_RX,Qt::UserRole,QVariant::fromValue<qulonglong>(rx));setData(COLUMN_INDEX_TX,Qt::UserRole,QVariant::fromValue<qulonglong>(tx));
     const qint64 host=sample.host_time_utc() ? sample.host_time_utc() : sample.time_utc();
-    QString tip=clockComparison(host,received);
+    const qint64 router=sample.router_time_utc();
+    const qint64 offset=host-(common::monitor_clock::valid(router)?router:received);
+    QString tip=clockComparison(host,received,router);
     if (stale) tip+=QLatin1Char('\n')+QCoreApplication::translate("ComputerItem","Data is stale.");
     for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
         setToolTip(col,tip);setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
     }
     if (inactive) setForeground(COLUMN_INDEX_IDLE, QBrush(QColor(165, 75, 30)));
-    if (!stale && common::monitor_clock::warning(host-received)) {
-        setText(COLUMN_INDEX_IDLE,text(COLUMN_INDEX_IDLE)+QStringLiteral("  [")+clockDifference(host-received)+QLatin1Char(']'));
+    if (!stale && common::monitor_clock::warning(offset)) {
+        setText(COLUMN_INDEX_IDLE,text(COLUMN_INDEX_IDLE)+QStringLiteral("  [")+clockDifference(offset)+QLatin1Char(']'));
         setForeground(COLUMN_INDEX_IDLE,QBrush(QColor(190,44,30)));
     }
     setToolTip(COLUMN_INDEX_IDLE,

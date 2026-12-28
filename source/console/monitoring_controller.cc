@@ -141,7 +141,10 @@ void MonitoringController::continuePending() {
     else if(pending_history_){pending_history_=false;refresh(true);}
     else emitProgress();
 }
-Report MonitoringController::latest(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.latest:Report();}
+Report MonitoringController::latest(const QString& key)const {
+    const auto it=entries_.constFind(key);
+    return it!=entries_.cend() && it->authorized ? it->latest : Report();
+}
 qint64 MonitoringController::liveAgeSeconds(const QString& key) const {
     const auto it=entries_.constFind(key);
     if (it==entries_.cend() || !it->authorized || !it->since_receipt.isValid()) return -1;
@@ -151,8 +154,14 @@ qint64 MonitoringController::receivedUtc(const QString& key) const {
     const auto it=entries_.constFind(key);
     return it!=entries_.cend() && it->authorized ? it->receipt_utc : 0;
 }
-QVector<MonitoringPoint> MonitoringController::points(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.points:QVector<MonitoringPoint>();}
-QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const{const auto e=entries_.value(key);return e.authorized?e.markers:QVector<MonitoringMarker>();}
+QVector<MonitoringPoint> MonitoringController::points(const QString& key)const {
+    const auto it=entries_.constFind(key);
+    return it!=entries_.cend() && it->authorized ? it->points : QVector<MonitoringPoint>();
+}
+QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const {
+    const auto it=entries_.constFind(key);
+    return it!=entries_.cend() && it->authorized ? it->markers : QVector<MonitoringMarker>();
+}
 QString MonitoringController::status(const QString& key)const{return entries_.value(key).error;}
 bool MonitoringController::historyGap(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.gap;}
 bool MonitoringController::historyReceived(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.history_received;}
@@ -264,8 +273,12 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
             {last.host_time_utc() ? last.host_time_utc() : last.time_utc(), last.uptime_ms()},
             {anchored ? current.host_time_utc() : current.time_utc(), current.uptime_ms()});
         if (!same_run || !entry.since_receipt.isValid() || changed) {
-            entry.projection=anchored ? common::monitor_clock::projection(
-                now,current.time_utc(),same_run ? entry.projection : 0) : 0;
+            // One clock origin for the entire Host run. Slow replies during a
+            // replay must not move later samples back over earlier ones.
+            if (!anchored)
+                entry.projection=0;
+            else if (!same_run || !last.host_time_utc() || !entry.since_receipt.isValid())
+                entry.projection=common::monitor_clock::projection(now,current.time_utc(),0);
             entry.receipt_utc=now;
             entry.since_receipt.start();
         }

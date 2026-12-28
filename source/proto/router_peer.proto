@@ -154,6 +154,8 @@ message AdministrativeAuthorizationResponse
 {
     uint64 request_id = 1;
     bool allowed = 2;
+    // Optional clock reference for monitoring, unrelated to the authorization decision.
+    int64 router_time_utc = 3;
 }
 
 message RouterToPeer

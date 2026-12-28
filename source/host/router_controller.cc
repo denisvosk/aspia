@@ -26,6 +26,7 @@
 #include "base/peer/client_authenticator.h"
 #include "base/strings/unicode.h"
 #include "host/host_key_storage.h"
+#include "host/monitor_service.h"
 #include "proto/router_peer.pb.h"
 
 namespace host {
@@ -129,6 +130,7 @@ void RouterController::authorizeAdministrativeAccess(
 
 void RouterController::failPendingAuthorizations()
 {
+    MonitorService::instance().observeRouterTime(0);
     auto pending = std::move(pending_authorizations_);
     pending_authorizations_.clear();
     for (auto& entry : pending) entry.second.callback(false);
@@ -285,6 +287,8 @@ void RouterController::onTcpMessageReceived(uint8_t /* channel_id */, const base
                 std::chrono::steady_clock::now() < it->second.deadline;
             auto callback = std::move(it->second.callback);
             pending_authorizations_.erase(it);
+            if (allowed)
+                MonitorService::instance().observeRouterTime(result.router_time_utc());
             callback(allowed);
         }
     }

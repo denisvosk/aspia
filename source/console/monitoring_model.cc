@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_model.h"
+#include "console/timeline_view.h"
 #include <algorithm>
 #include "common/monitor_clock.h"
 #include <QCoreApplication>
@@ -47,8 +48,8 @@ QVector<MonitoringRemoteInterval> monitoringRemoteIntervals(const QVector<Monito
 }
 
 MonitoringPoint monitoringPoint(const proto::system_info::MonitoringRecord& record, quint32 target) {
-    MonitoringPoint p; p.seq=record.seq();p.utc=record.time_utc();
-    const auto& sample=record.sample(); p.duration_ms=sample.duration_ms();p.network_known=sample.network_known();
+    MonitoringPoint p; p.seq=record.seq();p.utc=record.time_utc();p.host_utc=record.host_time_utc();
+    const auto& sample=record.sample(); p.router_utc=sample.router_time_utc(); p.duration_ms=sample.duration_ms();p.network_known=sample.network_known();
     for (const auto& network:sample.network()) {p.rx_bytes=saturatingAdd(p.rx_bytes,network.rx_bytes());p.tx_bytes=saturatingAdd(p.tx_bytes,network.tx_bytes());}
     for (const auto& session:sample.sessions()) if (session.session_id()==target) {
         p.desktop_state=static_cast<quint8>(session.desktop_state());p.input_known=session.input_known();
@@ -79,13 +80,10 @@ MonitoringTotals monitoringTotals(const QVector<MonitoringPoint>& points,const Q
         const double start=p.utc-duration;const double overlap=std::max(0.0,std::min(double(to),double(p.utc))-std::max(double(from),start));
         if(!overlap)continue;
         if(p.network_known) {total.rx_bytes=saturatingAdd(total.rx_bytes,clippedBytes(p.rx_bytes,overlap,duration));total.tx_bytes=saturatingAdd(total.tx_bytes,clippedBytes(p.tx_bytes,overlap,duration));}
-        for(int i=0;i<12;++i) {
-            const double bit_start=start+i*5.0,bit_end=std::min(double(p.utc),bit_start+5);
-            const auto seconds=quint64(std::max(0.0,std::min(double(to),bit_end)-std::max(double(from),bit_start)));
-            if(p.observed&(1u<<i))total.observed_seconds+=seconds;
-            if(p.input&(1u<<i))total.input_seconds+=seconds;
-        }
     }
+    const timeline::Activity activity(points);
+    total.observed_seconds=activity.observed.duration(from*1000,to*1000)/1000;
+    total.input_seconds=activity.input.duration(from*1000,to*1000)/1000;
     for(const auto& marker:events)if(marker.utc>=from&&marker.utc<to) {
         if(marker.event.kind()==proto::system_info::MonitoringEvent::BOOT)++total.boots;
         if(marker.event.kind()==proto::system_info::MonitoringEvent::SHUTDOWN)++total.shutdowns;

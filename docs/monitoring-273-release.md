@@ -65,14 +65,24 @@ Sizes use familiar MB/GB/TB labels. JSON/HTML exports retain
 source status and bounds. Antivirus licensing is unknown unless the product
 exposes a supported source; generic Windows Security Center does not provide it.
 
-Statistics has one aligned time axis, fixed computer names and 32-pixel logical
-tracks. Each computer's activity, network graph, remote sessions and event marks
-are drawn in its own row, visible simultaneously across the list. Past is left,
-current time is right. Input observations, network rates and remote sessions have
-separate bands. Administrative Router sessions use a distinct color;
-unknown roles/ends remain distinguishable. Pan with drag/Shift+wheel and zoom with
-Ctrl+wheel or the scale selector. Day/week/month controls determine the history
-range. The selected computer has larger summary figures below the tracks; its
+Statistics uses one Console time axis and fixed Computer / ID / Activity columns.
+Double-click a row or use Connect in the context menu, even if the Computers list
+has no current selection. The selected session type and address-book settings apply.
+Activity shows hh:mm:ss of observed five-second input slots in the visible range.
+Click the heading to sort, highest first; unknown values stay last either way.
+Intervals are clipped and merged before counting. Hover to see observation coverage.
+
+Over a zoomed graph, wheel or drag to pan with inertia. Above names or when
+the full period is visible, the wheel scrolls rows. Shift+wheel pans time.
+Ctrl+wheel zooms smoothly around the pointer from one minute to the selected
+history horizon. Day/week/month and scale presets still jump directly.
+Alt+wheel or the height slider changes track height (26–112 px, default 32).
+Pink vertical markers show observed clock steps; the pink band marks sampled
+periods with a clock offset of at least 30 seconds. Hover for both readings.
+Clock changes below the graph lists the selected computer's changes in view.
+Input observations, network rates and remote sessions have separate bands.
+Administrative Router sessions use a distinct color; unknown roles/ends remain
+distinguishable. The selected computer has larger summary figures below the tracks; its
 additional network-detail graph is collapsed initially. Missing samples are gaps,
 never fabricated inactivity. These are technical
 observations, not measured productivity or a complete account of a person's work.
@@ -181,9 +191,17 @@ The chart uses elapsed time from service start and keeps the original system tim
 Only records from the current service run can be aligned to the Console when the
 Host already started with incorrect time. A reboot or service gap is not a clock event.
 Older Hosts support receipt-based freshness but cannot supply clock markers.
-Diagnostics compares the Host collection timestamp to Console receipt, so the
-offset includes collection and transport latency. Values beyond five minutes
-are highlighted. The software never changes the system clock.
+Updated Routers include their UTC timestamp with successful administrative
+checks. Host pairs this with uptime, estimates only within the prior ten seconds
+or the next five minutes, and discards it on disconnect. The diagnostic overview
+uses paired readings at delivery. The clock-offset column identifies Router or
+Console; for an older Router or absent reference, the Console uses receipt time.
+Older Hosts report collection rather than delivery time. All offsets are estimates;
+check the reference clock and allow for transit delay. No external NTP traffic
+or OS clock adjustment. Differences over five minutes are highlighted in red.
+The timeline stays in Console coordinates regardless of the comparison source;
+a pink band is accompanied by the first observed Host reading if space permits.
+Idle time uses elapsed ticks, independent of Host wall-clock and Router changes.
 
 Physical connected Ethernet/Wi-Fi traffic includes LAN and Internet; virtual/VPN
 interfaces are excluded to avoid duplicate totals. This is not Internet-only

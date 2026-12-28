@@ -25,6 +25,19 @@ inline bool newReading(Reading previous, Reading incoming) {
     return valid(incoming.utc) && (incoming.utc != previous.utc ||
                                     incoming.uptime_ms != previous.uptime_ms);
 }
+// Project a recent Router timestamp onto the uptime of a sample. A live
+// snapshot can precede the request by one polling tick. Never extrapolate
+// over a long outage or change any OS time or authorization deadlines.
+inline std::int64_t referenceAt(Reading reference, std::uint64_t sample_ms) {
+    if (!valid(reference.utc)) return 0;
+    const bool earlier=sample_ms<reference.uptime_ms;
+    const auto distance=earlier?reference.uptime_ms-sample_ms:sample_ms-reference.uptime_ms;
+    if (distance>(earlier?10000u:300000u)) return 0;
+    const auto delta=static_cast<std::int64_t>((distance+500)/1000);
+    const auto utc=reference.utc+(earlier?-delta:delta);
+    return valid(utc)?utc:0;
+}
+
 struct Step {
     std::int64_t before = 0, after = 0, seconds = 0;
 };

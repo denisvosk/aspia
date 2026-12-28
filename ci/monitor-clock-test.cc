@@ -10,6 +10,11 @@ int main() {
     require(newReading({start,5000},{start-days,10000}),"fresh reading despite wrong date");
     require(newReading({start,5000},{start,10000}),"advancing uptime");
     require(!newReading({start,5000},{0,10000}),"missing time");
+    require(referenceAt({start,10000},5000)==start-5,"map cached sample to router reference");
+    require(referenceAt({start,10000},40000)==start+30,"reference follows elapsed time");
+    require(!referenceAt({0,10000},15000),"old Router");
+    require(!referenceAt({start,100000},0),"previous boot");
+    require(!referenceAt({start,0},300001),"expired reference");
     Timeline t({start,5000});
     require(!t.observe({start+5,10000}).seconds,"normal sample");
     const auto back=t.observe({start+10-days,15000});

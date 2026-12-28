@@ -1183,13 +1183,8 @@ void MainWindow::onComputerDoubleClicked(const proto::address_book::Computer& co
         return;
     }
 
-    ComputerItem* computer_item = tab->currentComputer();
-    if (!computer_item)
-    {
-        LOG(LS_INFO) << "No active computer";
-        return;
-    }
-
+    // A tool tab resolves its own endpoint, including computers in subgroups.
+    // The unrelated Computers list may have no selection at all.
     proto::address_book::Computer computer_to_connect(computer);
 
     if (ui.action_desktop_manage->isChecked())

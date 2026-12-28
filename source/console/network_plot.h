@@ -68,14 +68,19 @@ inline NetworkPlotProfile networkPlotProfile(const QVector<NetworkPlotSegment>& 
     NetworkPlotProfile result;
     if(to<=from||maximum<=0||plot.width()<=0||plot.height()<=0)return result;
     auto x=[&](double time){return plot.left()+std::clamp((time-from)/(to-from),0.,1.)*plot.width();};
-    for(const auto& s:segments)if(!s.known&&s.to>from&&s.from<to)
-        result.unknown.push_back(QRectF(x(s.from),plot.top(),x(s.to)-x(s.from),plot.height()));
+    // The row cache covers the whole journal. Only walk segments in the viewport.
+    const auto first=std::upper_bound(segments.cbegin(),segments.cend(),from,
+        [](double time,const NetworkPlotSegment& s){return time<s.to;});
+    const auto last=std::lower_bound(first,segments.cend(),to,
+        [](const NetworkPlotSegment& s,double time){return s.from<time;});
+    for(auto it=first;it!=last;++it)if(!it->known)
+        result.unknown.push_back(QRectF(x(it->from),plot.top(),x(it->to)-x(it->from),plot.height()));
     auto contour=[&](bool receive,QPainterPath& line,QPainterPath* area){
         bool open=false;double previous=from,last_x=0;
         auto finish=[&](){if(open&&area){area->lineTo(last_x,plot.bottom());area->closeSubpath();}open=false;};
-        for(const auto& s:segments){
+        for(auto it=first;it!=last;++it){
+            const auto& s=*it;
             const double rate=receive?s.rx:s.tx;
-            if(s.to<=from||s.from>=to)continue;
             if(!s.known||rate<=0||rate<threshold){finish();continue;}
             const double left=x(s.from),right=x(s.to),y=plot.bottom()-std::clamp(rate/maximum,0.,1.)*plot.height();
             if(right<=left)continue;

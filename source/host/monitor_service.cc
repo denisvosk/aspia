@@ -99,6 +99,7 @@ Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
 #endif
 void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
     minute.set_host_time_utc(now.host_time_utc());
+    minute.set_router_time_utc(now.router_time_utc());
     minute.set_time_utc(now.time_utc());minute.set_duration_ms(minute.duration_ms()+now.duration_ms());
     minute.set_ram_total(now.ram_total());minute.set_ram_used(now.ram_used());minute.set_uptime_ms(now.uptime_ms());
     minute.set_cpu_peak_permille(std::max(minute.cpu_peak_permille(),now.cpu_permille()));
@@ -136,6 +137,27 @@ void MonitorService::stop(){ {std::lock_guard<std::mutex>lock(mutex_);stopping_=
 bool MonitorService::request(Request request,uint32_t session,Callback callback){
     std::lock_guard<std::mutex>lock(mutex_);if(stopping_||queries_.size()>=4)return false;
     queries_.push_back({std::move(request),session,std::move(callback)});wake_.notify_one();return true;
+}
+void MonitorService::observeRouterTime(int64_t utc) {
+#if defined(OS_WIN)
+    std::lock_guard<std::mutex> lock(mutex_);
+    router_time_=utc;
+    router_tick_=GetTickCount64();
+#else
+    (void)utc;
+#endif
+}
+int64_t MonitorService::routerTimeAt(uint64_t uptime_ms) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return common::monitor_clock::referenceAt({router_time_,router_tick_},uptime_ms);
+}
+void MonitorService::stampDiagnosticTime(proto::system_info::DiagnosticsReport& report) {
+#if defined(OS_WIN)
+    report.set_host_time_utc(QDateTime::currentSecsSinceEpoch());
+    report.set_router_time_utc(routerTimeAt(GetTickCount64()));
+#else
+    (void)report;
+#endif
 }
 void MonitorService::observeInput(uint32_t session,bool known,uint64_t idle){
     std::lock_guard<std::mutex>lock(mutex_);if(stopping_)return;
@@ -268,6 +290,7 @@ void MonitorService::run(){
             const auto step = timeline.observe({current.time_utc(), current.uptime_ms()});
             current.set_host_time_utc(current.time_utc());
             current.set_time_utc(timeline.at(current.uptime_ms()));
+            current.set_router_time_utc(routerTimeAt(current.uptime_ms()));
             if (step.seconds) {
                 Record change;
                 change.set_time_utc(step.after);
@@ -320,6 +343,8 @@ void MonitorService::run(){
         }
         for(auto& query:queries){
             Report report;report.set_status(Report::SUCCESS);*report.mutable_current()=current;report.set_target_session_id(query.session);
+            if(current.time_utc()>0)
+                report.mutable_current()->set_router_time_utc(routerTimeAt(current.uptime_ms()));
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
