@@ -72,8 +72,9 @@ Activity shows hh:mm:ss of observed five-second input slots in the visible range
 Click the heading to sort, highest first; unknown values stay last either way.
 Intervals are clipped and merged before counting. Hover to see observation coverage.
 
-Over a zoomed graph, wheel or drag to pan with inertia. Above names or when
-the full period is visible, the wheel scrolls rows. Shift+wheel pans time.
+The vertical wheel scrolls computers over both names and tracks at any zoom.
+Shift+wheel pans time (up for earlier, down for later). Horizontal scrolling
+and dragging also pan time.
 Ctrl+wheel zooms smoothly around the pointer from one minute to the selected
 history horizon. Day/week/month and scale presets still jump directly.
 Alt+wheel or the height slider changes track height (26–112 px, default 32).

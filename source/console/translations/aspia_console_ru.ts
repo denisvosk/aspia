@@ -2623,7 +2623,7 @@ Intervals with input, not a click count.</source><translation>Активност
     <message><source>Host: %1. Offset from %2: %3.
 First observed: %4 on timeline, %5 on Host.</source><translation>На компьютере: %1. Отклонение (%2): %3.
 Начало участка: по шкале %4, на компьютере %5.</translation></message>
-    <message><source>Wheel: pan time over a zoomed graph, scroll rows over names. Ctrl+wheel: zoom at pointer. Alt+wheel: row height. Drag to pan.</source><translation>Колесо над увеличенным графиком — сдвиг по времени, над именами — прокрутка списка. Ctrl + колесо — масштаб под курсором. Alt + колесо — высота строк. Ленту можно перетаскивать мышью.</translation></message>
+    <message><source>Wheel: scroll computers. Shift+wheel: pan time (up: earlier, down: later). Ctrl+wheel: zoom time at pointer. Alt+wheel: row height. Drag to pan.</source><translation>Колесо — прокрутка списка компьютеров. Shift + колесо — сдвиг по времени (вверх — раньше, вниз — позже). Ctrl + колесо — масштаб времени под курсором. Alt + колесо — высота строк. Ленту можно перетаскивать мышью.</translation></message>
     <message><source>Row height:</source><translation>Высота строк:</translation></message>
     <message><source>Threshold on graph</source><translation>Порог на графике</translation></message>
     <message><source>Decrease row height</source><translation>Уменьшить высоту дорожек</translation></message>

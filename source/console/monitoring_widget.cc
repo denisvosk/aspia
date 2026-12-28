@@ -472,8 +472,7 @@ protected:
         }else if(e->modifiers()&Qt::AltModifier) {
             stopMotion();
             setRowHeight(row_height_+qRound(steps*5),int(e->position().y()));
-        }else if(horizontal || (e->modifiers()&Qt::ShiftModifier) ||
-                 (e->position().x()>=kName && span_<period_*86400.)) {
+        }else if(horizontal || (e->modifiers()&Qt::ShiftModifier)) {
             follow_now_=false;zoom_goal_=0;
             if(px) {
                 stopMotion();start_-=px*span_/graphWidth();moved();
@@ -491,7 +490,7 @@ protected:
     }
 public:
     static QString navigationTip() {
-        return MonitoringWidget::tr("Wheel: pan time over a zoomed graph, scroll rows over names. Ctrl+wheel: zoom at pointer. Alt+wheel: row height. Drag to pan.");
+        return MonitoringWidget::tr("Wheel: scroll computers. Shift+wheel: pan time (up: earlier, down: later). Ctrl+wheel: zoom time at pointer. Alt+wheel: row height. Drag to pan.");
     }
 private:
     void choose(QString key) {
