@@ -22,6 +22,9 @@
 #include "base/task_runner.h"
 #include "base/strings/unicode.h"
 #include "base/win/object_watcher.h"
+#include "base/win/scoped_object.h"
+
+#include <optional>
 
 namespace base {
 
@@ -45,9 +48,19 @@ public:
     void onObjectSignaled(HANDLE object) final;
 
 private:
-    using Clock = std::chrono::high_resolution_clock;
-    using TimePoint = std::chrono::time_point<Clock>;
-    using FileTime = std::filesystem::file_time_type;
+    struct Revision
+    {
+        LONGLONG write;
+        LONGLONG change;
+        DWORD index_high, index_low;
+        DWORD size_high, size_low;
+
+        bool operator==(const Revision&) const = default;
+    };
+
+    std::optional<Revision> revision() const;
+    std::optional<Revision> last_revision_;
+    bool is_directory_ = false;
 
     // Setup a watch handle for directory |dir|. Set |recursive| to true to watch the directory sub
     // trees. Returns true if no fatal error occurs. |handle| will receive the handle value if
@@ -80,13 +93,6 @@ private:
     // Set to true to watch the sub trees of the specified directory file path.
     bool recursive_watch_ = false;
 
-    // Keep track of the last modified time of the file.  We use nulltime to represent the file not
-    // existing.
-    FileTime last_modified_;
-
-    // The time at which we processed the first notification with the |last_modified_| time stamp.
-    TimePoint first_notification_;
-
     DISALLOW_COPY_AND_ASSIGN(FilePathWatcherImpl);
 };
 
@@ -108,6 +114,30 @@ FilePathWatcherImpl::~FilePathWatcherImpl()
 }
 
 //--------------------------------------------------------------------------------------------------
+std::optional<FilePathWatcherImpl::Revision> FilePathWatcherImpl::revision() const
+{
+    // Directory notifications do not identify the file. Compare the target itself:
+    // a sibling SQLite WAL can change many times between two configuration saves.
+    // Include change time and file ID for in-place saves and replace-by-rename.
+    win::ScopedHandle file(CreateFileW(target_.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    BY_HANDLE_FILE_INFORMATION info = {};
+    if (!file.isValid() || !GetFileInformationByHandle(file.get(), &info))
+        return std::nullopt;
+
+    FILE_BASIC_INFO basic = {};
+    if (!GetFileInformationByHandleEx(file.get(), FileBasicInfo, &basic, sizeof(basic)))
+    {
+        // Some file systems do not expose ChangeTime.
+        basic.LastWriteTime.HighPart = static_cast<LONG>(info.ftLastWriteTime.dwHighDateTime);
+        basic.LastWriteTime.LowPart = info.ftLastWriteTime.dwLowDateTime;
+    }
+    return Revision{basic.LastWriteTime.QuadPart, basic.ChangeTime.QuadPart,
+                    info.nFileIndexHigh, info.nFileIndexLow, info.nFileSizeHigh, info.nFileSizeLow};
+}
+
+//--------------------------------------------------------------------------------------------------
 bool FilePathWatcherImpl::watch(const std::filesystem::path& path,
                                 bool recursive,
                                 const FilePathWatcher::Callback& callback)
@@ -119,18 +149,8 @@ bool FilePathWatcherImpl::watch(const std::filesystem::path& path,
     recursive_watch_ = recursive;
 
     std::error_code error_code;
-
-    FileTime last_modified = std::filesystem::last_write_time(target_, error_code);
-    if (!error_code)
-    {
-        last_modified_ = last_modified;
-        first_notification_ = Clock::now();
-    }
-    else
-    {
-        LOG(LS_ERROR) << "std::filesystem::last_write_time failed: "
-                      << base::utf16FromLocal8Bit(error_code.message());
-    }
+    is_directory_ = std::filesystem::is_directory(target_, error_code);
+    last_revision_ = revision();
 
     if (!updateWatch())
         return false;
@@ -168,68 +188,31 @@ void FilePathWatcherImpl::onObjectSignaled(HANDLE object)
     bool was_deleted = false;
     was_deleted_ptr_ = &was_deleted;
 
-    if (!updateWatch())
+    // Re-arm the parent before sampling the file to avoid losing a concurrent save.
+    // Keep the existing handle for ordinary file notifications instead of reopening
+    // both the file and its parent on every unrelated write.
+    const bool reuse_parent = !recursive_watch_ && !is_directory_ && last_revision_ &&
+                              FindNextChangeNotification(handle_);
+    if (!reuse_parent && !updateWatch())
     {
+        was_deleted_ptr_ = nullptr;
         callback_(target_, true /* error */);
         return;
     }
 
-    // Check whether the event applies to |target_| and notify the callback.
-    bool file_exists = false;
-
-    std::error_code error_code;
-
-    FileTime last_modified = std::filesystem::last_write_time(target_, error_code);
-    if (!error_code)
-        file_exists = true;
-
-    if (recursive_watch_)
+    auto current = revision();
+    if (recursive_watch_ || is_directory_ || current != last_revision_)
     {
-        // Only the mtime of |target_| is tracked but in a recursive watch, some other file or
-        // directory may have changed so all notifications are passed through. It is possible to
-        // figure out which file changed using ReadDirectoryChangesW() instead of
-        // FindFirstChangeNotification(), but that function is quite complicated:
-        // http://qualapps.blogspot.com/2010/05/understanding-readdirectorychangesw.html
-        callback_(target_, false);
-    }
-    else if (file_exists && (last_modified_ == FileTime() || last_modified_ != last_modified))
-    {
-        last_modified_ = last_modified;
-        first_notification_ = Clock::now();
-        callback_(target_, false);
-    }
-    else if (file_exists && last_modified_ == last_modified && first_notification_ != TimePoint())
-    {
-        // The target's last modification time is equal to what's on record. This means that either
-        // an unrelated event occurred, or the target changed again (file modification times only
-        // have a resolution of 1s). Comparing file modification times against the wall clock is
-        // not reliable to find out whether the change is recent, since this code might just run too
-        // late. Moreover, there's no guarantee that file modification time and wall clock times
-        // come from the same source.
-        //
-        // Instead, the time at which the first notification carrying the current |last_notified_|
-        // time stamp is recorded. Later notifications that find the same file modification time
-        // only need to be forwarded until wall clock has advanced one second from the initial
-        // notification. After that interval, client code is guaranteed to having seen the current
-        // revision of the file.
-        if (Clock::now() - first_notification_ > std::chrono::seconds(1))
-        {
-            // Stop further notifications for this |last_modification_| time stamp.
-            first_notification_ = Clock::now();
-        }
-        callback_(target_, false);
-    }
-    else if (!file_exists && last_modified_ != FileTime())
-    {
-        last_modified_ = FileTime();
+        last_revision_ = current;
         callback_(target_, false);
     }
 
     // The watch may have been cancelled by the callback.
     if (!was_deleted)
     {
-        watcher_.startWatchingOnce(handle_, this);
         was_deleted_ptr_ = nullptr;
+        if (callback_ && handle_ != INVALID_HANDLE_VALUE)
+            watcher_.startWatchingOnce(handle_, this);
     }
 }
 

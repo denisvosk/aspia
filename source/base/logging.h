@@ -98,7 +98,7 @@ enum LoggingDestination
     LOG_TO_ALL    = LOG_TO_FILE | LOG_TO_STDOUT,
 
 #if defined(OS_WIN)
-    // On Windows, use a file next to the exe.
+    // On Windows, use the Aspia subdirectory of the temporary directory.
 #if defined(NDEBUG)
     LOG_DEFAULT = LOG_TO_FILE
 #else
@@ -123,10 +123,10 @@ struct LoggingSettings
     // The defaults values are:
     //
     //  destination: LOG_DEFAULT
-    //  min_log_level: LOG_LS_INFO
+    //  min_log_level: default_level, unless ASPIA_LOG_LEVEL is set
     //  max_log_file_size: 2 Mb
     //  max_log_file_age: 14 days
-    LoggingSettings();
+    explicit LoggingSettings(LoggingSeverity default_level = LOG_LS_FATAL);
 
     LoggingDestination destination;
     LoggingSeverity min_log_level;

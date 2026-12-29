@@ -103,6 +103,7 @@ private:
     std::unique_ptr<base::WaitableTimer> update_timer_;
 
     std::unique_ptr<base::FilePathWatcher> settings_watcher_;
+    std::unique_ptr<base::WaitableTimer> settings_timer_;
     SystemSettings settings_;
     std::unique_ptr<CleanupService> cleanup_service_;
 

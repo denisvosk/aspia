@@ -182,6 +182,27 @@ TEST(MonitorJournal, RotationRespectsBudgetAndSignalsOldCursorGap)
     EXPECT_EQ(a.records.size(), size_t(2)); EXPECT_TRUE(a.more);
 }
 
+TEST(MonitorJournal, HostKeepsNinetyDaysAndConsoleHonorsItsOwnLimit)
+{
+    QTemporaryDir a, b;
+    ASSERT_TRUE(a.isValid() && b.isValid());
+    MonitorJournal host(a.path(), identityCodec, identityCodec);
+    MonitorJournal console(b.path(), identityCodec, identityCodec, 128ULL * 1024 * 1024, 35);
+    for (auto* storage : { &host, &console })
+    {
+        ASSERT_TRUE(storage->open());
+        ASSERT_TRUE(storage->append(kNow, QByteArray("first")));
+        ASSERT_TRUE(storage->append(kNow + 40 * 86400, QByteArray("normal")));
+        ASSERT_TRUE(storage->append(kNow + 90 * 86400, QByteArray("boundary")));
+    }
+    EXPECT_EQ(host.read(0, 0).records.size(), size_t(3));
+    EXPECT_EQ(console.read(0, 0).records.size(), size_t(1));
+    ASSERT_TRUE(host.append(kNow + 91 * 86400, QByteArray("next")));
+    const auto page = host.read(0, 0);
+    ASSERT_EQ(page.records.size(), size_t(3));
+    EXPECT_EQ(page.records.front().payload, QByteArray("normal"));
+}
+
 TEST(MonitorJournal, TimeRetentionUsesHighWaterAcrossClockRollback)
 {
     QTemporaryDir directory; ASSERT_TRUE(directory.isValid());

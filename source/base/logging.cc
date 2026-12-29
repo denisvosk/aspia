@@ -17,6 +17,7 @@
 //
 
 #include "base/logging.h"
+#include "base/log_retention.h"
 
 #include "base/debug.h"
 #include "base/endian_util.h"
@@ -50,7 +51,6 @@ namespace base {
 
 namespace {
 
-const LoggingSeverity kDefaultLogLevel = LOG_LS_FATAL;
 const size_t kDefaultMaxLogFileSize = 2 * 1024 * 1024; // 2 Mb.
 const size_t kDefaultMaxLogFileAge = 14; // 14 days.
 
@@ -77,24 +77,6 @@ const char* severityName(LoggingSeverity severity)
         return kLogSeverityNames[severity];
 
     return "UNKNOWN";
-}
-
-//--------------------------------------------------------------------------------------------------
-void removeOldFiles(const std::filesystem::path& path,
-                    const std::filesystem::file_time_type& current_time,
-                    size_t max_file_age)
-{
-    std::filesystem::file_time_type time = current_time - std::chrono::hours(24U * max_file_age);
-
-    std::error_code ignored_code;
-    for (const auto& item : std::filesystem::directory_iterator(path, ignored_code))
-    {
-        if (item.is_directory())
-            continue;
-
-        if (item.last_write_time() < time)
-            std::filesystem::remove(item.path(), ignored_code);
-    }
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -163,13 +145,7 @@ bool initLoggingUnlocked(const std::string& prefix)
     if (!g_log_file.is_open())
         return false;
 
-    if (g_max_log_file_age != 0)
-    {
-        std::filesystem::file_time_type file_time =
-            std::filesystem::last_write_time(file_path, error_code);
-        if (!error_code)
-            removeOldFiles(file_dir, file_time, g_max_log_file_age);
-    }
+    log_retention::prune(file_dir, file_path, prefix, g_max_log_file_age, g_max_log_file_size);
 
     g_log_file_path = std::move(file_path);
     return true;
@@ -183,15 +159,15 @@ bool initLoggingUnlocked(const std::string& prefix)
 std::ostream* g_swallow_stream;
 
 //--------------------------------------------------------------------------------------------------
-LoggingSettings::LoggingSettings()
-    : min_log_level(kDefaultLogLevel),
+LoggingSettings::LoggingSettings(LoggingSeverity default_level)
+    : min_log_level(default_level),
       max_log_file_size(kDefaultMaxLogFileSize),
       max_log_file_age(kDefaultMaxLogFileAge)
 {
     std::string log_level_string;
     if (Environment::get("ASPIA_LOG_LEVEL", &log_level_string))
     {
-        LoggingSeverity log_level = kDefaultLogLevel;
+        LoggingSeverity log_level = default_level;
         if (stringToInt(log_level_string, &log_level))
         {
             log_level = std::max(log_level, LOG_LS_INFO);

@@ -43,6 +43,7 @@ public:
     const std::filesystem::path& filePath() const;
     bool isWritable() const;
     void sync();
+    bool reloadIfChanged() { return settings_.reloadIfChanged(); }
     bool flush();
 
     uint16_t tcpPort() const;

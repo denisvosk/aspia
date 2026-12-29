@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef COMMON_MONITOR_JOURNAL_H
 #define COMMON_MONITOR_JOURNAL_H
+#include "common/monitor_clock.h"
 #include <QByteArray>
 #include <QString>
 #include <functional>
@@ -16,7 +17,7 @@ public:
     struct Record { quint64 seq = 0; qint64 utc = 0; QByteArray payload; };
     struct Page { std::vector<Record> records; quint64 next = 0; bool more = false, gap = false; };
     MonitorJournal(QString directory, Codec protect, Codec unprotect,
-        quint64 maximum_bytes = 128ULL * 1024 * 1024, int retention_days = 35);
+        quint64 maximum_bytes = 128ULL * 1024 * 1024, int retention_days = monitor_clock::kHostRetentionDays);
     ~MonitorJournal();
     bool open();
     QString identity() const { return identity_; }

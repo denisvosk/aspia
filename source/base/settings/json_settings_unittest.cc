@@ -18,6 +18,7 @@
 
 #include "base/settings/json_settings.h"
 
+#include <fstream>
 #include <gtest/gtest.h>
 
 namespace base {
@@ -111,6 +112,34 @@ TEST(JsonSettingsTest, SettingsTest)
 
     bool ret = removeFile(file_path);
     EXPECT_TRUE(ret);
+}
+
+TEST(JsonSettingsTest, NotificationsOnlyApplyCompleteChangedDocuments)
+{
+    JsonSettings live(JsonSettings::Scope::USER, "aspia-reload-test", "notifications.json");
+    const auto path = live.filePath();
+    live.set<uint32_t>("TcpPort", 8050);
+    ASSERT_TRUE(live.flush());
+    EXPECT_FALSE(live.reloadIfChanged());
+    {
+        std::ofstream partial(path, std::ios::trunc);
+        ASSERT_TRUE(partial.is_open());
+        EXPECT_FALSE(live.reloadIfChanged());
+        partial << "{\"TcpPort\":";
+    }
+    EXPECT_FALSE(live.reloadIfChanged());
+    EXPECT_EQ(live.get<uint32_t>("TcpPort"), 8050u);
+    {
+        std::ofstream changed(path, std::ios::trunc);
+        changed << "{\"TcpPort\":8051}";
+    }
+    ASSERT_TRUE(live.reloadIfChanged());
+    EXPECT_EQ(live.get<uint32_t>("TcpPort"), 8051u);
+    EXPECT_FALSE(live.reloadIfChanged());
+    EXPECT_TRUE(removeFile(path));
+    EXPECT_FALSE(live.reloadIfChanged());
+    EXPECT_FALSE(std::filesystem::exists(path));
+    EXPECT_EQ(live.get<uint32_t>("TcpPort"), 8051u);
 }
 
 TEST(JsonSettingsTest, DISABLED_Performance)

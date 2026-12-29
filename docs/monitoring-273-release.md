@@ -327,7 +327,7 @@ under the service identity. Headers contain sequence/time/length and corruption
 checks; corruption can be skipped without reading the whole log as text. These
 checks detect damage; DPAPI and ACLs provide protection. No custom cryptography.
 
-History rotates by segment (about 2 MiB), with **35 days / 128 MiB** limits, whichever
+Host history rotates by segment (about 2 MiB), with **90 days / 128 MiB** limits, whichever
 is reached first. It appends small blocks rather than rewriting a large text file.
 Service startup rebuilds a bounded index. Busy/unavailable storage does not stop
 remote desktop service; clients receive an explicit history-gap/unavailable status.
@@ -339,6 +339,24 @@ two Hosts concurrently in a Console, with per-Host/request bounds. Large backfil
 continue in later sweeps instead of monopolizing all network connections. The
 archive is capped across Hosts, so older local history can rotate out before 35 days.
 Router and Relay do not store this monitoring history.
+
+## Technical logs (Windows)
+
+The temporary aspia directory is separate from the monitoring journal and SQLite
+databases. On opening a log, rotate closed .log files by component, oldest first,
+reserving one segment for the writer. Defaults per directory: 14 days, 128 files,
+32 MiB for Host including its agents, 32 MiB each for Console, Router and Relay,
+16 MiB for Client. The normal segment is about 2 MiB. Open files and failed
+removals can temporarily exceed the budget. A matching .dmp is subject only
+to age, never charged to the log quota. No recursive cleanup or cross-profile scan.
+The existing per-application SQLite queues, Router audit, Windows event logs,
+30-day program totals and the Console's 35-day local archive are independent.
+
+Console and Client normally log errors and failures. To trace a problem, set
+ASPIA_LOG_LEVEL=0 for that process before launch; restore normal logging after
+diagnosis. Host retains informational events, including administrator operations.
+A directory notification from a sibling audit database no longer triggers a
+Host settings reload or reconstruction of session users.
 
 ## Weekly and on-demand cleanup
 

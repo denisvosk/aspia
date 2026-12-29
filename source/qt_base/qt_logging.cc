@@ -46,6 +46,10 @@ void messageHandler(QtMsgType type,
                     const QMessageLogContext& context,
                     const QString& msg)
 {
+    const auto severity = messageTypeToSeverity(type);
+    if (!base::shouldCreateLogMessage(severity))
+        return;
+
     const char* filename = context.file;
     if (!filename)
         filename = "<filename>";
@@ -54,7 +58,7 @@ void messageHandler(QtMsgType type,
     if (!function)
         function = "<function>";
 
-    base::LogMessage log_message(filename, context.line, function, messageTypeToSeverity(type));
+    base::LogMessage log_message(filename, context.line, function, severity);
     log_message.stream() << msg;
 }
 

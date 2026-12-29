@@ -96,8 +96,7 @@ int hostMain(int argc, char* argv[])
     base::installFailureHandler(L"aspia_host");
 #endif
 
-    base::LoggingSettings logging_settings;
-    logging_settings.min_log_level = base::LOG_LS_INFO;
+    base::LoggingSettings logging_settings(base::LOG_LS_INFO);
 
     qt_base::ScopedQtLogging scoped_logging(logging_settings);
     base::CommandLine command_line(argc, argv);

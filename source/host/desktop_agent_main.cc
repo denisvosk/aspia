@@ -45,8 +45,7 @@ void desktopAgentMain(int argc, const char* const* argv)
     base::installFailureHandler(L"aspia_desktop_agent");
 #endif // defined(OS_WIN)
 
-    base::LoggingSettings logging_settings;
-    logging_settings.min_log_level = base::LOG_LS_INFO;
+    base::LoggingSettings logging_settings(base::LOG_LS_INFO);
 
     base::ScopedLogging scoped_logging(logging_settings);
 

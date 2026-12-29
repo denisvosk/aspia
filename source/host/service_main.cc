@@ -221,8 +221,7 @@ std::optional<std::string> currentSessionName()
 //--------------------------------------------------------------------------------------------------
 int hostServiceMain(int argc, char* argv[])
 {
-    base::LoggingSettings logging_settings;
-    logging_settings.min_log_level = base::LOG_LS_INFO;
+    base::LoggingSettings logging_settings(base::LOG_LS_INFO);
 
     base::ScopedLogging scoped_logging(logging_settings);
 
@@ -292,8 +291,7 @@ int hostServiceMain(int argc, wchar_t* argv[])
 
     base::installFailureHandler(L"aspia_host_service");
 
-    base::LoggingSettings logging_settings;
-    logging_settings.min_log_level = base::LOG_LS_INFO;
+    base::LoggingSettings logging_settings(base::LOG_LS_INFO);
 
     base::ScopedLogging scoped_logging(logging_settings);
 

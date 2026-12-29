@@ -6,7 +6,8 @@
 namespace common {
 namespace monitor_clock {
 constexpr std::int64_t kMaxUtc = 253402300799LL;
-constexpr std::int64_t kRetention = 35 * 86400;
+constexpr int kHostRetentionDays = 90;
+constexpr std::int64_t kRetention = kHostRetentionDays * 86400;
 constexpr std::int64_t kStepSeconds = 30;
 constexpr std::int64_t kWarningSeconds = 300;
 

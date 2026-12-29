@@ -42,6 +42,8 @@ public:
 
     bool isWritable() const;
     void sync();
+    // Only replace the live configuration after a successful read of a changed file.
+    bool reloadIfChanged();
     bool flush();
 
     const std::filesystem::path& filePath() const { return path_; }
@@ -53,7 +55,8 @@ public:
 
     static bool readFile(const std::filesystem::path& file,
                          Map& map,
-                         Encrypted encrypted = Encrypted::NO);
+                         Encrypted encrypted = Encrypted::NO,
+                         bool create_if_missing = true);
     static bool writeFile(const std::filesystem::path& file,
                           const Map& map,
                           Encrypted encrypted = Encrypted::NO);

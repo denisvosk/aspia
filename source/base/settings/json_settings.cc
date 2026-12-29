@@ -157,14 +157,23 @@ void JsonSettings::sync()
 }
 
 //--------------------------------------------------------------------------------------------------
+bool JsonSettings::reloadIfChanged()
+{
+    Map fresh;
+    if (!readFile(path_, fresh, encrypted_, false) || fresh == constMap())
+        return false;
+
+    map().swap(fresh);
+    setChanged(false);
+    return true;
+}
+
+//--------------------------------------------------------------------------------------------------
 bool JsonSettings::flush()
 {
     // If the configuration has no changes, then exit.
     if (!isChanged())
-    {
-        LOG(LS_INFO) << "No changes for: " << path_;
         return true;
-    }
 
     // Write to the configuration file.
     if (writeFile(path_, map(), encrypted_))
@@ -236,7 +245,8 @@ std::filesystem::path JsonSettings::filePath(Scope scope,
 
 //--------------------------------------------------------------------------------------------------
 // static
-bool JsonSettings::readFile(const std::filesystem::path& file, Map& map, Encrypted encrypted)
+bool JsonSettings::readFile(const std::filesystem::path& file, Map& map, Encrypted encrypted,
+                            bool create_if_missing)
 {
     map.clear();
 
@@ -245,6 +255,9 @@ bool JsonSettings::readFile(const std::filesystem::path& file, Map& map, Encrypt
 
     if (!std::filesystem::exists(status))
     {
+        if (!create_if_missing)
+            return false;
+
         // If the configuration file does not yet exist, then we write an empty file.
         writeFile(file, map, encrypted);
 
@@ -260,8 +273,8 @@ bool JsonSettings::readFile(const std::filesystem::path& file, Map& map, Encrypt
 
     if (std::filesystem::is_empty(file, ignored_code))
     {
-        // The configuration file may be empty.
-        return true;
+        // A notification during a save must not clear the live configuration.
+        return create_if_missing;
     }
 
     static const uintmax_t kMaxFileSize = 5 * 1024 * 2024; // 5 Mb.
@@ -296,7 +309,7 @@ bool JsonSettings::readFile(const std::filesystem::path& file, Map& map, Encrypt
     rapidjson::Document doc;
     doc.ParseStream(stream);
 
-    if (doc.HasParseError())
+    if (doc.HasParseError() || !doc.IsObject())
     {
         LOG(LS_ERROR) << "The configuration file is damaged: '"
                       << file << "' (" << doc.GetParseError() << ")";

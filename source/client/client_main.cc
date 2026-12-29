@@ -388,8 +388,7 @@ int clientMain(int argc, char* argv[])
     base::installFailureHandler(L"aspia_client");
 #endif
 
-    base::LoggingSettings logging_settings;
-    logging_settings.min_log_level = base::LOG_LS_INFO;
+    base::LoggingSettings logging_settings(base::LOG_LS_ERROR);
 
     qt_base::ScopedQtLogging scoped_logging(logging_settings);
 

@@ -90,7 +90,7 @@ after authorization and sends records through Aspia's established protected chan
 its own protected archive. Raw Host ciphertext is not intended to be copied to another machine as
 an export. Local administrators controlling the Host are not excluded by this protection.
 
-Retention target: **35 days, at most 128 MiB including journal/index/temp overhead**. Rotate at day
+Host retention target: **90 days, at most 128 MiB including journal/index/temp overhead**. Rotate at day
 boundaries or 2 MiB segments, delete whole oldest segments. Sparse metadata/index and incremental
 reads must avoid reading or rewriting a month's log on every sample. Periodic buffered flush, bounded
 queue and a separate IO worker; disk-full suspends writes without stalling remote control. Include

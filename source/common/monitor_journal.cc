@@ -122,7 +122,7 @@ quint64 diskUsage(const QString& directory)
 MonitorJournal::MonitorJournal(QString path, Codec protect, Codec unprotect, quint64 maximum, int days)
     : directory_(std::move(path)), protect_(std::move(protect)), unprotect_(std::move(unprotect)),
       maximum_bytes_(std::clamp<quint64>(maximum, 4 * 1024 * 1024, 128ULL * 1024 * 1024)),
-      retention_days_(std::clamp(days, 1, 35)) {}
+      retention_days_(std::clamp(days, 1, monitor_clock::kHostRetentionDays)) {}
 MonitorJournal::~MonitorJournal() = default;
 
 bool MonitorJournal::saveState()

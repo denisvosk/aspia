@@ -348,11 +348,10 @@ bool AudioOutputWin::handleDataRequest()
     // previously written data that the audio engine has not yet read from the buffer. I.e., it is
     // the maximum buffer size we can request when calling IAudioRenderClient::GetBuffer().
     UINT32 num_requested_frames = endpoint_buffer_size_frames_ - num_unread_frames;
+    // A render event may arrive while the endpoint buffer is still full.
+    // There is nothing to render; do not write to the log from this hot path.
     if (num_requested_frames == 0)
-    {
-        LOG(LS_ERROR) << "Audio thread is signaled but no new audio samples are needed";
         return true;
-    }
 
     // Request all available space in the rendering endpoint buffer into which the client can later
     // write an audio packet.

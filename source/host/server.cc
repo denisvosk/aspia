@@ -260,6 +260,7 @@ Server::~Server()
     LOG(LS_INFO) << "Stopping the server...";
 
     settings_watcher_.reset();
+    settings_timer_.reset();
     authenticator_manager_.reset();
     user_session_manager_.reset();
     audit_lifetime_.reset();
@@ -307,9 +308,27 @@ void Server::start()
         base::WaitableTimer::Type::REPEATED, task_runner_);
     update_timer_->start(std::chrono::minutes(5), std::bind(&Server::checkForUpdates, this));
 
+    settings_timer_ = std::make_unique<base::WaitableTimer>(
+        base::WaitableTimer::Type::SINGLE_SHOT, task_runner_);
     settings_watcher_ = std::make_unique<base::FilePathWatcher>(task_runner_);
-    settings_watcher_->watch(settings_file, false,
-        std::bind(&Server::updateConfiguration, this, std::placeholders::_1, std::placeholders::_2));
+    if (!settings_watcher_->watch(settings_file, false,
+        [this](const std::filesystem::path& path, bool error)
+        {
+            if (error)
+            {
+                updateConfiguration(path, true);
+                return;
+            }
+
+            // Truncation, data and close may each signal. Read the final version
+            // once; this timer never runs in the absence of a change.
+            settings_timer_->stop();
+            settings_timer_->start(std::chrono::milliseconds(150),
+                [this, path]() { updateConfiguration(path, false); });
+        }))
+    {
+        LOG(LS_ERROR) << "Cannot monitor Host configuration changes";
+    }
 
     authenticator_manager_ = std::make_unique<base::ServerAuthenticatorManager>(task_runner_, this);
     authenticator_manager_->setHostVersionCompatibility(true);
@@ -750,26 +769,13 @@ void Server::deleteFirewallRules()
 //--------------------------------------------------------------------------------------------------
 void Server::updateConfiguration(const std::filesystem::path& path, bool error)
 {
-    LOG(LS_INFO) << "Configuration file change detected";
-
     if (!error)
     {
-        std::filesystem::path settings_file_path = settings_.filePath();
-        std::error_code ignored_error;
-
-        // While writing the configuration, the file may be empty for a short time. The
-        // configuration monitor has time to detect this, but we must not load an empty
-        // configuration.
-        if (std::filesystem::file_size(settings_file_path, ignored_error) <= 0)
-        {
-            LOG(LS_INFO) << "Configuration file is empty. Configuration update skipped";
+        DCHECK_EQ(path, settings_.filePath());
+        if (!settings_.reloadIfChanged())
             return;
-        }
 
-        DCHECK_EQ(path, settings_file_path);
-
-        // Synchronize the parameters from the file.
-        settings_.sync();
+        LOG(LS_INFO) << "Host configuration changed";
         MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled(), settings_.trafficCatalogEnabled());
 
         // Apply settings for user sessions BEFORE reloading the user list.
@@ -825,7 +831,7 @@ void Server::updateConfiguration(const std::filesystem::path& path, bool error)
     }
     else
     {
-        LOG(LS_ERROR) << "Error detected";
+        LOG(LS_ERROR) << "Host configuration watcher failed";
     }
 }
 
