@@ -49,6 +49,8 @@ private:
     void onNetworkResourcesRequest(const proto::system_info::NetworkResourcesRequest& request);
     void onNetworkDiagnosticsRequest(const proto::system_info::NetworkDiagnosticsRequest&);
     void onHostUpdateRequest(const proto::system_info::HostUpdateRequest&);
+    void onHostPreferences(const proto::system_info::HostPreferencesRequest&);
+    bool preferences_inflight_ = false;
     void onShadowCopiesRequest(const proto::system_info::ShadowCopiesRequest&);
     bool network_diagnostics_inflight_ = false;
     bool host_update_inflight_ = false;

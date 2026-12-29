@@ -124,6 +124,7 @@ list(APPEND SOURCE_CONSOLE
     diagnostic_report.cc
     diagnostic_report.h
     diagnostic_widget.cc
+    host_preferences_dialog.h
     diagnostic_widget.h
     inventory_dialog.cc
     inventory_dialog.h

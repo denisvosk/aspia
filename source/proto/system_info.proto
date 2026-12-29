@@ -568,6 +568,7 @@ message SystemInfoRequest
     NetworkDiagnosticsRequest network_diagnostics = 16;
     HostUpdateRequest host_update = 17;
     ShadowCopiesRequest shadow_copies = 18;
+    HostPreferencesRequest host_preferences = 19;
 }
 
 message SystemInfoFooter
@@ -610,7 +611,38 @@ message SystemInfo
     NetworkDiagnosticsReport network_diagnostics = 31;
     HostUpdateReport host_update = 32;
     ShadowCopiesReport shadow_copies = 33;
+    HostPreferencesReport host_preferences = 34;
     SystemInfoFooter footer           = 128000;
+}
+
+// Only ordinary maintenance settings. No credentials, connection policy or URLs.
+message HostPreferences {
+    uint32 diagnostic_modules = 1;
+    uint32 disk_percent = 2;
+    uint32 shadow_days = 3;
+    bool traffic = 4;
+    bool remote_totals = 5;
+    bool weekly_cleanup = 6;
+    bool auto_update = 7;
+    uint32 update_days = 8;
+}
+
+message HostPreferencesRequest {
+    enum Action { UNKNOWN = 0; READ = 1; APPLY = 2; }
+    Action action = 1;
+    HostPreferences expected = 2;
+    HostPreferences desired = 3;
+}
+
+message HostPreferencesReport {
+    enum Status {
+        UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; INVALID = 3;
+        CONFLICT = 4; PROTECTED = 5; IO_ERROR = 6; BUSY = 7;
+    }
+    Status status = 1;
+    HostPreferences values = 2;
+    bool catalog_allowed = 3;
+    bool password_protected = 4;
 }
 
 // Read-only administrative diagnostics. Never accepts scripts, paths or XPath from a peer.

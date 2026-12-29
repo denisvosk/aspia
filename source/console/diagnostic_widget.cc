@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_request.h"
+#include "console/host_preferences_dialog.h"
 #include "console/cleanup_request.h"
 #include "console/monitoring_request.h"
 #include "console/traffic_log.h"
@@ -48,7 +49,7 @@ constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr qint64 kCacheBudget = 128 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
-    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, Marked, ColumnCount };
+    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, Marked, Preferences, ColumnCount };
 constexpr int kSortValueRole = Qt::UserRole + 1;
 class DiagnosticComputerItem final : public QTreeWidgetItem {
 public:
@@ -150,9 +151,12 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : 
     header->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v5")).toByteArray());
     computers_->setColumnCount(ColumnCount);
     computers_->headerItem()->setText(Marked, QCoreApplication::translate("AddressBookTab", "Marked"));
-    if (!header->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v6")).toByteArray())) {
+    computers_->headerItem()->setText(Preferences, tr("Host settings"));
+    if (!header->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v7")).toByteArray())) {
         header->moveSection(header->visualIndex(Marked), 2);
+        header->moveSection(header->visualIndex(Preferences), 3);
         computers_->setColumnWidth(Marked, 68);
+        computers_->setColumnWidth(Preferences, 116);
     }
     connect(computers_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* row, int column) {
         if (column != Marked) return;
@@ -254,7 +258,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : 
     computers_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(computers_, &QWidget::customContextMenuRequested, this, &DiagnosticWidget::computerContextMenu);
     connect(computers_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* row, int column) {
-        if (row && column != Marked) emit connectRequested(row->data(0, Qt::UserRole).toString());
+        if (row && column != Marked && column != Preferences) emit connectRequested(row->data(0, Qt::UserRole).toString());
     });
     connect(search_, &QLineEdit::textChanged, this, [this]() { showDetails(); });
     connect(grouped_, &QCheckBox::toggled, this, [this]() { showDetails(); });
@@ -272,7 +276,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : 
     connect(interval_, QOverload<int>::of(&QSpinBox::valueChanged), this, update_timer);
 }
 DiagnosticWidget::~DiagnosticWidget() {
-    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v6"), computers_->header()->saveState());
+    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v7"), computers_->header()->saveState());
     group_button_ = nullptr; selected_button_ = nullptr; stop_button_ = nullptr;
     stop();
 }
@@ -529,6 +533,18 @@ void DiagnosticWidget::rebuild() {
                                      ? Qt::Checked : Qt::Unchecked);
         row->setIcon(Name, computerPresenceIcon(online));
         row->setData(Online, kSortValueRole, online + 1);
+        auto* options = new QPushButton(tr("Settings…"), computers_);
+        options->setEnabled(online > 0);
+        options->setFocusPolicy(Qt::NoFocus);
+        connect(options, &QPushButton::clicked, this, [this, key = target.key] {
+            for (const auto& current : targets_) {
+                if (current.key != key || online_.value(key, current.online_state) <= 0) continue;
+                auto* dialog = new HostPreferencesDialog(current, this);
+                dialog->open();
+                return;
+            }
+        });
+        computers_->setItemWidget(row, Preferences, options);
         for (const auto& field : {qMakePair(Cores, QStringLiteral("cpu_cores")), qMakePair(Threads, QStringLiteral("cpu_threads"))}) {
             const auto count = static_cast<quint64>(inventory.value(field.second).toDouble());
             if (count) row->setData(field.first, kSortValueRole, QVariant::fromValue<qulonglong>(count));
@@ -685,6 +701,7 @@ void DiagnosticWidget::setEndpointStatus(const QString& key, int online) {
         auto* row = computers_->topLevelItem(i);
         if (row->data(0, Qt::UserRole).toString() != key) continue;
         row->setText(Online, online > 0 ? tr("Online") : online == 0 ? tr("Offline") : tr("Unknown"));
+        if (auto* options = computers_->itemWidget(row, Preferences)) options->setEnabled(online > 0);
         row->setIcon(Name, computerPresenceIcon(online));
         row->setData(Online, kSortValueRole, online + 1);
     }

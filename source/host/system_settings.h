@@ -44,6 +44,7 @@ public:
     bool isWritable() const;
     void sync();
     bool reloadIfChanged() { return settings_.reloadIfChanged(); }
+    bool matchesStoredSettings() const;
     bool flush();
 
     uint16_t tcpPort() const;

@@ -17,6 +17,8 @@
 //
 
 #include "host/client_session_system_info.h"
+#include "common/host_preferences.h"
+#include <mutex>
 #include "common/shadow_copies_policy.h"
 #include "host/monitor_service.h"
 #include "host/update_control.h"
@@ -150,6 +152,12 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
     else if (request.category() == "network-diagnostics.v1")
     {
         if (request.ByteSizeLong() <= 8192) onNetworkDiagnosticsRequest(request.network_diagnostics());
+        return;
+    }
+    else if (request.category() == common::host_preferences::kCategory)
+    {
+        if (request.has_host_preferences() && request.ByteSizeLong() <= 1024)
+            onHostPreferences(request.host_preferences());
         return;
     }
     else if (request.category() == "host-update.v1")
@@ -304,6 +312,88 @@ void ClientSessionSystemInfo::onShadowCopiesRequest(const proto::system_info::Sh
             });
         })) return;
         Report report; report.set_status(Report::BUSY); send(std::move(report));
+    });
+}
+
+namespace {
+namespace prefs = common::host_preferences;
+prefs::Values readPreferences(const SystemSettings& s)
+{
+    prefs::Values values;
+    values.set_diagnostic_modules(s.diagnosticModules());
+    values.set_disk_percent(s.diagnosticDiskPercent());
+    values.set_shadow_days(s.diagnosticShadowDays());
+    values.set_traffic(s.trafficSplitEnabled());
+    values.set_remote_totals(s.trafficToolsEnabled());
+    values.set_weekly_cleanup(s.automaticCleanupEnabled());
+    values.set_auto_update(s.isAutoUpdateEnabled());
+    values.set_update_days(s.updateCheckFrequency());
+    return values;
+}
+
+prefs::Report::Status processPreferences(const prefs::Request& query, prefs::Report* report)
+{
+    using R = prefs::Report;
+    if (!prefs::valid(query)) return R::INVALID;
+    static std::mutex writer;
+    std::unique_lock<std::mutex> guard(writer, std::try_to_lock);
+    if (!guard.owns_lock()) return R::BUSY;
+    SystemSettings settings;
+    if (!settings.matchesStoredSettings()) return R::IO_ERROR;
+    const auto old = readPreferences(settings);
+    if (!prefs::valid(old)) return R::INVALID;
+    if (query.action() == prefs::Request::APPLY) {
+        if (settings.passwordProtection()) return R::PROTECTED;
+        if (!prefs::equal(old, query.expected())) return R::CONFLICT;
+        const auto& v = query.desired();
+        if (!settings.matchesStoredSettings()) return R::CONFLICT;
+        if (v.diagnostic_modules() != old.diagnostic_modules()) settings.setDiagnosticModules(v.diagnostic_modules());
+        if (v.disk_percent() != old.disk_percent()) settings.setDiagnosticDiskPercent(v.disk_percent());
+        if (v.shadow_days() != old.shadow_days()) settings.setDiagnosticShadowDays(v.shadow_days());
+        if (v.traffic() != old.traffic()) settings.setTrafficSplitEnabled(v.traffic());
+        if (v.remote_totals() != old.remote_totals()) settings.setTrafficToolsEnabled(v.remote_totals());
+        if (v.weekly_cleanup() != old.weekly_cleanup()) settings.setAutomaticCleanupEnabled(v.weekly_cleanup());
+        if (v.auto_update() != old.auto_update()) settings.setAutoUpdateEnabled(v.auto_update());
+        if (v.update_days() != old.update_days()) settings.setUpdateCheckFrequency(v.update_days());
+        if (!settings.flush()) {
+            settings.sync(); // Do not retry a failed write from the destructor.
+            return R::IO_ERROR;
+        }
+        settings.sync();
+        if (!settings.matchesStoredSettings() || !prefs::equal(readPreferences(settings), v))
+            return R::IO_ERROR;
+    }
+    *report->mutable_values() = readPreferences(settings);
+    report->set_password_protected(settings.passwordProtection());
+    report->set_catalog_allowed(settings.trafficCatalogEnabled());
+    return R::SUCCESS;
+}
+} // namespace
+
+void ClientSessionSystemInfo::onHostPreferences(const proto::system_info::HostPreferencesRequest& query)
+{
+    auto send = [this](prefs::Report report) {
+        proto::system_info::SystemInfo response;
+        response.mutable_footer()->set_category(prefs::kCategory);
+        response.mutable_host_preferences()->Swap(&report);
+        sendMessage(proto::HOST_CHANNEL_ID_SESSION, response);
+    };
+    if (preferences_inflight_) {
+        prefs::Report report;
+        report.set_status(prefs::Report::BUSY);
+        send(std::move(report));
+        return;
+    }
+    preferences_inflight_ = true;
+    authorizeAdministrativeAccess([this, query, send](bool allowed) {
+        prefs::Report report;
+        const auto status = allowed ? processPreferences(query, &report) : prefs::Report::ACCESS_DENIED;
+        report.set_status(status);
+        if (query.action() == prefs::Request::APPLY)
+            LOG(LS_INFO) << "Host preferences: Router user=" << routerOperatorName()
+                         << " Host user=" << userName() << " session=" << id() << " result=" << int(status);
+        preferences_inflight_ = false;
+        send(std::move(report));
     });
 }
 

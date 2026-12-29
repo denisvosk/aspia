@@ -8,6 +8,7 @@
 #include "client/system_info_window_proxy.h"
 #include "client/system_info_control_proxy.h"
 #include "common/diagnostic_policy.h"
+#include "common/host_preferences.h"
 #include "qt_base/application.h"
 
 namespace console {
@@ -26,6 +27,12 @@ DiagnosticRequest::DiagnosticRequest(const client::Config& config,
     worker->setSessionState(state); worker->setStatusWindow(status_); worker->setSystemInfoWindow(window_);
     client_ = std::make_unique<client::ClientProxy>(qt_base::Application::ioTaskRunner(), std::move(worker));
 }
+DiagnosticRequest::DiagnosticRequest(const client::Config& config,
+    const proto::system_info::HostPreferencesRequest& q, PreferencesCallback callback, QObject* parent)
+    : DiagnosticRequest(config, proto::system_info::DiagnosticsRequest{}, Callback{}, parent) {
+    preferences_ = q;
+    preferencesCallback_ = std::move(callback);
+}
 DiagnosticRequest::~DiagnosticRequest() {
     status_->dettach(); window_->dettach(); client_.reset();
 }
@@ -33,10 +40,25 @@ void DiagnosticRequest::begin() { timer_.start(20000); client_->start(); }
 void DiagnosticRequest::start(std::shared_ptr<client::SystemInfoControlProxy> control) {
     if (done_) return;
     proto::system_info::SystemInfoRequest request;
+    if (preferencesCallback_) {
+        request.set_category(common::host_preferences::kCategory);
+        *request.mutable_host_preferences() = preferences_;
+        timer_.start(12000);
+        control->onSystemInfoRequest(request);
+        return;
+    }
     request.set_category("diagnostics.v1"); *request.mutable_diagnostics() = request_;
     timer_.start(45000); control->onSystemInfoRequest(request);
 }
 void DiagnosticRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
+    if (done_) return;
+    if (preferencesCallback_) {
+        if (info.ByteSizeLong() <= 1024 && info.has_host_preferences() &&
+            info.footer().category() == common::host_preferences::kCategory)
+            response_ = info.host_preferences();
+        finish({}, QString());
+        return;
+    }
     if (info.ByteSizeLong() > common::diagnostics::kMaxResponseBytes ||
         !info.has_diagnostics() || info.footer().category() != "diagnostics.v1") {
         finish({}, tr("This Host does not support diagnostics, or returned an invalid response")); return;
@@ -52,9 +74,11 @@ void DiagnosticRequest::finish(const proto::system_info::DiagnosticsReport& repo
     if (done_) return;
     done_ = true; timer_.stop(); status_->dettach(); window_->dettach(); client_.reset();
     auto callback = std::move(callback_);
+    auto preferencesCallback = std::move(preferencesCallback_);
     // The owner may remove the task in callback. Defer deletion first.
     deleteLater();
-    if (callback) callback(report, error);
+    if (preferencesCallback) preferencesCallback(response_, error);
+    else if (callback) callback(report, error);
 }
 void DiagnosticRequest::onStopped() { finish({}, tr("Diagnostic session ended")); }
 void DiagnosticRequest::onHostDisconnected(base::TcpChannel::ErrorCode code) {

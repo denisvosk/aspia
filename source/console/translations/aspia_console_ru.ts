@@ -2241,6 +2241,8 @@
 </context>
 <context>
     <name>console::DiagnosticWidget</name>
+    <message><source>Host settings</source><translation>Параметры Host</translation></message>
+    <message><source>Settings…</source><translation>Настройки…</translation></message>
     <message><source>Host log (JSON)</source><translation>Журнал Host (JSON)</translation></message>
     <message><source>Save traffic and load measurements for one selected computer.</source><translation>Сохранить замеры трафика и нагрузки на одном выбранном компьютере.</translation></message>
     <message><source>Select one computer.</source><translation>Выберите один компьютер.</translation></message>
@@ -4534,5 +4536,48 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>History storage error. </source><translation>Ошибка хранения истории. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Масштаб по наибольшему видимому значению. Щелчок вернёт сравнение общего трафика.</translation></message>
     <message><source>Nothing found</source><translation>Ничего не найдено</translation></message>
+</context>
+<context>
+    <name>console::HostPreferencesDialog</name>
+    <message><source>Reload</source><translation>Перечитать</translation></message>
+    <message><source>Saving settings on Host…</source><translation>Сохраняю параметры на Host…</translation></message>
+    <message><source>Checking saved settings…</source><translation>Проверяю сохранённые параметры…</translation></message>
+    <message><source>Reading settings from Host…</source><translation>Читаю параметры с Host…</translation></message>
+    <message><source>Result not confirmed. Reload settings. %1</source><translation>Результат не подтверждён. Перечитайте параметры. %1</translation></message>
+    <message><source>Result not confirmed. Reload settings.</source><translation>Результат не подтверждён. Перечитайте параметры.</translation></message>
+    <message><source>Router administrator access required</source><translation>Нужны права администратора Router</translation></message>
+    <message><source>Settings changed on Host. Reload before editing.</source><translation>На Host настройки уже изменились. Перечитайте их перед редактированием.</translation></message>
+    <message><source>Password-protected settings. Read only.</source><translation>Настройки защищены паролем. Доступен только просмотр.</translation></message>
+    <message><source>Host is busy. Try again.</source><translation>Host занят. Повторите попытку.</translation></message>
+    <message><source>Invalid settings. Reload settings.</source><translation>Некорректные значения. Перечитайте параметры.</translation></message>
+    <message><source>Could not verify settings on Host. Reload settings.</source><translation>Не удалось проверить сохранение на Host. Перечитайте параметры.</translation></message>
+    <message><source>Host does not support remote settings or sent an invalid response.</source><translation>Host не поддерживает удалённую настройку или прислал некорректный ответ.</translation></message>
+    <message><source>Settings differ. Showing actual values from Host.</source><translation>Есть расхождения. Показаны фактические параметры Host.</translation></message>
+    <message><source>Saved and verified on Host.</source><translation>Сохранено и проверено на Host.</translation></message>
+    <message><source>Settings read from Host.</source><translation>Параметры получены с Host.</translation></message>
+    <message><source>Host settings</source><translation>Параметры Host</translation></message>
+    <message><source>General</source><translation>Основные</translation></message>
+    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
+    <message><source>Automatic checking and installation of updates</source><translation>Автоматическая проверка и установка обновлений</translation></message>
+    <message><source>Once a day</source><translation>Раз в день</translation></message>
+    <message><source>Once a week</source><translation>Раз в неделю</translation></message>
+    <message><source>Once a month</source><translation>Раз в месяц</translation></message>
+    <message><source>Check for updates:</source><translation>Проверять обновления:</translation></message>
+    <message><source>Antivirus protection status</source><translation>Состояние антивируса</translation></message>
+    <message><source>Antivirus event logs</source><translation>Журналы антивируса</translation></message>
+    <message><source>Free space on local disks</source><translation>Свободное место на дисках</translation></message>
+    <message><source>Shadow copies and storage limits</source><translation>Теневые копии и лимиты</translation></message>
+    <message><source>Windows System errors and warnings</source><translation>System: ошибки и предупреждения</translation></message>
+    <message><source>Windows Application errors and warnings</source><translation>Application: ошибки и предупреждения</translation></message>
+    <message><source> %</source><translation> %</translation></message>
+    <message><source> days</source><translation> дн.</translation></message>
+    <message><source>Warn if free space is below:</source><translation>Свободного места меньше:</translation></message>
+    <message><source>Warn if shadow copy is older than:</source><translation>Теневая копия старше:</translation></message>
+    <message><source>Measure LAN and Internet traffic (ETW)</source><translation>Учитывать трафик локальной сети и интернета (ETW)</translation></message>
+    <message><source>Remote access totals in the Host diagnostic log</source><translation>Сводка по удалённым программам в журнале диагностики Host</translation></message>
+    <message><source>Allow Console to manage application tracks</source><translation>Разрешить консоли управлять записью дорожек приложений</translation></message>
+    <message><source>This permission can only be changed locally on Host.</source><translation>Это разрешение можно изменить только на самом Host.</translation></message>
+    <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>
+    <message><source>Unused files older than 7 days.</source><translation>Неиспользуемые файлы старше 7 дней.</translation></message>
 </context>
 </TS>

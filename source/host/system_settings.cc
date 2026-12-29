@@ -110,6 +110,13 @@ bool SystemSettings::flush()
     return settings_.flush();
 }
 
+bool SystemSettings::matchesStoredSettings() const
+{
+    base::JsonSettings::Map disk;
+    return base::JsonSettings::readFile(settings_.filePath(), disk,
+        base::JsonSettings::Encrypted::NO, false) && disk == settings_.constMap();
+}
+
 //--------------------------------------------------------------------------------------------------
 uint16_t SystemSettings::tcpPort() const
 {

@@ -12,11 +12,13 @@
 #include <memory>
 namespace client { class ClientProxy; class StatusWindowProxy; class SystemInfoWindowProxy; }
 namespace console {
-// One authenticated, read-only request. All callbacks and deletion occur on the UI thread.
+// One authenticated request. Settings use a separate category and explicit callback.
 class DiagnosticRequest final : public QObject, public client::StatusWindow, public client::SystemInfoWindow {
     Q_OBJECT
 public:
     using Callback = std::function<void(const proto::system_info::DiagnosticsReport&, const QString&)>;
+    using PreferencesCallback = std::function<void(const proto::system_info::HostPreferencesReport&, const QString&)>;
+    DiagnosticRequest(const client::Config&, const proto::system_info::HostPreferencesRequest&, PreferencesCallback, QObject*);
     DiagnosticRequest(const client::Config&, const proto::system_info::DiagnosticsRequest&, Callback, QObject*);
     ~DiagnosticRequest() final;
     void begin();
@@ -40,6 +42,9 @@ private:
     void finish(const proto::system_info::DiagnosticsReport&, const QString&);
     proto::system_info::DiagnosticsRequest request_;
     Callback callback_;
+    proto::system_info::HostPreferencesRequest preferences_;
+    proto::system_info::HostPreferencesReport response_;
+    PreferencesCallback preferencesCallback_;
     QTimer timer_;
     bool done_ = false;
     std::shared_ptr<client::StatusWindowProxy> status_;
