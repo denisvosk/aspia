@@ -25,7 +25,7 @@ class MonitoringRequest;
 class DiagnosticWidget final : public QWidget {
     Q_OBJECT
 public:
-    explicit DiagnosticWidget(QWidget* parent = nullptr);
+    explicit DiagnosticWidget(QWidget* parent = nullptr, const QString& bookScope = {});
     ~DiagnosticWidget() final;
     QWidget* controlsWidget() const { return controls_widget_; }
     void setTargets(QVector<InventoryTarget> targets);
@@ -64,6 +64,7 @@ private:
     void showDetails();
     void showEventDetails();
     void exportReport(bool html);
+    QString markPrefix_;
     QVector<InventoryTarget> targets_;
     std::optional<client::RouterConfig> router_auth_;
     bool router_auth_initialized_ = false;

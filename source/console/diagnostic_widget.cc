@@ -14,6 +14,7 @@
 #include "qt_base/frozen_tree_column.h"
 #include <QCheckBox>
 #include <QCollator>
+#include <QCryptographicHash>
 #include <QComboBox>
 #include <QTabWidget>
 #include <QMenu>
@@ -47,7 +48,7 @@ constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr qint64 kCacheBudget = 128 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
-    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, ColumnCount };
+    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, Marked, ColumnCount };
 constexpr int kSortValueRole = Qt::UserRole + 1;
 class DiagnosticComputerItem final : public QTreeWidgetItem {
 public:
@@ -57,7 +58,10 @@ public:
         const int column = treeWidget() ? treeWidget()->sortColumn() : Name;
         QCollator collator; collator.setCaseSensitivity(Qt::CaseInsensitive); collator.setNumericMode(true);
         const auto left = data(column, kSortValueRole), right = other.data(column, kSortValueRole);
-        if (column == Online || column == Attention || column == Cores || column == Threads || column == Ram ||
+        if (column == Marked) {
+            if (checkState(Marked) != other.checkState(Marked))
+                return checkState(Marked) < other.checkState(Marked);
+        } else if (column == Online || column == Attention || column == Cores || column == Threads || column == Ram ||
             column == Size || column == Free ||
             column == EventCount || column == Collected || column == ClockOffset) {
             if (left.isValid() != right.isValid()) return left.isValid();
@@ -99,7 +103,10 @@ bool sameConnection(const client::Config& a, const client::Config& b) {
         a.password == b.password && sameRouter(a.router_config, b.router_config);
 }
 }
-DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
+DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : QWidget(parent) {
+    markPrefix_ = QStringLiteral("Diagnostics/marks/") +
+        QString::fromLatin1(QCryptographicHash::hash(bookScope.toUtf8(), QCryptographicHash::Sha256).toHex()) +
+        QLatin1Char('/');
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0);
     controls_widget_ = new QWidget(this);
     auto* controls = new QHBoxLayout(controls_widget_);
@@ -131,14 +138,30 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     computers_->setSortingEnabled(true);
     computers_->sortItems(Name, Qt::AscendingOrder);
     const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 192, 240};
-    for (int i = 0; i < ColumnCount; ++i) computers_->setColumnWidth(i, widths[i]);
+    for (int i = 0; i < Marked; ++i) computers_->setColumnWidth(i, widths[i]);
     computers_->headerItem()->setToolTip(ClockOffset,tr("Host minus Router at sampling time. If unavailable, the reference is Console receipt time."));
     computers_->setColumnHidden(Threads, true);
     computers_->header()->setStretchLastSection(true);
     computers_->header()->setSectionsMovable(true);
     computers_->header()->setContextMenuPolicy(Qt::CustomContextMenu);
     QSettings settings;
-    computers_->header()->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v5")).toByteArray());
+    // Keep saved order, widths and sort of the original columns on first upgrade.
+    auto* header = computers_->header();
+    header->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v5")).toByteArray());
+    computers_->setColumnCount(ColumnCount);
+    computers_->headerItem()->setText(Marked, QCoreApplication::translate("AddressBookTab", "Marked"));
+    if (!header->restoreState(settings.value(QStringLiteral("Diagnostics/columns-v6")).toByteArray())) {
+        header->moveSection(header->visualIndex(Marked), 2);
+        computers_->setColumnWidth(Marked, 68);
+    }
+    connect(computers_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* row, int column) {
+        if (column != Marked) return;
+        const auto key = row->data(Name, Qt::UserRole).toString();
+        if (key.isEmpty()) return;
+        QSettings prefs;
+        if (row->checkState(Marked) == Qt::Checked) prefs.setValue(markPrefix_ + key, true);
+        else prefs.remove(markPrefix_ + key);
+    });
     new qt_base::FrozenTreeColumn(computers_);
     connect(computers_->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint& point) {
         QMenu menu(this);
@@ -230,8 +253,8 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     });
     computers_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(computers_, &QWidget::customContextMenuRequested, this, &DiagnosticWidget::computerContextMenu);
-    connect(computers_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* row, int) {
-        if (row) emit connectRequested(row->data(0, Qt::UserRole).toString());
+    connect(computers_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* row, int column) {
+        if (row && column != Marked) emit connectRequested(row->data(0, Qt::UserRole).toString());
     });
     connect(search_, &QLineEdit::textChanged, this, [this]() { showDetails(); });
     connect(grouped_, &QCheckBox::toggled, this, [this]() { showDetails(); });
@@ -249,7 +272,7 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent) : QWidget(parent) {
     connect(interval_, QOverload<int>::of(&QSpinBox::valueChanged), this, update_timer);
 }
 DiagnosticWidget::~DiagnosticWidget() {
-    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v5"), computers_->header()->saveState());
+    QSettings settings; settings.setValue(QStringLiteral("Diagnostics/columns-v6"), computers_->header()->saveState());
     group_button_ = nullptr; selected_button_ = nullptr; stop_button_ = nullptr;
     stop();
 }
@@ -473,6 +496,7 @@ void DiagnosticWidget::rebuild() {
     computers_->setSortingEnabled(false);
     computers_->setUpdatesEnabled(false); computers_->clear();
     QTreeWidgetItem* restored_current = nullptr;
+    const QSettings prefs;
     for (const auto& target : targets_) {
         const auto result = displayResult(target.key);
         const bool reading = result.value(QStringLiteral("reading_events")).toBool();
@@ -501,6 +525,8 @@ void DiagnosticWidget::rebuild() {
             reading ? QStringLiteral("…") : result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
             timestamp(diagnosticCollectedAt(result)), tr("No data"), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
+        row->setCheckState(Marked, prefs.value(markPrefix_ + target.key, false).toBool()
+                                     ? Qt::Checked : Qt::Unchecked);
         row->setIcon(Name, computerPresenceIcon(online));
         row->setData(Online, kSortValueRole, online + 1);
         for (const auto& field : {qMakePair(Cores, QStringLiteral("cpu_cores")), qMakePair(Threads, QStringLiteral("cpu_threads"))}) {

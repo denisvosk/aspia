@@ -1332,7 +1332,8 @@ void AddressBookTab::ensureDiagnostics()
     diagnostic_tabs_->setMinimumWidth(0);
     ui.tree_computer->setParent(diagnostic_tabs_);
     diagnostic_tabs_->addTab(ui.tree_computer, tr("Computers"));
-    diagnostics_ = new DiagnosticWidget(diagnostic_tabs_);
+    const auto guid = addressBookGuid();
+    diagnostics_ = new DiagnosticWidget(diagnostic_tabs_, guid.isEmpty() ? filePath() : guid);
     diagnostics_->hide();
     ui.splitter->addWidget(diagnostic_tabs_);
     ui.splitter->setStretchFactor(0, 0); ui.splitter->setStretchFactor(1, 1);
