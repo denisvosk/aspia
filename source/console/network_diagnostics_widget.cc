@@ -189,7 +189,7 @@ NetworkDiagnosticsWidget::NetworkDiagnosticsWidget(QWidget* parent):QWidget(pare
     test_list_->setToolTip(tr("Test the displayed computers one at a time."));
     splitter_=new QSplitter(Qt::Vertical,this);layout->addWidget(splitter_,1);
     views_=new QStackedWidget(splitter_);
-    computers_=new QTreeWidget(views_);prepare(computers_);computers_->setHeaderLabels(networkDiagnosticHeaders());
+    computers_=new qt_base::FrozenColumnTree(views_);prepare(computers_);computers_->setHeaderLabels(networkDiagnosticHeaders());
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);computers_->setContextMenuPolicy(Qt::CustomContextMenu);
     const int widths[]={220,90,85,140,175,95,75,125,125,150,230};
     for(int i=0;i<NdColumnCount;++i)computers_->setColumnWidth(i,widths[i]);
@@ -321,6 +321,7 @@ void NetworkDiagnosticsWidget::rebuild(){
     const QString current=selectedKey();QSet<QString> selected;
     for(auto* item:computers_->selectedItems())selected.insert(item->data(0,Qt::UserRole).toString());
     const int scroll=computers_->verticalScrollBar()->value();
+    const int horizontal=computers_->horizontalScrollBar()->value();
     const QSignalBlocker blocker(computers_);computers_->setUpdatesEnabled(false);computers_->setSortingEnabled(false);computers_->clear();
     for(const auto& target:targets_){const auto row=networkDiagnosticRow({target,reports_.value(target.key),errors_.value(target.key),target.key==active_key_?(active_test_?tr("Testing..."):tr("Reading...")):QString()});
         auto* item=new DiagnosticItem(computers_,row.cells);item->setData(0,Qt::UserRole,target.key);
@@ -336,6 +337,7 @@ void NetworkDiagnosticsWidget::rebuild(){
     }
     computers_->setSortingEnabled(true);computers_->setUpdatesEnabled(true);computers_->verticalScrollBar()->setValue(scroll);
     if(computers_->currentItem()==nullptr&&computers_->topLevelItemCount()){computers_->setCurrentItem(computers_->topLevelItem(0));computers_->topLevelItem(0)->setSelected(true);}
+    computers_->horizontalScrollBar()->setValue(horizontal);
     showDetails();if(views_->currentIndex()==1)rebuildMap();
 }
 void NetworkDiagnosticsWidget::rebuildMap(){map_->setData(networkDiagnosticMap(entries()),selectedKey());}

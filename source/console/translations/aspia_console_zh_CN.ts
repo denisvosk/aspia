@@ -815,6 +815,11 @@
         <source>Copy Computer</source>
         <translation>复制计算机</translation>
     </message>
+    <message><source>Equipment report...</source><translation>设备报告…</translation></message>
+    <message><source>Computer diagnostics</source><translation>计算机诊断</translation></message>
+    <message><source>Statistics</source><translation>统计信息</translation></message>
+    <message><source>Network resources</source><translation>网络资源</translation></message>
+    <message><source>Network diagnostics</source><translation>网络诊断</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1149,6 +1154,11 @@
     <message><source>Checked at %1</source><translation>检查时间 %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>上次结果：%1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>无法通过路由器检查状态。</translation></message>
+    <message><source>Computer diagnostics</source><translation>计算机诊断</translation></message>
+    <message><source>Statistics</source><translation>统计信息</translation></message>
+    <message><source>Network resources</source><translation>网络资源</translation></message>
+    <message><source>Network diagnostics</source><translation>网络诊断</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>工具 → %1。历史结果显示原始采集时间。</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1745,5 +1755,34 @@
     <message><source>History storage error. </source><translation>历史记录存储出错。 </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>相对于可见最大值。单击查看总流量。</translation></message>
     <message><source>Nothing found</source><translation>未找到</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>建议操作</translation></message>
+    <message><source>Antivirus</source><translation>防病毒软件</translation></message>
+    <message><source>Network diagnostics</source><translation>网络诊断</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>病毒库</translation></message>
+    <message><source>Outdated</source><translation>已过期</translation></message>
+    <message><source>Up to date</source><translation>最新</translation></message>
+    <message><source>Restart required</source><translation>需要重启</translation></message>
+    <message><source>No restart required</source><translation>无需重启</translation></message>
+    <message><source>Previous data</source><translation>历史数据</translation></message>
+    <message><source>AV + restart</source><translation>检查防护并重启</translation></message>
+    <message><source>Check protection</source><translation>检查防护</translation></message>
+    <message><source>Signatures + restart</source><translation>更新病毒库并重启</translation></message>
+    <message><source>Update signatures</source><translation>更新病毒库</translation></message>
+    <message><source>Restart PC</source><translation>重启电脑</translation></message>
+    <message><source>Antivirus</source><translation>防病毒软件</translation></message>
+    <message><source>No data</source><translation>无数据</translation></message>
+    <message><source>OK</source><translation>正常</translation></message>
+    <message><source>Warning</source><translation>警告</translation></message>
+    <message><source>Critical</source><translation>严重</translation></message>
+    <message><source>Unknown</source><translation>未知</translation></message>
+    <message><source>Disabled</source><translation>已禁用</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>上次请求失败，显示历史结果</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>详见“计算机诊断”</translation></message>
 </context>
 </TS>

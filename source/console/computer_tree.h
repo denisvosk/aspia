@@ -21,11 +21,11 @@
 
 #include "base/macros_magic.h"
 
-#include <QTreeWidget>
+#include "qt_base/frozen_tree_column.h"
 
 namespace console {
 
-class ComputerTree final : public QTreeWidget
+class ComputerTree final : public qt_base::FrozenColumnTree
 {
     Q_OBJECT
 
@@ -36,7 +36,6 @@ public:
     QString mimeType() const { return mime_type_; }
 
     void startDragForItem(QTreeWidgetItem* item, Qt::DropActions actions);
-    void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) final;
 
 protected:
     // QTreeWidget implementation.

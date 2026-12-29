@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Raport o sprzęcie…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnostyka komputerów</translation></message>
+    <message><source>Statistics</source><translation>Statystyki</translation></message>
+    <message><source>Network resources</source><translation>Zasoby sieciowe</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostyka sieci</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1139,6 +1144,11 @@
     <message><source>Checked at %1</source><translation>Sprawdzono o %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Ostatni wynik: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Nie można sprawdzić stanu przez router.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnostyka komputerów</translation></message>
+    <message><source>Statistics</source><translation>Statystyki</translation></message>
+    <message><source>Network resources</source><translation>Zasoby sieciowe</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostyka sieci</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Narzędzia → %1. Starsze wyniki pokazują pierwotny czas zebrania.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1739,5 +1749,34 @@
     <message><source>History storage error. </source><translation>Błąd zapisu historii. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Względem największej widocznej wartości. Kliknij, aby zobaczyć sumę.</translation></message>
     <message><source>Nothing found</source><translation>Brak wyników</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Działanie</translation></message>
+    <message><source>Antivirus</source><translation>Antywirus</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostyka sieci</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Sygnatury wirusów</translation></message>
+    <message><source>Outdated</source><translation>Nieaktualne</translation></message>
+    <message><source>Up to date</source><translation>Aktualne</translation></message>
+    <message><source>Restart required</source><translation>Wymagany restart</translation></message>
+    <message><source>No restart required</source><translation>Restart nie jest wymagany</translation></message>
+    <message><source>Previous data</source><translation>Poprzednie dane</translation></message>
+    <message><source>AV + restart</source><translation>AV + restart</translation></message>
+    <message><source>Check protection</source><translation>Sprawdź ochronę</translation></message>
+    <message><source>Signatures + restart</source><translation>Sygnatury + restart</translation></message>
+    <message><source>Update signatures</source><translation>Zaktualizuj sygnatury</translation></message>
+    <message><source>Restart PC</source><translation>Uruchom ponownie</translation></message>
+    <message><source>Antivirus</source><translation>Antywirus</translation></message>
+    <message><source>No data</source><translation>Brak danych</translation></message>
+    <message><source>OK</source><translation>OK</translation></message>
+    <message><source>Warning</source><translation>Ostrzeżenie</translation></message>
+    <message><source>Critical</source><translation>Krytyczny</translation></message>
+    <message><source>Unknown</source><translation>Nieznany</translation></message>
+    <message><source>Disabled</source><translation>Wyłączono</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Poprzednie wyniki; ostatnie zapytanie nie powiodło się</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Szczegóły w diagnostyce komputerów</translation></message>
 </context>
 </TS>

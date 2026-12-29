@@ -49,7 +49,7 @@ constexpr qint64 kGroupBudget = 32 * 1024 * 1024;
 constexpr qint64 kCacheBudget = 128 * 1024 * 1024;
 constexpr int kHostBudget = 4 * 1024 * 1024;
 enum { Name, Address, Online, Attention, Cpu, Cores, Threads, Ram, Os, Architecture,
-    Disk, Size, Free, Antivirus, License, EventCount, Collected, ClockOffset, Outcome, Marked, Preferences, ColumnCount };
+    Disk, Size, Free, Antivirus, ActionHint, EventCount, Collected, ClockOffset, Outcome, Marked, Preferences, ColumnCount };
 constexpr int kSortValueRole = Qt::UserRole + 1;
 class DiagnosticComputerItem final : public QTreeWidgetItem {
 public:
@@ -63,7 +63,7 @@ public:
             if (checkState(Marked) != other.checkState(Marked))
                 return checkState(Marked) < other.checkState(Marked);
         } else if (column == Online || column == Attention || column == Cores || column == Threads || column == Ram ||
-            column == Size || column == Free ||
+            column == Size || column == Free || column == ActionHint ||
             column == EventCount || column == Collected || column == ClockOffset) {
             if (left.isValid() != right.isValid()) return left.isValid();
             if (left.toULongLong() != right.toULongLong()) return left.toULongLong() < right.toULongLong();
@@ -129,16 +129,16 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : 
     interval_->setFixedHeight(28);
     status_ = new QLabel(this); status_->hide();
     auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split);
-    computers_ = new QTreeWidget(split);
+    computers_ = new qt_base::FrozenColumnTree(split);
     computers_->setHeaderLabels({tr("Computer"), tr("Address / ID"), tr("Online"), tr("Attention"),
         tr("Processor"), tr("Cores"), tr("Threads"), tr("RAM"), tr("Windows"), tr("Architecture"),
-        tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("License"), tr("Events"), tr("Collected"), tr("Clock offset"), tr("Collection status")});
+        tr("Disk"), tr("Size"), tr("Free"), tr("Antivirus"), tr("Action"), tr("Events"), tr("Collected"), tr("Clock offset"), tr("Collection status")});
     computers_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     computers_->setRootIsDecorated(false); computers_->setUniformRowHeights(true);
     computers_->setIconSize(QSize(kComputerIconSize, kComputerIconSize));
     computers_->setSortingEnabled(true);
     computers_->sortItems(Name, Qt::AscendingOrder);
-    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 110, 110, 155, 192, 240};
+    const int widths[] = {220, 85, 85, 65, 200, 60, 65, 100, 190, 90, 55, 95, 95, 110, 162, 110, 155, 192, 240};
     for (int i = 0; i < Marked; ++i) computers_->setColumnWidth(i, widths[i]);
     computers_->headerItem()->setToolTip(ClockOffset,tr("Host minus Router at sampling time. If unavailable, the reference is Console receipt time."));
     computers_->setColumnHidden(Threads, true);
@@ -314,9 +314,10 @@ void DiagnosticWidget::selectEndpoint(const QString& key) {
     for (int i = 0; i < computers_->topLevelItemCount(); ++i) {
         auto* row = computers_->topLevelItem(i);
         if (row->data(0, Qt::UserRole).toString() == key) {
-            const int horizontal = computers_->horizontalScrollBar()->value();
-            computers_->setCurrentItem(row); computers_->scrollToItem(row);
-            computers_->horizontalScrollBar()->setValue(horizontal);
+            // Ignore selection echoed by the other tabs, including Ctrl/Shift selections.
+            if (computers_->currentItem() == row) return;
+            computers_->setCurrentItem(row, Name);
+            computers_->scrollToItem(row);
             break;
         }
     }
@@ -488,6 +489,7 @@ QJsonObject DiagnosticWidget::displayResult(const QString& key) const {
     return results_.value(key);
 }
 void DiagnosticWidget::rebuild() {
+    const int column = computers_->currentColumn();
     const QString current = computers_->currentItem() ? computers_->currentItem()->data(0, Qt::UserRole).toString() : QString();
     QSet<QString> selected;
     for (auto* row : computers_->selectedItems()) selected.insert(row->data(0, Qt::UserRole).toString());
@@ -507,7 +509,7 @@ void DiagnosticWidget::rebuild() {
         const auto inventory = diagnosticInventory(result);
         const auto disk = diagnosticCheck(result, QStringLiteral("system_disk"));
         const auto antivirus = diagnosticCheck(result, QStringLiteral("antivirus"));
-        const auto license = diagnosticCheck(result, QStringLiteral("antivirus_license"));
+        const auto action = diagnosticAction(result);
         QString coverage = result.isEmpty() ? tr("Not checked") : result.value(QStringLiteral("result")).toString();
         if (result.value(QStringLiteral("showing_previous_observations")).toBool()) coverage = tr("Previous observations; latest request failed");
         else if (!result.isEmpty() && diagnosticIncomplete(result)) coverage = tr("Partial data; see collection details");
@@ -525,7 +527,7 @@ void DiagnosticWidget::rebuild() {
             diagnosticInventoryValue(inventory, QStringLiteral("os_arch")),
             bytes_total ? diskName(disk) : tr("No data"), bytes_total ? displayBytes(bytes_total) : tr("No data"),
             bytes_total ? displayBytes(checkBytes(disk, "value")) : tr("No data"),
-            diagnosticCheckValue(antivirus), diagnosticCheckValue(license),
+            diagnosticCheckValue(antivirus), action.text,
             reading ? QStringLiteral("…") : result.isEmpty() ? tr("No data") : tr("%1 / %2").arg(diagnosticGroupCount(result)).arg(diagnosticEvents(result).size()),
             timestamp(diagnosticCollectedAt(result)), tr("No data"), cleanup_results_.value(target.key, coverage)});
         row->setData(0, Qt::UserRole, target.key); row->setSelected(selected.contains(target.key));
@@ -584,7 +586,14 @@ void DiagnosticWidget::rebuild() {
             row->setToolTip(Attention, diagnosticAttentionText(result));
         }
         row->setToolTip(Free, diagnosticCheckDetail(disk)); row->setToolTip(Antivirus, diagnosticCheckDetail(antivirus));
-        row->setToolTip(License, diagnosticCheckDetail(license)); row->setToolTip(Outcome, diagnosticDetails(result));
+        row->setData(ActionHint, kSortValueRole, action.severity);
+        row->setToolTip(ActionHint, action.detail);
+        if (action.severity >= 2) {
+            row->setForeground(ActionHint, QColor(action.severity == 3 ? QStringLiteral("#b51c1c") : QStringLiteral("#995000")));
+            row->setIcon(ActionHint, style()->standardIcon(action.severity == 3 ?
+                QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxWarning));
+        }
+        row->setToolTip(Outcome, diagnosticDetails(result));
         if (disk.value(QStringLiteral("state")).toInt() >= 2 && disk.value(QStringLiteral("state")).toInt() <= 3)
             row->setForeground(Free, QColor(QStringLiteral("#c82f2b")));
         if (result.value(QStringLiteral("showing_previous_observations")).toBool()) row->setForeground(Collected, QColor(QStringLiteral("#746654")));
@@ -592,7 +601,8 @@ void DiagnosticWidget::rebuild() {
     }
     computers_->header()->setSortIndicator(sort_column, sort_order);
     computers_->setSortingEnabled(sorting);
-    if (restored_current) computers_->setCurrentItem(restored_current, Name, QItemSelectionModel::NoUpdate);
+    if (restored_current) computers_->setCurrentItem(restored_current,
+        column >= 0 && !computers_->isColumnHidden(column) ? column : Name, QItemSelectionModel::NoUpdate);
     else if (computers_->topLevelItemCount()) computers_->setCurrentItem(computers_->topLevelItem(0), Name,
         computers_->selectedItems().isEmpty() ? QItemSelectionModel::ClearAndSelect : QItemSelectionModel::NoUpdate);
     computers_->verticalScrollBar()->setValue(restored_current ? vertical : 0);

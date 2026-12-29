@@ -807,6 +807,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Gerätebericht…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Computerdiagnose</translation></message>
+    <message><source>Statistics</source><translation>Statistik</translation></message>
+    <message><source>Network resources</source><translation>Netzwerkressourcen</translation></message>
+    <message><source>Network diagnostics</source><translation>Netzwerkdiagnose</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1146,6 +1151,11 @@
     <message><source>Checked at %1</source><translation>Geprüft um %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Letztes Ergebnis: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Status über Router nicht überprüfbar.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Computerdiagnose</translation></message>
+    <message><source>Statistics</source><translation>Statistik</translation></message>
+    <message><source>Network resources</source><translation>Netzwerkressourcen</translation></message>
+    <message><source>Network diagnostics</source><translation>Netzwerkdiagnose</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Werkzeuge → %1. Ältere Ergebnisse zeigen den ursprünglichen Erfassungszeitpunkt.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1754,5 +1764,34 @@
     <message><source>History storage error. </source><translation>Fehler im Verlaufsspeicher. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Relativ zum größten sichtbaren Wert. Für Gesamtverkehr klicken.</translation></message>
     <message><source>Nothing found</source><translation>Keine Treffer</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Maßnahme</translation></message>
+    <message><source>Antivirus</source><translation>Virenschutz</translation></message>
+    <message><source>Network diagnostics</source><translation>Netzwerkdiagnose</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Virensignaturen</translation></message>
+    <message><source>Outdated</source><translation>Veraltet</translation></message>
+    <message><source>Up to date</source><translation>Aktuell</translation></message>
+    <message><source>Restart required</source><translation>Neustart erforderlich</translation></message>
+    <message><source>No restart required</source><translation>Kein Neustart erforderlich</translation></message>
+    <message><source>Previous data</source><translation>Alte Daten</translation></message>
+    <message><source>AV + restart</source><translation>AV + Neustart</translation></message>
+    <message><source>Check protection</source><translation>Schutz prüfen</translation></message>
+    <message><source>Signatures + restart</source><translation>Signaturen + Neustart</translation></message>
+    <message><source>Update signatures</source><translation>Signaturen aktualisieren</translation></message>
+    <message><source>Restart PC</source><translation>PC neu starten</translation></message>
+    <message><source>Antivirus</source><translation>Virenschutz</translation></message>
+    <message><source>No data</source><translation>Keine Daten</translation></message>
+    <message><source>OK</source><translation>OK</translation></message>
+    <message><source>Warning</source><translation>Warnung</translation></message>
+    <message><source>Critical</source><translation>Kritisch</translation></message>
+    <message><source>Unknown</source><translation>Unbekannt</translation></message>
+    <message><source>Disabled</source><translation>Deaktiviert</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Frühere Ergebnisse; letzte Abfrage fehlgeschlagen</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Details in der Computerdiagnose</translation></message>
 </context>
 </TS>

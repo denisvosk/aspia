@@ -14,6 +14,7 @@
 #include <winevt.h>
 #include <wscapi.h>
 #include <iwscapi.h>
+#include <wuapi.h>
 #include <wbemidl.h>
 #include <wrl/client.h>
 #include <chrono>
@@ -101,28 +102,36 @@ void antivirus(DiagnosticsReport* result) {
     LONG count = 0;
     if (SUCCEEDED(hr)) hr = products->get_Count(&count);
     if (SUCCEEDED(hr) && count >= 0 && count <= 64) {
-        bool active = false, unknown = false, current = false;
+        bool active = false, unknown = false, outdated = false;
         std::string detail;
         for (LONG i = 0; i < count; ++i) {
             ComPtr<IWscProduct> product;
-            if (FAILED(products->get_Item(i, product.GetAddressOf()))) { unknown = true; continue; }
+            if (products->get_Item(i, product.GetAddressOf()) != S_OK || !product) { unknown = true; continue; }
             BSTR name = nullptr;
             product->get_ProductName(&name);
             if (!detail.empty()) detail += "; ";
             detail += utf8(name); SysFreeString(name);
             WSC_SECURITY_PRODUCT_STATE state;
             WSC_SECURITY_SIGNATURE_STATUS signatures;
-            if (FAILED(product->get_ProductState(&state))) { unknown = true; detail += ": unknown"; continue; }
+            if (product->get_ProductState(&state) != S_OK) { unknown = true; detail += ": unknown"; continue; }
             if (state == WSC_SECURITY_PRODUCT_STATE_ON) {
                 active = true; detail += ": on";
-                if (SUCCEEDED(product->get_SignatureStatus(&signatures))) {
-                    if (signatures == WSC_SECURITY_PRODUCT_UP_TO_DATE) { current = true; detail += ", current"; }
-                    else detail += ", outdated";
-                } else { unknown = true; detail += ", signature status unknown"; }
+                const HRESULT read = product->get_SignatureStatus(&signatures);
+                if (read == S_OK && signatures == WSC_SECURITY_PRODUCT_UP_TO_DATE) {
+                    detail += ", current";
+                } else if (read == S_OK && signatures == WSC_SECURITY_PRODUCT_OUT_OF_DATE) {
+                    outdated = true;
+                    detail += ", outdated";
+                } else {
+                    unknown = true;
+                    detail += ", signature status unknown";
+                }
             } else detail += ": inactive";
         }
-        const auto status = current ? DiagnosticCheck::OK :
-            unknown ? DiagnosticCheck::UNKNOWN : active ? DiagnosticCheck::WARNING : DiagnosticCheck::CRITICAL;
+        // Only active providers count. A second, up-to-date product must not hide a warning.
+        const auto status = outdated ? DiagnosticCheck::WARNING : unknown ? DiagnosticCheck::UNKNOWN :
+            active ? DiagnosticCheck::OK : DiagnosticCheck::CRITICAL;
+        check(result, "antivirus_signatures", active ? status : DiagnosticCheck::UNKNOWN, "");
         check(result, "antivirus", status, detail.empty() ? "No antivirus registered with Windows Security Center" : detail);
         return;
     }
@@ -146,9 +155,23 @@ void antivirus(DiagnosticsReport* result) {
         if (health == WSC_SECURITY_PROVIDER_HEALTH_POOR) status = DiagnosticCheck::CRITICAL;
         if (health == WSC_SECURITY_PROVIDER_HEALTH_SNOOZE) status = DiagnosticCheck::WARNING;
     }
+    check(result, "antivirus_signatures", DiagnosticCheck::UNKNOWN, "");
     check(result, "antivirus", status,
         "Aggregate Windows Security Center status only; detailed product state unavailable. Code " +
         std::to_string(static_cast<unsigned long>(hr)) + "/" + std::to_string(health));
+}
+void windowsUpdateRestart(DiagnosticsReport* result) {
+    // Local Windows Update state only. Does not scan for updates or initiate a restart.
+    ComPtr<::ISystemInformation> info;
+    VARIANT_BOOL required = VARIANT_FALSE;
+    auto state = DiagnosticCheck::UNKNOWN;
+    if (CoCreateInstance(__uuidof(::SystemInformation), nullptr, CLSCTX_INPROC_SERVER,
+                         IID_PPV_ARGS(info.GetAddressOf())) == S_OK && info &&
+        info->get_RebootRequired(&required) == S_OK) {
+        if (required == VARIANT_TRUE) state = DiagnosticCheck::WARNING;
+        if (required == VARIANT_FALSE) state = DiagnosticCheck::OK;
+    }
+    check(result, "windows_update_restart", state, "");
 }
 void disk(DiagnosticsReport* result, int threshold) {
     wchar_t windows[MAX_PATH] = {};
@@ -357,12 +380,11 @@ proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::sys
                          RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
     if (request.channel()) { events(request, &result); return result; }
     *result.mutable_inventory() = collectDiagnosticInventory((modules & policy::kDisk) != 0);
-    if (modules & policy::kAntivirus) {
-        antivirus(&result);
-        check(&result, "antivirus_license", DiagnosticCheck::UNKNOWN,
-              "Windows Security Center does not expose license expiration. A vendor-specific read-only source is required.");
+    if (modules & policy::kAntivirus) antivirus(&result);
+    if (modules & policy::kSystem) {
+        windowsUpdateRestart(&result);
+        result.add_event_channels(1);
     }
-    if (modules & policy::kSystem) result.add_event_channels(1);
     if (modules & policy::kApplication) result.add_event_channels(2);
     if (modules & policy::kThreats) {
         const wchar_t* optional_channels[] = {L"Microsoft-Windows-Windows Defender/Operational", L"Kaspersky Event Log"};

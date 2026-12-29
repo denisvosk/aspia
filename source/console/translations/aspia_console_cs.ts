@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Přehled zařízení…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnostika počítačů</translation></message>
+    <message><source>Statistics</source><translation>Statistiky</translation></message>
+    <message><source>Network resources</source><translation>Síťové prostředky</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostika sítě</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1139,6 +1144,11 @@
     <message><source>Checked at %1</source><translation>Ověřeno v %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Poslední výsledek: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Stav nelze ověřit přes směrovač.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnostika počítačů</translation></message>
+    <message><source>Statistics</source><translation>Statistiky</translation></message>
+    <message><source>Network resources</source><translation>Síťové prostředky</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostika sítě</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Nástroje → %1. U starších výsledků je uveden původní čas sběru.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1739,5 +1749,34 @@
     <message><source>History storage error. </source><translation>Chyba ukládání historie. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Vzhledem k viditelnému maximu. Klikněte pro celkový provoz.</translation></message>
     <message><source>Nothing found</source><translation>Nic nenalezeno</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Akce</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnostika sítě</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Antivirové definice</translation></message>
+    <message><source>Outdated</source><translation>Zastaralé</translation></message>
+    <message><source>Up to date</source><translation>Aktuální</translation></message>
+    <message><source>Restart required</source><translation>Nutný restart</translation></message>
+    <message><source>No restart required</source><translation>Restart není nutný</translation></message>
+    <message><source>Previous data</source><translation>Starší údaje</translation></message>
+    <message><source>AV + restart</source><translation>AV + restart</translation></message>
+    <message><source>Check protection</source><translation>Prověřit ochranu</translation></message>
+    <message><source>Signatures + restart</source><translation>Definice + restart</translation></message>
+    <message><source>Update signatures</source><translation>Aktualizovat definice</translation></message>
+    <message><source>Restart PC</source><translation>Restartovat PC</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>No data</source><translation>Bez dat</translation></message>
+    <message><source>OK</source><translation>V pořádku</translation></message>
+    <message><source>Warning</source><translation>Varování</translation></message>
+    <message><source>Critical</source><translation>Kritické</translation></message>
+    <message><source>Unknown</source><translation>Neznámé</translation></message>
+    <message><source>Disabled</source><translation>Vypnuto</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Předchozí výsledky; poslední požadavek selhal</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Podrobnosti v diagnostice počítačů</translation></message>
 </context>
 </TS>

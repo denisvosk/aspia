@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Donanım raporu…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Bilgisayar tanılama</translation></message>
+    <message><source>Statistics</source><translation>İstatistikler</translation></message>
+    <message><source>Network resources</source><translation>Ağ kaynakları</translation></message>
+    <message><source>Network diagnostics</source><translation>Ağ tanılama</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1129,6 +1134,11 @@
     <message><source>Checked at %1</source><translation>Kontrol: %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Son sonuç: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Durum yönlendirici üzerinden denetlenemedi.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Bilgisayar tanılama</translation></message>
+    <message><source>Statistics</source><translation>İstatistikler</translation></message>
+    <message><source>Network resources</source><translation>Ağ kaynakları</translation></message>
+    <message><source>Network diagnostics</source><translation>Ağ tanılama</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Araçlar → %1. Eski sonuçlar ilk toplandıkları zamanı gösterir.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1717,5 +1727,34 @@
     <message><source>History storage error. </source><translation>Geçmiş kaydı hatası. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Görünen en yüksek değere göre. Toplam için tıklayın.</translation></message>
     <message><source>Nothing found</source><translation>Sonuç yok</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>İşlem</translation></message>
+    <message><source>Antivirus</source><translation>Antivirüs</translation></message>
+    <message><source>Network diagnostics</source><translation>Ağ tanılama</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Antivirüs imzaları</translation></message>
+    <message><source>Outdated</source><translation>Güncel değil</translation></message>
+    <message><source>Up to date</source><translation>Güncel</translation></message>
+    <message><source>Restart required</source><translation>Yeniden başlatma gerekli</translation></message>
+    <message><source>No restart required</source><translation>Yeniden başlatma gerekmiyor</translation></message>
+    <message><source>Previous data</source><translation>Önceki veriler</translation></message>
+    <message><source>AV + restart</source><translation>AV + yeniden başlat</translation></message>
+    <message><source>Check protection</source><translation>Korumayı denetle</translation></message>
+    <message><source>Signatures + restart</source><translation>İmzalar + yeniden başlat</translation></message>
+    <message><source>Update signatures</source><translation>İmzaları güncelle</translation></message>
+    <message><source>Restart PC</source><translation>Yeniden başlat</translation></message>
+    <message><source>Antivirus</source><translation>Antivirüs</translation></message>
+    <message><source>No data</source><translation>Veri yok</translation></message>
+    <message><source>OK</source><translation>Normal</translation></message>
+    <message><source>Warning</source><translation>Uyarı</translation></message>
+    <message><source>Critical</source><translation>Kritik</translation></message>
+    <message><source>Unknown</source><translation>Bilinmiyor</translation></message>
+    <message><source>Disabled</source><translation>Devre dışı</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Önceki sonuçlar; son istek başarısız oldu</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Ayrıntılar Bilgisayar tanılama bölümünde</translation></message>
 </context>
 </TS>

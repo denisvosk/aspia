@@ -162,6 +162,7 @@ private:
     void openTool(QWidget* widget, const QString& title);
     void updateEndpointIdentity(const QString& key, const QString& name, const QStringList& addresses, int online);
     void ensureDiagnostics();
+    void updateHealthToolTip();
     void updateMonitoring(const QString& key = QString());
     Ui::AddressBookTab ui;
     QTabWidget* diagnostic_tabs_ = nullptr;

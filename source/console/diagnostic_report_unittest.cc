@@ -24,6 +24,47 @@ TEST(DiagnosticReport, EscapeEventAndComputerTextInStandaloneHtml) {
     EXPECT_FALSE(html.contains(QStringLiteral("<svg")));
     EXPECT_TRUE(html.contains(QStringLiteral("&lt;script&gt;")));
 }
+TEST(DiagnosticReport, ProtectionAndRestartActionsUseIndependentWindowsSignals) {
+    using Check = proto::system_info::DiagnosticCheck;
+    proto::system_info::DiagnosticsReport r;
+    r.set_status(proto::system_info::DiagnosticsReport::SUCCESS);
+    auto* av = r.add_checks(); av->set_key("antivirus"); av->set_state(Check::WARNING);
+    auto* signatures = r.add_checks(); signatures->set_key("antivirus_signatures"); signatures->set_state(Check::WARNING);
+    auto* restart = r.add_checks(); restart->set_key("windows_update_restart"); restart->set_state(Check::WARNING);
+    auto snapshot = [&]() { return QJsonObject{{QStringLiteral("pages"), QJsonArray{diagnosticPage(r)}}}; };
+    const auto both = diagnosticAction(snapshot());
+    EXPECT_EQ(both.text, QStringLiteral("Signatures + restart"));
+    EXPECT_TRUE(both.detail.contains(QStringLiteral("Antivirus signatures: Outdated")));
+    EXPECT_TRUE(both.detail.contains(QStringLiteral("Windows Update: Restart required")));
+    restart->set_state(Check::OK);
+    EXPECT_EQ(diagnosticAction(snapshot()).text, QStringLiteral("Update signatures"));
+    signatures->set_state(Check::UNKNOWN);
+    EXPECT_EQ(diagnosticAction(snapshot()).text, QStringLiteral("Check protection"));
+    av->set_state(Check::CRITICAL);
+    EXPECT_EQ(diagnosticAction(snapshot()).severity, Check::CRITICAL);
+    av->set_state(Check::UNKNOWN);
+    restart->set_state(Check::WARNING);
+    EXPECT_EQ(diagnosticAction(snapshot()).text, QStringLiteral("Restart PC"));
+    auto retained = snapshot(); retained.insert(QStringLiteral("showing_previous_observations"), true);
+    EXPECT_EQ(diagnosticAction(retained).severity, 0);
+    EXPECT_TRUE(diagnosticAction(retained).detail.contains(QStringLiteral("Previous observations")));
+    restart->set_state(Check::UNKNOWN);
+    EXPECT_EQ(diagnosticAction(snapshot()).severity, 0);
+}
+TEST(DiagnosticReport, OldHostsAndEventsDoNotImplySignatureOrRebootState) {
+    using Check = proto::system_info::DiagnosticCheck;
+    proto::system_info::DiagnosticsReport r;
+    auto* av = r.add_checks(); av->set_key("antivirus"); av->set_state(Check::OK);
+    auto* license = r.add_checks(); license->set_key("antivirus_license"); license->set_state(Check::UNKNOWN);
+    r.add_events()->set_message("Signatures outdated. Restart required.");
+    QJsonObject host{{QStringLiteral("pages"), QJsonArray{diagnosticPage(r)}}};
+    EXPECT_EQ(diagnosticChecks(host).size(), 1);
+    EXPECT_EQ(diagnosticAction(host).severity, 1);
+    EXPECT_TRUE(diagnosticAction(host).detail.contains(QStringLiteral("Windows Update: No data")));
+    EXPECT_TRUE(diagnosticAction(host).detail.contains(QStringLiteral("Antivirus signatures: No data")));
+    EXPECT_TRUE(diagnosticAttentionText(host).isEmpty());
+    EXPECT_EQ(diagnosticAction(QJsonObject()).severity, 0);
+}
 TEST(DiagnosticReport, HistoricalErrorsNeverRaiseComputerAttention) {
     QJsonObject host;
     EXPECT_EQ(diagnosticSeverity(host), 0);

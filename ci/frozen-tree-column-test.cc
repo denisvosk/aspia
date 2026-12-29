@@ -48,7 +48,7 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     QApplication::setStyle(QStringLiteral("Fusion"));
-    QTreeWidget owner;
+    qt_base::FrozenColumnTree owner;
     owner.setHeaderLabels({QStringLiteral("Computer"), QStringLiteral("Status"), QStringLiteral("Attention")});
     owner.setRootIsDecorated(false);
     owner.setUniformRowHeights(true);
@@ -94,13 +94,32 @@ int main(int argc, char** argv)
     if (!aligned(owner, *frozen, "sort")) return 10;
     owner.verticalScrollBar()->setValue(0);
     settle();
-    const auto index = owner.model()->index(2, 0);
-    const QPoint point = frozen->visualRect(index).center();
-    QMouseEvent press(QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    QMouseEvent release(QEvent::MouseButtonRelease, point, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-    QApplication::sendEvent(frozen->viewport(), &press);
-    QApplication::sendEvent(frozen->viewport(), &release);
-    if (owner.currentIndex() != index || frozen->currentIndex() != index) return 11;
+    owner.setColumnHidden(1, false);
+    owner.setColumnWidth(1, 900);
+    for (const auto mode : {QAbstractItemView::ScrollPerItem, QAbstractItemView::ScrollPerPixel}) {
+        owner.setHorizontalScrollMode(mode);
+        owner.setCurrentItem(owner.topLevelItem(0), 2);
+        settle();
+        auto* bar = owner.horizontalScrollBar();
+        const int right = bar->maximum();
+        if (right <= 0) return 14;
+        bar->setValue(right);
+        settle();
+        const auto index = owner.model()->index(2, 0);
+        const QPoint point = frozen->visualRect(index).center();
+        QMouseEvent press(QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease, point, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(frozen->viewport(), &press);
+        QApplication::sendEvent(frozen->viewport(), &release);
+        settle();
+        if (owner.currentIndex() != index || frozen->currentIndex() != index) return 11;
+        if (bar->value() != right) return 15;
+        owner.scrollTo(owner.model()->index(55, 0));
+        settle();
+        if (bar->value() != right || !frozen->viewport()->rect().intersects(
+                frozen->visualRect(owner.model()->index(55, 0)))) return 16;
+        owner.verticalScrollBar()->setValue(0);
+    }
     owner.clear();
     for (int i = 0; i < 20; ++i)
         new QTreeWidgetItem(&owner, {QStringLiteral("New %1").arg(i), QStringLiteral("Online")});

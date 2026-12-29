@@ -14,6 +14,31 @@
 #include <functional>
 
 namespace qt_base {
+// Use with FrozenTreeColumn below: the overlay shares the selection model, so
+// Qt also asks the underlying tree to reveal column zero on a name click.
+class FrozenColumnTree : public QTreeWidget {
+public:
+    using QTreeWidget::QTreeWidget;
+    void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) final
+    {
+        if (hint != EnsureVisible || index.column() != 0)
+        {
+            QTreeWidget::scrollTo(index, hint);
+            return;
+        }
+
+        // FrozenTreeColumn already shows the name. A shared selection change should
+        // only reveal the row vertically, without scrolling away from the metrics.
+        const QRect row = visualRect(index);
+        if (!row.isEmpty() && row.top() >= 0 && row.bottom() < viewport()->height())
+            return;
+
+        const int horizontal = horizontalScrollBar()->value();
+        QTreeWidget::scrollTo(index, hint);
+        horizontalScrollBar()->setValue(horizontal);
+    }
+};
+
 // A second view of the same model pins the name column without duplicating data or selection.
 // Intended for the flat computer lists. The owner still owns every item and every column setting.
 class FrozenTreeColumn final : public QObject {

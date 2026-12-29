@@ -137,21 +137,16 @@ MainWindow::MainWindow(const QString& file_path)
     connect(ui.action_exit, &QAction::triggered, this, &MainWindow::close);
     connect(ui.action_fast_connect, &QAction::triggered, this, &MainWindow::onFastConnect);
     connect(ui.action_router_manage, &QAction::triggered, this, &MainWindow::connectToRouter);
-    auto* diagnostics_action = new QAction(QIcon(":/img/computer_info.png"), tr("Diagnostics"), this);
-    ui.menuTools->addAction(diagnostics_action);
-    connect(diagnostics_action, &QAction::triggered, this, [this]() {
+    connect(ui.action_computer_diagnostics, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showDiagnostics();
     });
-    auto* statistics_action = ui.menuTools->addAction(tr("Statistics"));
-    connect(statistics_action, &QAction::triggered, this, [this]() {
+    connect(ui.action_statistics, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showStatistics();
     });
-    auto* network_action = ui.menuTools->addAction(tr("Network resources"));
-    connect(network_action, &QAction::triggered, this, [this]() {
+    connect(ui.action_network_resources, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showNetworkResources();
     });
-    auto* network_diagnostics_action = ui.menuTools->addAction(tr("Network diagnostics"));
-    connect(network_diagnostics_action, &QAction::triggered, this, [this]() {
+    connect(ui.action_network_diagnostics, &QAction::triggered, this, [this]() {
         if (auto* tab = currentAddressBookTab()) tab->showNetworkDiagnostics();
     });
     connect(ui.action_equipment_report, &QAction::triggered, this, [this]()
@@ -925,6 +920,10 @@ void MainWindow::onCurrentTabChanged(int index)
     LOG(LS_INFO) << "[ACTION] Current tab changed to: " << index;
     updateContextToolbar();
 
+    for (auto* action : { ui.action_equipment_report, ui.action_computer_diagnostics,
+                          ui.action_statistics, ui.action_network_resources, ui.action_network_diagnostics })
+        action->setEnabled(index >= 0);
+
     if (index == -1)
     {
         ui.action_save->setEnabled(false);
@@ -932,7 +931,6 @@ void MainWindow::onCurrentTabChanged(int index)
         ui.action_add_computer->setEnabled(false);
         ui.action_fast_connect->setEnabled(false);
         ui.action_router_manage->setEnabled(false);
-        ui.action_equipment_report->setEnabled(false);
         ui.action_update_status->setEnabled(false);
         ui.action_import_computers->setEnabled(false);
         ui.action_export_computers->setEnabled(false);
@@ -964,7 +962,6 @@ void MainWindow::onCurrentTabChanged(int index)
 
     ui.action_fast_connect->setEnabled(true);
     ui.action_router_manage->setEnabled(tab->isRouterEnabled());
-    ui.action_equipment_report->setEnabled(true);
 
     proto::address_book::ComputerGroup* computer_group = tab->currentComputerGroup();
     if (computer_group)

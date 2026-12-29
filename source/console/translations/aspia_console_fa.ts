@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>گزارش تجهیزات…</translation></message>
+    <message><source>Computer diagnostics</source><translation>عیب‌یابی رایانه‌ها</translation></message>
+    <message><source>Statistics</source><translation>آمار</translation></message>
+    <message><source>Network resources</source><translation>منابع شبکه</translation></message>
+    <message><source>Network diagnostics</source><translation>عیب‌یابی شبکه</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1129,6 +1134,11 @@
     <message><source>Checked at %1</source><translation>بررسی در %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>آخرین نتیجه: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>بررسی وضعیت از طریق مسیریاب ممکن نیست.</translation></message>
+    <message><source>Computer diagnostics</source><translation>عیب‌یابی رایانه‌ها</translation></message>
+    <message><source>Statistics</source><translation>آمار</translation></message>
+    <message><source>Network resources</source><translation>منابع شبکه</translation></message>
+    <message><source>Network diagnostics</source><translation>عیب‌یابی شبکه</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>ابزارها ← %1. زمان اصلی گردآوری نتایج قبلی نمایش داده می‌شود.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1717,5 +1727,34 @@
     <message><source>History storage error. </source><translation>خطای ذخیره تاریخچه. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>نسبت به بیشینه نمایان. برای کل ترافیک کلیک کنید.</translation></message>
     <message><source>Nothing found</source><translation>موردی پیدا نشد</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>اقدام</translation></message>
+    <message><source>Antivirus</source><translation>ضدویروس</translation></message>
+    <message><source>Network diagnostics</source><translation>عیب‌یابی شبکه</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>امضاهای ضدویروس</translation></message>
+    <message><source>Outdated</source><translation>قدیمی</translation></message>
+    <message><source>Up to date</source><translation>به‌روز</translation></message>
+    <message><source>Restart required</source><translation>نیاز به راه‌اندازی مجدد</translation></message>
+    <message><source>No restart required</source><translation>نیازی به راه‌اندازی مجدد نیست</translation></message>
+    <message><source>Previous data</source><translation>داده‌های قبلی</translation></message>
+    <message><source>AV + restart</source><translation>ضدویروس + راه‌اندازی مجدد</translation></message>
+    <message><source>Check protection</source><translation>بررسی حفاظت</translation></message>
+    <message><source>Signatures + restart</source><translation>امضاها + راه‌اندازی مجدد</translation></message>
+    <message><source>Update signatures</source><translation>به‌روزرسانی امضاها</translation></message>
+    <message><source>Restart PC</source><translation>راه‌اندازی مجدد</translation></message>
+    <message><source>Antivirus</source><translation>ضدویروس</translation></message>
+    <message><source>No data</source><translation>بدون داده</translation></message>
+    <message><source>OK</source><translation>عادی</translation></message>
+    <message><source>Warning</source><translation>هشدار</translation></message>
+    <message><source>Critical</source><translation>بحرانی</translation></message>
+    <message><source>Unknown</source><translation>نامشخص</translation></message>
+    <message><source>Disabled</source><translation>غیرفعال</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>نتایج قبلی؛ آخرین درخواست ناموفق بود</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>جزئیات در عیب‌یابی رایانه‌ها</translation></message>
 </context>
 </TS>

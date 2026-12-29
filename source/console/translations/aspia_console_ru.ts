@@ -863,6 +863,10 @@
         <source>Equipment report...</source>
         <translation>Отчёт по технике…</translation>
     </message>
+    <message><source>Computer diagnostics</source><translation>Диагностика компьютеров</translation></message>
+    <message><source>Statistics</source><translation>Статистика</translation></message>
+    <message><source>Network resources</source><translation>Сетевые ресурсы</translation></message>
+    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1209,9 +1213,7 @@
         <translation>Не удалось сохранить адресную книгу</translation>
     </message>
     <message><source>Computers</source><translation>Компьютеры</translation></message>
-    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
     <message><source>Diagnostics have not been collected</source><translation>Диагностика ещё не получена</translation></message>
-    <message><source>Diagnostics: open Tools &gt; Diagnostics for details. Old observations retain their collection time.</source><translation>Подробности: «Инструменты» → «Диагностика». У старых данных сохраняется исходная дата сбора.</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Statistics</source><translation>Статистика</translation></message>
     <message><source>Monitoring</source><translation>Мониторинг</translation></message>
@@ -1251,6 +1253,8 @@
     <message><source>Checked at %1</source><translation>Проверено: %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Последний результат: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Не удалось проверить состояние через маршрутизатор.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Диагностика компьютеров</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Инструменты → %1. Для прошлых результатов указано время их сбора.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1713,16 +1717,7 @@
         <source>Address Book &quot;%1&quot; is already open.</source>
         <translation>Адресная книга &quot;%1&quot; уже открыта.</translation>
     </message>
-    <message><source>Diagnostics</source><translation>Диагностика</translation></message>
     <message><source>Current tool</source><translation>Текущий инструмент</translation></message>
-    <message>
-        <source>Statistics</source>
-        <translation>Статистика</translation>
-    </message>
-    <message>
-        <source>Network resources</source>
-        <translation>Сетевые ресурсы</translation>
-    </message>
     <message><source>Architecture</source><translation>Разрядность</translation></message>
     <message><source>CPU</source><translation>Процессор</translation></message>
     <message><source>Cannot open shadow copy management</source><translation>Не удалось открыть управление теневыми копиями</translation></message>
@@ -1730,7 +1725,6 @@
     <message><source>Manage shadow copies of the selected computer...</source><translation>Управление теневыми копиями выбранного компьютера…</translation></message>
     <message><source>Media</source><translation>Носитель</translation></message>
     <message><source>Multiple disks</source><translation>Несколько дисков</translation></message>
-    <message><source>Network diagnostics</source><translation>Диагностика сети</translation></message>
     <message><source>Physical cores</source><translation>Физических ядер</translation></message>
     <message><source>RAM</source><translation>ОЗУ</translation></message>
     <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
@@ -2307,7 +2301,6 @@
     <message><source>First seen</source><translation>Первое событие</translation></message>
     <message><source>Group recurring events</source><translation>Группировать повторения</translation></message>
     <message><source>Last seen</source><translation>Последнее событие</translation></message>
-    <message><source>License</source><translation>Лицензия</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Only events retained by Windows for the requested period are available.</source><translation>Доступны события выбранного периода, которые сохранились в Windows.</translation></message>
     <message><source>Partial data; see collection details</source><translation>Неполные данные; см. подробности</translation></message>
@@ -2443,6 +2436,7 @@
         <source>Reading Windows events…</source>
         <translation>Чтение журналов Windows…</translation>
     </message>
+    <message><source>Action</source><translation>Что делать</translation></message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -2460,7 +2454,6 @@
 <context>
     <name>Diagnostics</name>
     <message><source>Previous observations; latest request failed</source><translation>Предыдущие данные: последний опрос не удался</translation></message>
-    <message><source>Details in Diagnostics</source><translation>Подробнее в диагностике</translation></message>
     <message><source>In Host settings, open Users and edit the account used by this address-book entry. Enable Read administrative diagnostics and event logs, and System information. Enabling diagnostic sources alone does not grant account access.</source><translation>В настройках Host откройте «Пользователи» и измените учётную запись, используемую этой записью адресной книги. Разрешите «Чтение административной диагностики и журналов событий» и «Системная информация». Одного включения источников диагностики недостаточно для доступа пользователя.</translation></message>
     <message><source>  Latest copy (UTC): %1
 </source><translation>  Последняя копия (UTC): %1
@@ -2553,7 +2546,6 @@
     <message><source>The scan reached a limit; remaining files were left unchanged.</source><translation>Сканирование достигло ограничения; оставшиеся файлы не изменены.</translation></message>
     <message><source>Used: %1; allocated: %2; limit: %3. Shared shadow-copy storage, not the size of one copy.</source><translation>Занято: %1; выделено: %2; лимит: %3. Это общее хранилище теневых копий, а не размер одной копии.</translation></message>
     <message><source>Windows Restart Manager did not restart an application. If the message mentions different security identifiers, the application and installer were in different security contexts. This can occur during an update; verify the installed version and that the application or service is running. This event alone does not prove that installation failed.</source><translation>Windows Restart Manager не смог перезапустить приложение. Если в сообщении указано несовпадение идентификаторов безопасности, приложение и установщик работали в разных контекстах безопасности. Такое возможно при обновлении: проверьте установленную версию и работу приложения или службы. Само событие ещё не означает, что установка завершилась неудачно.</translation></message>
-    <message><source>Windows Security Center does not provide license expiry. Unknown does not mean expired.</source><translation>Центр безопасности Windows не сообщает срок лицензии. Неизвестный срок не означает, что лицензия истекла.</translation></message>
     <message><source>Windows Security Center has no registered antivirus product.</source><translation>В Центре безопасности Windows нет зарегистрированного антивируса.</translation></message>
     <message><source>Windows event %1</source><translation>Событие Windows %1</translation></message>
 
@@ -2587,6 +2579,18 @@ System: %5 (%6)
 </source><translation>Метка тома: %1; носитель: %2
 </translation></message>
     <message><source>Windows</source><translation>Windows</translation></message>
+    <message><source>Antivirus signatures</source><translation>Антивирусные базы</translation></message>
+    <message><source>Outdated</source><translation>Устарели</translation></message>
+    <message><source>Up to date</source><translation>Актуальны</translation></message>
+    <message><source>Restart required</source><translation>Нужна перезагрузка</translation></message>
+    <message><source>No restart required</source><translation>Перезагрузка не нужна</translation></message>
+    <message><source>Previous data</source><translation>Старые данные</translation></message>
+    <message><source>AV + restart</source><translation>АВ + рестарт</translation></message>
+    <message><source>Check protection</source><translation>Проверить защиту</translation></message>
+    <message><source>Signatures + restart</source><translation>Базы + рестарт</translation></message>
+    <message><source>Update signatures</source><translation>Обновить базы</translation></message>
+    <message><source>Restart PC</source><translation>Перезагрузить</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Подробнее на вкладке «Диагностика компьютеров»</translation></message>
 </context>
 <context>
     <name>ComputerItem</name>

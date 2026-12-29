@@ -815,6 +815,11 @@
         <source>Copy Computer</source>
         <translation>Kopieer Computer</translation>
     </message>
+    <message><source>Equipment report...</source><translation>Apparatuurrapport…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Computerdiagnose</translation></message>
+    <message><source>Statistics</source><translation>Statistieken</translation></message>
+    <message><source>Network resources</source><translation>Netwerkbronnen</translation></message>
+    <message><source>Network diagnostics</source><translation>Netwerkdiagnose</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1156,6 +1161,11 @@
     <message><source>Checked at %1</source><translation>Gecontroleerd om %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Laatste resultaat: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Status niet te controleren via router.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Computerdiagnose</translation></message>
+    <message><source>Statistics</source><translation>Statistieken</translation></message>
+    <message><source>Network resources</source><translation>Netwerkbronnen</translation></message>
+    <message><source>Network diagnostics</source><translation>Netwerkdiagnose</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Extra → %1. Eerdere resultaten tonen het oorspronkelijke tijdstip van verzamelen.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1772,5 +1782,34 @@
     <message><source>History storage error. </source><translation>Opslagfout in geschiedenis. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>T.o.v. het zichtbare maximum. Klik voor totaal verkeer.</translation></message>
     <message><source>Nothing found</source><translation>Niets gevonden</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Actie</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>Network diagnostics</source><translation>Netwerkdiagnose</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Virusdefinities</translation></message>
+    <message><source>Outdated</source><translation>Verouderd</translation></message>
+    <message><source>Up to date</source><translation>Actueel</translation></message>
+    <message><source>Restart required</source><translation>Opnieuw opstarten vereist</translation></message>
+    <message><source>No restart required</source><translation>Opnieuw opstarten niet nodig</translation></message>
+    <message><source>Previous data</source><translation>Eerdere gegevens</translation></message>
+    <message><source>AV + restart</source><translation>AV + herstart</translation></message>
+    <message><source>Check protection</source><translation>Beveiliging controleren</translation></message>
+    <message><source>Signatures + restart</source><translation>Definities + herstart</translation></message>
+    <message><source>Update signatures</source><translation>Definities bijwerken</translation></message>
+    <message><source>Restart PC</source><translation>Pc herstarten</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>No data</source><translation>Geen gegevens</translation></message>
+    <message><source>OK</source><translation>OK</translation></message>
+    <message><source>Warning</source><translation>Waarschuwing</translation></message>
+    <message><source>Critical</source><translation>Kritiek</translation></message>
+    <message><source>Unknown</source><translation>Onbekend</translation></message>
+    <message><source>Disabled</source><translation>Uitgeschakeld</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Eerdere resultaten; laatste aanvraag mislukt</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Details in Computerdiagnose</translation></message>
 </context>
 </TS>

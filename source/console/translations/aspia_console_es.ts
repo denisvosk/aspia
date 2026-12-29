@@ -807,6 +807,11 @@
         <source>Copy Computer</source>
         <translation>Copiar Ordenador</translation>
     </message>
+    <message><source>Equipment report...</source><translation>Informe de equipos…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnóstico de equipos</translation></message>
+    <message><source>Statistics</source><translation>Estadísticas</translation></message>
+    <message><source>Network resources</source><translation>Recursos de red</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnóstico de red</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1146,6 +1151,11 @@
     <message><source>Checked at %1</source><translation>Comprobado a las %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Último resultado: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>No se pudo verificar el estado a través del router.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Diagnóstico de equipos</translation></message>
+    <message><source>Statistics</source><translation>Estadísticas</translation></message>
+    <message><source>Network resources</source><translation>Recursos de red</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnóstico de red</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Herramientas → %1. Los resultados anteriores muestran la hora original de recopilación.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1762,5 +1772,34 @@
     <message><source>History storage error. </source><translation>Error al guardar el historial. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Respecto al máximo visible. Pulse para ver el total.</translation></message>
     <message><source>Nothing found</source><translation>Sin resultados</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Acción</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>Network diagnostics</source><translation>Diagnóstico de red</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Firmas del antivirus</translation></message>
+    <message><source>Outdated</source><translation>Obsoletas</translation></message>
+    <message><source>Up to date</source><translation>Actualizadas</translation></message>
+    <message><source>Restart required</source><translation>Reinicio necesario</translation></message>
+    <message><source>No restart required</source><translation>No es necesario reiniciar</translation></message>
+    <message><source>Previous data</source><translation>Datos anteriores</translation></message>
+    <message><source>AV + restart</source><translation>AV + reinicio</translation></message>
+    <message><source>Check protection</source><translation>Revisar protección</translation></message>
+    <message><source>Signatures + restart</source><translation>Firmas + reinicio</translation></message>
+    <message><source>Update signatures</source><translation>Actualizar firmas</translation></message>
+    <message><source>Restart PC</source><translation>Reiniciar equipo</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>No data</source><translation>Sin datos</translation></message>
+    <message><source>OK</source><translation>Correcto</translation></message>
+    <message><source>Warning</source><translation>Advertencia</translation></message>
+    <message><source>Critical</source><translation>Crítico</translation></message>
+    <message><source>Unknown</source><translation>Desconocido</translation></message>
+    <message><source>Disabled</source><translation>Desactivado</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Resultados anteriores; falló la última consulta</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Detalles en Diagnóstico de equipos</translation></message>
 </context>
 </TS>

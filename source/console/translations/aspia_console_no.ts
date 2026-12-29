@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Utstyrsrapport…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Datamaskindiagnostikk</translation></message>
+    <message><source>Statistics</source><translation>Statistikk</translation></message>
+    <message><source>Network resources</source><translation>Nettverksressurser</translation></message>
+    <message><source>Network diagnostics</source><translation>Nettverksdiagnostikk</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1134,6 +1139,11 @@
     <message><source>Checked at %1</source><translation>Kontrollert %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Siste resultat: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Kunne ikke sjekke status via ruteren.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Datamaskindiagnostikk</translation></message>
+    <message><source>Statistics</source><translation>Statistikk</translation></message>
+    <message><source>Network resources</source><translation>Nettverksressurser</translation></message>
+    <message><source>Network diagnostics</source><translation>Nettverksdiagnostikk</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Verktøy → %1. Eldre resultater viser opprinnelig innsamlingstidspunkt.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1728,5 +1738,34 @@
     <message><source>History storage error. </source><translation>Feil ved lagring av logg. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>I forhold til høyeste synlige verdi. Klikk for totaltrafikk.</translation></message>
     <message><source>Nothing found</source><translation>Ingen treff</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Tiltak</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>Network diagnostics</source><translation>Nettverksdiagnostikk</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Virussignaturer</translation></message>
+    <message><source>Outdated</source><translation>Utdaterte</translation></message>
+    <message><source>Up to date</source><translation>Oppdaterte</translation></message>
+    <message><source>Restart required</source><translation>Omstart kreves</translation></message>
+    <message><source>No restart required</source><translation>Ingen omstart nødvendig</translation></message>
+    <message><source>Previous data</source><translation>Tidligere data</translation></message>
+    <message><source>AV + restart</source><translation>AV + omstart</translation></message>
+    <message><source>Check protection</source><translation>Sjekk beskyttelsen</translation></message>
+    <message><source>Signatures + restart</source><translation>Signaturer + omstart</translation></message>
+    <message><source>Update signatures</source><translation>Oppdater signaturer</translation></message>
+    <message><source>Restart PC</source><translation>Start PC-en på nytt</translation></message>
+    <message><source>Antivirus</source><translation>Antivirus</translation></message>
+    <message><source>No data</source><translation>Ingen data</translation></message>
+    <message><source>OK</source><translation>OK</translation></message>
+    <message><source>Warning</source><translation>Advarsel</translation></message>
+    <message><source>Critical</source><translation>Kritisk</translation></message>
+    <message><source>Unknown</source><translation>Ukjent</translation></message>
+    <message><source>Disabled</source><translation>Deaktivert</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Tidligere resultater; siste forespørsel mislyktes</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Detaljer i Datamaskindiagnostikk</translation></message>
 </context>
 </TS>

@@ -178,7 +178,7 @@ AddressBookTab::AddressBookTab(const QString& file_path,
         ui.tree_computer->startDragForItem(item, actions);
     });
     ui.tree_computer->setColumnWidth(ComputerItem::COLUMN_INDEX_HEALTH, 30);
-    ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH, tr("Diagnostics: open Tools > Diagnostics for details. Old observations retain their collection time."));
+    updateHealthToolTip();
     auto* header = ui.tree_computer->header();
     if (header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH) == ComputerItem::COLUMN_INDEX_HEALTH)
         header->moveSection(header->visualIndex(ComputerItem::COLUMN_INDEX_HEALTH), 1);
@@ -1601,7 +1601,7 @@ void AddressBookTab::showDiagnostics()
 {
     ensureDiagnostics();
     refreshToolTargets();
-    openTool(diagnostics_, tr("Diagnostics"));
+    openTool(diagnostics_, tr("Computer diagnostics"));
 }
 
 void AddressBookTab::openTool(QWidget* widget, const QString& title)
@@ -1708,13 +1708,21 @@ void AddressBookTab::setChanged(bool value)
 }
 
 //--------------------------------------------------------------------------------------------------
+void AddressBookTab::updateHealthToolTip()
+{
+    ui.tree_computer->headerItem()->setToolTip(ComputerItem::COLUMN_INDEX_HEALTH,
+        tr("Tools > %1. Older results show their original collection time.").arg(tr("Computer diagnostics")));
+}
+
 void AddressBookTab::retranslateUi()
 {
     ui.retranslateUi(this);
+    updateHealthToolTip();
     if (diagnostic_tabs_) {
         diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(ui.tree_computer), tr("Computers"));
-        diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(diagnostics_), tr("Diagnostics"));
+        diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(diagnostics_), tr("Computer diagnostics"));
         if (statistics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(statistics_), tr("Statistics"));
+        if (network_resources_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(network_resources_), tr("Network resources"));
         if (network_diagnostics_) diagnostic_tabs_->setTabText(diagnostic_tabs_->indexOf(network_diagnostics_), tr("Network diagnostics"));
     }
 

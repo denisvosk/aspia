@@ -815,6 +815,11 @@
         <source>Copy Computer</source>
         <translation>Скопіювати комп&apos;ютер</translation>
     </message>
+    <message><source>Equipment report...</source><translation>Звіт про обладнання…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Діагностика комп’ютерів</translation></message>
+    <message><source>Statistics</source><translation>Статистика</translation></message>
+    <message><source>Network resources</source><translation>Мережеві ресурси</translation></message>
+    <message><source>Network diagnostics</source><translation>Діагностика мережі</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1159,6 +1164,11 @@
     <message><source>Checked at %1</source><translation>Перевірено: %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Останній результат: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Не вдалося перевірити стан через маршрутизатор.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Діагностика комп’ютерів</translation></message>
+    <message><source>Statistics</source><translation>Статистика</translation></message>
+    <message><source>Network resources</source><translation>Мережеві ресурси</translation></message>
+    <message><source>Network diagnostics</source><translation>Діагностика мережі</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Інструменти → %1. Для старих результатів зазначено час їх отримання.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1767,5 +1777,34 @@
     <message><source>History storage error. </source><translation>Помилка збереження історії. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Відносно найбільшого видимого значення. Натисніть для загального трафіку.</translation></message>
     <message><source>Nothing found</source><translation>Нічого не знайдено</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Що робити</translation></message>
+    <message><source>Antivirus</source><translation>Антивірус</translation></message>
+    <message><source>Network diagnostics</source><translation>Діагностика мережі</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Антивірусні бази</translation></message>
+    <message><source>Outdated</source><translation>Застарілі</translation></message>
+    <message><source>Up to date</source><translation>Актуальні</translation></message>
+    <message><source>Restart required</source><translation>Потрібне перезавантаження</translation></message>
+    <message><source>No restart required</source><translation>Перезавантаження не потрібне</translation></message>
+    <message><source>Previous data</source><translation>Старі дані</translation></message>
+    <message><source>AV + restart</source><translation>АВ + перезапуск</translation></message>
+    <message><source>Check protection</source><translation>Перевірити захист</translation></message>
+    <message><source>Signatures + restart</source><translation>Бази + перезапуск</translation></message>
+    <message><source>Update signatures</source><translation>Оновити бази</translation></message>
+    <message><source>Restart PC</source><translation>Перезапустити</translation></message>
+    <message><source>Antivirus</source><translation>Антивірус</translation></message>
+    <message><source>No data</source><translation>Немає даних</translation></message>
+    <message><source>OK</source><translation>Норма</translation></message>
+    <message><source>Warning</source><translation>Увага</translation></message>
+    <message><source>Critical</source><translation>Критично</translation></message>
+    <message><source>Unknown</source><translation>Невідомо</translation></message>
+    <message><source>Disabled</source><translation>Вимкнено</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Попередні результати. Останній запит не вдався.</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Докладніше на вкладці «Діагностика комп’ютерів»</translation></message>
 </context>
 </TS>

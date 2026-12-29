@@ -54,6 +54,8 @@ QString diagnosticStatus(int s) {
 }
 QString diagnosticCheckName(const QString& key) {
     if (key == QStringLiteral("antivirus")) return QCoreApplication::translate("Diagnostics", "Antivirus");
+    if (key == QStringLiteral("antivirus_signatures")) return QCoreApplication::translate("Diagnostics", "Antivirus signatures");
+    if (key == QStringLiteral("windows_update_restart")) return QStringLiteral("Windows Update");
     if (key == QStringLiteral("antivirus_license")) return QCoreApplication::translate("Diagnostics", "Antivirus license");
     if (key == QStringLiteral("system_disk")) return QCoreApplication::translate("Diagnostics", "Windows disk");
     if (key == QStringLiteral("shadow_copies")) return QCoreApplication::translate("Diagnostics", "Shadow copies");
@@ -288,6 +290,43 @@ int diagnosticSeverity(const QJsonObject& result) {
     }
     return severity;
 }
+DiagnosticAction diagnosticAction(const QJsonObject& result) {
+    using Check = proto::system_info::DiagnosticCheck;
+    const auto av = diagnosticCheck(result, QStringLiteral("antivirus"));
+    const auto signatures = diagnosticCheck(result, QStringLiteral("antivirus_signatures"));
+    const auto update = diagnosticCheck(result, QStringLiteral("windows_update_restart"));
+    const int protection = av.value(QStringLiteral("state")).toInt();
+    const int bases = signatures.value(QStringLiteral("state")).toInt();
+    const int restart = update.value(QStringLiteral("state")).toInt();
+    const bool outdated = bases == Check::WARNING;
+    const bool inspect = protection == Check::CRITICAL || (protection == Check::WARNING && !outdated);
+    const bool reboot = restart == Check::WARNING;
+    QStringList tips;
+    tips << diagnosticCheckName(QStringLiteral("antivirus")) + QStringLiteral(": ") + diagnosticCheckValue(av)
+         << diagnosticCheckName(QStringLiteral("antivirus_signatures")) + QStringLiteral(": ") + diagnosticCheckValue(signatures)
+         << QStringLiteral("Windows Update: ") + diagnosticCheckValue(update);
+    if (result.value(QStringLiteral("showing_previous_observations")).toBool()) {
+        tips.prepend(QCoreApplication::translate("Diagnostics", "Previous observations; latest request failed"));
+        return {QCoreApplication::translate("Diagnostics", "Previous data"), tips.join(QLatin1Char('\n')), 0};
+    }
+    // Never infer an expired license, old signatures or a pending restart from event text.
+    DiagnosticAction action;
+    action.detail = tips.join(QLatin1Char('\n'));
+    if (inspect || outdated || reboot) {
+        action.severity = protection == Check::CRITICAL ? Check::CRITICAL : Check::WARNING;
+        if (inspect) action.text = reboot ? QCoreApplication::translate("Diagnostics", "AV + restart")
+                                          : QCoreApplication::translate("Diagnostics", "Check protection");
+        else if (outdated) action.text = reboot ? QCoreApplication::translate("Diagnostics", "Signatures + restart")
+                                                : QCoreApplication::translate("Diagnostics", "Update signatures");
+        else action.text = QCoreApplication::translate("Diagnostics", "Restart PC");
+    } else if (protection == Check::OK || bases == Check::OK || restart == Check::OK) {
+        action.text = QStringLiteral("\u2014");
+        action.severity = Check::OK;
+    } else {
+        action.text = QCoreApplication::translate("Diagnostics", "No data");
+    }
+    return action;
+}
 QString diagnosticAttentionText(const QJsonObject& result) {
     QStringList warnings;
     for (const auto& check : diagnosticChecks(result)) {
@@ -301,7 +340,7 @@ QString diagnosticAttentionText(const QJsonObject& result) {
     if (warnings.isEmpty()) return {};
     if (result.value(QStringLiteral("showing_previous_observations")).toBool())
         warnings.prepend(QCoreApplication::translate("Diagnostics", "Previous observations; latest request failed"));
-    warnings.append(QCoreApplication::translate("Diagnostics", "Details in Diagnostics"));
+    warnings.append(QCoreApplication::translate("Diagnostics", "Details in Computer diagnostics"));
     return warnings.join(QLatin1Char('\n'));
 }
 namespace {
@@ -346,6 +385,15 @@ QString diagnosticCheckValue(const QJsonObject& c) {
     const auto total = c.value(QStringLiteral("total")).toString().toDouble();
     const auto value = c.value(QStringLiteral("value")).toString().toDouble();
     const int state = c.value(QStringLiteral("state")).toInt();
+    using Check = proto::system_info::DiagnosticCheck;
+    if (key == QStringLiteral("antivirus_signatures")) {
+        if (state == Check::WARNING) return QCoreApplication::translate("Diagnostics", "Outdated");
+        if (state == Check::OK) return QCoreApplication::translate("Diagnostics", "Up to date");
+    }
+    if (key == QStringLiteral("windows_update_restart")) {
+        if (state == Check::WARNING) return QCoreApplication::translate("Diagnostics", "Restart required");
+        if (state == Check::OK) return QCoreApplication::translate("Diagnostics", "No restart required");
+    }
     if (key == QStringLiteral("system_disk") || key.startsWith(QStringLiteral("disk:"))) {
         if (total <= 0) return diagnosticCheckState(c.value(QStringLiteral("state")).toInt());
         return QStringLiteral("%1 (%2%)")
@@ -383,8 +431,8 @@ QString diagnosticCheckDetail(const QJsonObject& c) {
         return QCoreApplication::translate("Diagnostics", "Free: %1; total: %2. Physical free space on the volume.")
             .arg(formatBytes(c.value(QStringLiteral("value"))), formatBytes(c.value(QStringLiteral("total"))));
     }
-    if (key == QStringLiteral("antivirus_license"))
-        return QCoreApplication::translate("Diagnostics", "Windows Security Center does not provide license expiry. Unknown does not mean expired.");
+    if (key == QStringLiteral("antivirus_signatures")) return QStringLiteral("Windows Security Center");
+    if (key == QStringLiteral("windows_update_restart")) return QStringLiteral("Windows Update");
     if (key == QStringLiteral("antivirus_events"))
         return QCoreApplication::translate("Diagnostics", "A dedicated supported antivirus event channel is unavailable. Antivirus events may also be in Application.");
     if (key == QStringLiteral("shadow_copies"))
@@ -434,7 +482,14 @@ QVector<QJsonObject> diagnosticChecks(const QJsonObject& result) {
     for (const auto& p : result.value(QStringLiteral("pages")).toArray()) {
         const auto page = p.toObject();
         if (page.value(QStringLiteral("channel")).toInt() != 0) continue;
-        for (const auto& c : page.value(QStringLiteral("checks")).toArray()) checks.append(c.toObject());
+        for (const auto& c : page.value(QStringLiteral("checks")).toArray()) {
+            const auto check = c.toObject();
+            // Old Hosts always emitted an unknown license placeholder. Keep the raw JSON intact.
+            if (check.value(QStringLiteral("key")).toString() == QStringLiteral("antivirus_license") &&
+                check.value(QStringLiteral("state")).toInt() == proto::system_info::DiagnosticCheck::UNKNOWN)
+                continue;
+            checks.append(check);
+        }
     }
     return checks;
 }

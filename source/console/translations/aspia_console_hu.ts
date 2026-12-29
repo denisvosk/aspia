@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Eszközjelentés…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Számítógép-diagnosztika</translation></message>
+    <message><source>Statistics</source><translation>Statisztika</translation></message>
+    <message><source>Network resources</source><translation>Hálózati erőforrások</translation></message>
+    <message><source>Network diagnostics</source><translation>Hálózati diagnosztika</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1129,6 +1134,11 @@
     <message><source>Checked at %1</source><translation>Ellenőrizve: %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Utolsó eredmény: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Az állapot nem ellenőrizhető az útválasztón át.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Számítógép-diagnosztika</translation></message>
+    <message><source>Statistics</source><translation>Statisztika</translation></message>
+    <message><source>Network resources</source><translation>Hálózati erőforrások</translation></message>
+    <message><source>Network diagnostics</source><translation>Hálózati diagnosztika</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Eszközök → %1. A korábbi eredményeknél az eredeti gyűjtési idő látható.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1717,5 +1727,34 @@
     <message><source>History storage error. </source><translation>Előzménymentési hiba. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>A látható maximumhoz képest. Kattintson az összeshez.</translation></message>
     <message><source>Nothing found</source><translation>Nincs találat</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Teendő</translation></message>
+    <message><source>Antivirus</source><translation>Vírusvédelem</translation></message>
+    <message><source>Network diagnostics</source><translation>Hálózati diagnosztika</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Vírusdefiníciók</translation></message>
+    <message><source>Outdated</source><translation>Elavult</translation></message>
+    <message><source>Up to date</source><translation>Naprakész</translation></message>
+    <message><source>Restart required</source><translation>Újraindítás szükséges</translation></message>
+    <message><source>No restart required</source><translation>Nem kell újraindítani</translation></message>
+    <message><source>Previous data</source><translation>Korábbi adatok</translation></message>
+    <message><source>AV + restart</source><translation>Védelem + újraindítás</translation></message>
+    <message><source>Check protection</source><translation>Védelem ellenőrzése</translation></message>
+    <message><source>Signatures + restart</source><translation>Frissítés + újraindítás</translation></message>
+    <message><source>Update signatures</source><translation>Definíciók frissítése</translation></message>
+    <message><source>Restart PC</source><translation>Újraindítás</translation></message>
+    <message><source>Antivirus</source><translation>Vírusvédelem</translation></message>
+    <message><source>No data</source><translation>Nincs adat</translation></message>
+    <message><source>OK</source><translation>Rendben</translation></message>
+    <message><source>Warning</source><translation>Figyelmeztetés</translation></message>
+    <message><source>Critical</source><translation>Kritikus</translation></message>
+    <message><source>Unknown</source><translation>Ismeretlen</translation></message>
+    <message><source>Disabled</source><translation>Letiltva</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Korábbi eredmények; a legutóbbi lekérdezés sikertelen</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Részletek a Számítógép-diagnosztika lapon</translation></message>
 </context>
 </TS>

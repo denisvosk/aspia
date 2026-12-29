@@ -811,6 +811,11 @@
         <source>F5</source>
         <translation type="unfinished">F5</translation>
     </message>
+    <message><source>Equipment report...</source><translation>設備報告…</translation></message>
+    <message><source>Computer diagnostics</source><translation>電腦診斷</translation></message>
+    <message><source>Statistics</source><translation>統計資料</translation></message>
+    <message><source>Network resources</source><translation>網路資源</translation></message>
+    <message><source>Network diagnostics</source><translation>網路診斷</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1145,6 +1150,11 @@
     <message><source>Checked at %1</source><translation>檢查時間 %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>上次結果：%1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>無法透過路由器確認狀態。</translation></message>
+    <message><source>Computer diagnostics</source><translation>電腦診斷</translation></message>
+    <message><source>Statistics</source><translation>統計資料</translation></message>
+    <message><source>Network resources</source><translation>網路資源</translation></message>
+    <message><source>Network diagnostics</source><translation>網路診斷</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>工具 → %1。先前的結果會顯示原始收集時間。</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1753,5 +1763,34 @@
     <message><source>History storage error. </source><translation>儲存歷程時發生錯誤。 </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>相對於可見最大值。按一下查看總流量。</translation></message>
     <message><source>Nothing found</source><translation>找不到結果</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>建議操作</translation></message>
+    <message><source>Antivirus</source><translation>防毒軟體</translation></message>
+    <message><source>Network diagnostics</source><translation>網路診斷</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>病毒碼</translation></message>
+    <message><source>Outdated</source><translation>已過期</translation></message>
+    <message><source>Up to date</source><translation>最新</translation></message>
+    <message><source>Restart required</source><translation>需要重新啟動</translation></message>
+    <message><source>No restart required</source><translation>無需重新啟動</translation></message>
+    <message><source>Previous data</source><translation>先前資料</translation></message>
+    <message><source>AV + restart</source><translation>檢查防護並重啟</translation></message>
+    <message><source>Check protection</source><translation>檢查防護</translation></message>
+    <message><source>Signatures + restart</source><translation>更新病毒碼並重啟</translation></message>
+    <message><source>Update signatures</source><translation>更新病毒碼</translation></message>
+    <message><source>Restart PC</source><translation>重新啟動電腦</translation></message>
+    <message><source>Antivirus</source><translation>防毒軟體</translation></message>
+    <message><source>No data</source><translation>無資料</translation></message>
+    <message><source>OK</source><translation>正常</translation></message>
+    <message><source>Warning</source><translation>警告</translation></message>
+    <message><source>Critical</source><translation>嚴重</translation></message>
+    <message><source>Unknown</source><translation>未知</translation></message>
+    <message><source>Disabled</source><translation>已停用</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>上次要求失敗，顯示先前結果</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>詳見「電腦診斷」</translation></message>
 </context>
 </TS>

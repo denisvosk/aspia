@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Laiteraportti…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Tietokoneiden diagnostiikka</translation></message>
+    <message><source>Statistics</source><translation>Tilastot</translation></message>
+    <message><source>Network resources</source><translation>Verkkoresurssit</translation></message>
+    <message><source>Network diagnostics</source><translation>Verkon diagnostiikka</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1134,6 +1139,11 @@
     <message><source>Checked at %1</source><translation>Tarkistettu %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Viimeisin tulos: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Tilan tarkistus reitittimen kautta epäonnistui.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Tietokoneiden diagnostiikka</translation></message>
+    <message><source>Statistics</source><translation>Tilastot</translation></message>
+    <message><source>Network resources</source><translation>Verkkoresurssit</translation></message>
+    <message><source>Network diagnostics</source><translation>Verkon diagnostiikka</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Työkalut → %1. Vanhoissa tuloksissa näkyy alkuperäinen keräysaika.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1728,5 +1738,34 @@
     <message><source>History storage error. </source><translation>Historiatietojen tallennusvirhe. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Suhteessa näkyvään maksimiin. Näytä kokonaisliikenne napsauttamalla.</translation></message>
     <message><source>Nothing found</source><translation>Ei tuloksia</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Toimi</translation></message>
+    <message><source>Antivirus</source><translation>Virustorjunta</translation></message>
+    <message><source>Network diagnostics</source><translation>Verkon diagnostiikka</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Virustunnisteet</translation></message>
+    <message><source>Outdated</source><translation>Vanhentuneet</translation></message>
+    <message><source>Up to date</source><translation>Ajan tasalla</translation></message>
+    <message><source>Restart required</source><translation>Uudelleenkäynnistys tarvitaan</translation></message>
+    <message><source>No restart required</source><translation>Ei tarvetta käynnistää uudelleen</translation></message>
+    <message><source>Previous data</source><translation>Aiemmat tiedot</translation></message>
+    <message><source>AV + restart</source><translation>Suojaus + käynnistys</translation></message>
+    <message><source>Check protection</source><translation>Tarkista suojaus</translation></message>
+    <message><source>Signatures + restart</source><translation>Tunnisteet + käynnistys</translation></message>
+    <message><source>Update signatures</source><translation>Päivitä tunnisteet</translation></message>
+    <message><source>Restart PC</source><translation>Käynnistä uudelleen</translation></message>
+    <message><source>Antivirus</source><translation>Virustorjunta</translation></message>
+    <message><source>No data</source><translation>Ei tietoja</translation></message>
+    <message><source>OK</source><translation>OK</translation></message>
+    <message><source>Warning</source><translation>Varoitus</translation></message>
+    <message><source>Critical</source><translation>Kriittinen</translation></message>
+    <message><source>Unknown</source><translation>Tuntematon</translation></message>
+    <message><source>Disabled</source><translation>Pois käytöstä</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Aiemmat tulokset; viimeisin kysely epäonnistui</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Lisätiedot tietokoneiden diagnostiikassa</translation></message>
 </context>
 </TS>

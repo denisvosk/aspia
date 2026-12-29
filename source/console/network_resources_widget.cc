@@ -92,7 +92,7 @@ NetworkResourcesWidget::NetworkResourcesWidget(QWidget* parent):QWidget(parent) 
     buttons->addWidget(progress_);buttons->addStretch();
     stop_->setEnabled(false);layout->addWidget(controls_);
     auto* split=new QSplitter(Qt::Vertical,this);layout->addWidget(split);
-    computers_=new QTreeWidget(split);prepareTree(computers_);
+    computers_=new qt_base::FrozenColumnTree(split);prepareTree(computers_);
     computers_->setHeaderLabels({tr("Computer"),tr("ID / address"),tr("Status"),tr("Files / folders"),tr("Server / account"),tr("Last check")});
     const int widths[]={210,95,95,145,320,240};for(int i=0;i<6;++i)computers_->setColumnWidth(i,widths[i]);
     new qt_base::FrozenTreeColumn(computers_);

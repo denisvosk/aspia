@@ -149,7 +149,13 @@
     </property>
     <addaction name="action_fast_connect"/>
     <addaction name="action_router_manage"/>
+    <addaction name="separator"/>
     <addaction name="action_equipment_report"/>
+    <addaction name="action_computer_diagnostics"/>
+    <addaction name="action_statistics"/>
+    <addaction name="separator"/>
+    <addaction name="action_network_resources"/>
+    <addaction name="action_network_diagnostics"/>
    </widget>
    <addaction name="menu_file"/>
    <addaction name="menu_edit"/>
@@ -698,8 +704,48 @@
    </property>
   </action>
   <action name="action_equipment_report">
+   <property name="icon">
+    <iconset resource="../client/resources/client.qrc">
+     <normaloff>:/img/document-list.png</normaloff>:/img/document-list.png</iconset>
+   </property>
    <property name="text">
     <string>Equipment report...</string>
+   </property>
+  </action>
+  <action name="action_computer_diagnostics">
+   <property name="icon">
+    <iconset resource="../client/resources/client.qrc">
+     <normaloff>:/img/computer_info.png</normaloff>:/img/computer_info.png</iconset>
+   </property>
+   <property name="text">
+    <string>Computer diagnostics</string>
+   </property>
+  </action>
+  <action name="action_statistics">
+   <property name="icon">
+    <iconset resource="../client/resources/client.qrc">
+     <normaloff>:/img/task-manager.png</normaloff>:/img/task-manager.png</iconset>
+   </property>
+   <property name="text">
+    <string>Statistics</string>
+   </property>
+  </action>
+  <action name="action_network_resources">
+   <property name="icon">
+    <iconset resource="../client/resources/client.qrc">
+     <normaloff>:/img/folder-share.png</normaloff>:/img/folder-share.png</iconset>
+   </property>
+   <property name="text">
+    <string>Network resources</string>
+   </property>
+  </action>
+  <action name="action_network_diagnostics">
+   <property name="icon">
+    <iconset resource="../client/resources/client.qrc">
+     <normaloff>:/img/globe-network-ethernet.png</normaloff>:/img/globe-network-ethernet.png</iconset>
+   </property>
+   <property name="text">
+    <string>Network diagnostics</string>
    </property>
   </action>
  </widget>

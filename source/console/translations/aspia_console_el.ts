@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>Αναφορά εξοπλισμού…</translation></message>
+    <message><source>Computer diagnostics</source><translation>Διαγνωστικά υπολογιστών</translation></message>
+    <message><source>Statistics</source><translation>Στατιστικά</translation></message>
+    <message><source>Network resources</source><translation>Πόροι δικτύου</translation></message>
+    <message><source>Network diagnostics</source><translation>Διαγνωστικά δικτύου</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1134,6 +1139,11 @@
     <message><source>Checked at %1</source><translation>Έλεγχος: %1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>Τελευταίο αποτέλεσμα: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>Αδύνατος ο έλεγχος μέσω δρομολογητή.</translation></message>
+    <message><source>Computer diagnostics</source><translation>Διαγνωστικά υπολογιστών</translation></message>
+    <message><source>Statistics</source><translation>Στατιστικά</translation></message>
+    <message><source>Network resources</source><translation>Πόροι δικτύου</translation></message>
+    <message><source>Network diagnostics</source><translation>Διαγνωστικά δικτύου</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>Εργαλεία → %1. Τα παλαιότερα αποτελέσματα δείχνουν την αρχική ώρα συλλογής.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1728,5 +1738,34 @@
     <message><source>History storage error. </source><translation>Σφάλμα αποθήκευσης ιστορικού. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Σε σχέση με το ορατό μέγιστο. Κλικ για σύνολο.</translation></message>
     <message><source>Nothing found</source><translation>Χωρίς αποτελέσματα</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>Ενέργεια</translation></message>
+    <message><source>Antivirus</source><translation>Προστασία από ιούς</translation></message>
+    <message><source>Network diagnostics</source><translation>Διαγνωστικά δικτύου</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>Υπογραφές ιών</translation></message>
+    <message><source>Outdated</source><translation>Παρωχημένες</translation></message>
+    <message><source>Up to date</source><translation>Ενημερωμένες</translation></message>
+    <message><source>Restart required</source><translation>Απαιτείται επανεκκίνηση</translation></message>
+    <message><source>No restart required</source><translation>Δεν απαιτείται επανεκκίνηση</translation></message>
+    <message><source>Previous data</source><translation>Παλιά δεδομένα</translation></message>
+    <message><source>AV + restart</source><translation>AV + επανεκκίνηση</translation></message>
+    <message><source>Check protection</source><translation>Έλεγχος προστασίας</translation></message>
+    <message><source>Signatures + restart</source><translation>Υπογραφές + επανεκκίνηση</translation></message>
+    <message><source>Update signatures</source><translation>Ενημέρωση υπογραφών</translation></message>
+    <message><source>Restart PC</source><translation>Επανεκκίνηση</translation></message>
+    <message><source>Antivirus</source><translation>Προστασία από ιούς</translation></message>
+    <message><source>No data</source><translation>Χωρίς δεδομένα</translation></message>
+    <message><source>OK</source><translation>Εντάξει</translation></message>
+    <message><source>Warning</source><translation>Προειδοποίηση</translation></message>
+    <message><source>Critical</source><translation>Κρίσιμο</translation></message>
+    <message><source>Unknown</source><translation>Άγνωστο</translation></message>
+    <message><source>Disabled</source><translation>Απενεργοποιημένο</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>Προηγούμενα αποτελέσματα. Το τελευταίο αίτημα απέτυχε.</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>Λεπτομέρειες στα διαγνωστικά υπολογιστών</translation></message>
 </context>
 </TS>

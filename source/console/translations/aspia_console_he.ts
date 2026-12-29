@@ -795,6 +795,11 @@
         <source>Copy Computer</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Equipment report...</source><translation>דוח ציוד…</translation></message>
+    <message><source>Computer diagnostics</source><translation>אבחון מחשבים</translation></message>
+    <message><source>Statistics</source><translation>סטטיסטיקה</translation></message>
+    <message><source>Network resources</source><translation>משאבי רשת</translation></message>
+    <message><source>Network diagnostics</source><translation>אבחון רשת</translation></message>
 </context>
 <context>
     <name>FastConnectDialog</name>
@@ -1134,6 +1139,11 @@
     <message><source>Checked at %1</source><translation>נבדק ב־%1</translation></message>
     <message><source>Last result: %1 (%2)</source><translation>תוצאה אחרונה: %1 (%2)</translation></message>
     <message><source>Could not verify the status through the router.</source><translation>לא ניתן לאמת מצב דרך הנתב.</translation></message>
+    <message><source>Computer diagnostics</source><translation>אבחון מחשבים</translation></message>
+    <message><source>Statistics</source><translation>סטטיסטיקה</translation></message>
+    <message><source>Network resources</source><translation>משאבי רשת</translation></message>
+    <message><source>Network diagnostics</source><translation>אבחון רשת</translation></message>
+    <message><source>Tools &gt; %1. Older results show their original collection time.</source><translation>כלים ← %1. תוצאות ישנות מציגות את שעת האיסוף המקורית.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1728,5 +1738,34 @@
     <message><source>History storage error. </source><translation>שגיאת שמירת היסטוריה. </translation></message>
     <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>ביחס למרב המוצג. לחיצה לסך התעבורה.</translation></message>
     <message><source>Nothing found</source><translation>אין תוצאות</translation></message>
+</context>
+<context>
+    <name>console::DiagnosticWidget</name>
+    <message><source>Action</source><translation>פעולה</translation></message>
+    <message><source>Antivirus</source><translation>אנטי-וירוס</translation></message>
+    <message><source>Network diagnostics</source><translation>אבחון רשת</translation></message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message><source>Antivirus signatures</source><translation>חתימות אנטי-וירוס</translation></message>
+    <message><source>Outdated</source><translation>מיושנות</translation></message>
+    <message><source>Up to date</source><translation>עדכניות</translation></message>
+    <message><source>Restart required</source><translation>נדרשת הפעלה מחדש</translation></message>
+    <message><source>No restart required</source><translation>אין צורך בהפעלה מחדש</translation></message>
+    <message><source>Previous data</source><translation>נתונים קודמים</translation></message>
+    <message><source>AV + restart</source><translation>הגנה + אתחול</translation></message>
+    <message><source>Check protection</source><translation>בדיקת ההגנה</translation></message>
+    <message><source>Signatures + restart</source><translation>חתימות + אתחול</translation></message>
+    <message><source>Update signatures</source><translation>עדכון חתימות</translation></message>
+    <message><source>Restart PC</source><translation>הפעלה מחדש</translation></message>
+    <message><source>Antivirus</source><translation>אנטי-וירוס</translation></message>
+    <message><source>No data</source><translation>אין נתונים</translation></message>
+    <message><source>OK</source><translation>תקין</translation></message>
+    <message><source>Warning</source><translation>אזהרה</translation></message>
+    <message><source>Critical</source><translation>קריטי</translation></message>
+    <message><source>Unknown</source><translation>לא ידוע</translation></message>
+    <message><source>Disabled</source><translation>מושבת</translation></message>
+    <message><source>Previous observations; latest request failed</source><translation>תוצאות קודמות; הבקשה האחרונה נכשלה</translation></message>
+    <message><source>Details in Computer diagnostics</source><translation>פרטים באבחון מחשבים</translation></message>
 </context>
 </TS>
