@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QLabel>
 #include <QCheckBox>
+#include <QDoubleSpinBox>
+#include <QTimeEdit>
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QBrush>
@@ -62,11 +64,42 @@ TEST(ShadowCopiesWidget, AuthorizationDenialStillClearsRemoteAndLocalLists) {
         EXPECT_FALSE(button(&widget, QStringLiteral("Open in Explorer"))->isEnabled());
     }
 }
+TEST(ShadowCopiesWidget, CannotVerifyNoonAfterSaveDoesNotMeanNoTask) {
+    for (bool local : {false, true}) {
+        auto report = snapshotList(); auto* v = report.mutable_volumes(0);
+        v->set_file_system("NTFS"); v->set_schedule_known(true);
+        ShadowCopiesWidget widget(local, [&](const Request& request, auto callback) {
+            if (request.action() == Request::SET_SCHEDULE) {
+                EXPECT_EQ(request.hour(), 12u);
+                report.set_operation_completed(true);
+                v->set_schedule_known(false); v->set_native_error(0x8007000d);
+                v->set_error_code("schedule_identity");
+            }
+            callback(report, {});
+        });
+        widget.refresh();
+        for (auto* c : widget.findChildren<QCheckBox*>()) if (c->text() == QStringLiteral("Daily at")) c->setChecked(true);
+        auto* apply = button(&widget, QStringLiteral("Apply schedule")); ASSERT_NE(apply, nullptr);
+        apply->click();
+        EXPECT_FALSE(apply->isEnabled());
+        EXPECT_FALSE(button(&widget, QStringLiteral("Delete schedule"))->isEnabled());
+        QString all;
+        for (auto* label : widget.findChildren<QLabel*>()) all += label->text();
+        EXPECT_TRUE(all.contains(QStringLiteral("8007000d")));
+        EXPECT_TRUE(all.contains(QStringLiteral("could not be verified")));
+        EXPECT_FALSE(all.contains(QStringLiteral("No Aspia task")));
+        EXPECT_FALSE(all.contains(QStringLiteral("Schedule saved")));
+        v->set_schedule_known(true); v->set_schedule_present(true); v->set_schedule_enabled(true);
+        v->set_hour(12); v->clear_native_error(); v->clear_error_code(); widget.refresh();
+        EXPECT_TRUE(button(&widget, QStringLiteral("Delete schedule"))->isEnabled());
+    }
+}
 TEST(ShadowCopiesWidget, ScheduleDoesNotDependOnCreationProbeAndRepeatedSavesReuseVolume) {
     auto report = snapshotList(); auto* volume = report.mutable_volumes(0);
     volume->set_file_system("NTFS"); volume->set_schedule_known(true);
     volume->set_support_known(true); volume->set_supported(false);
     volume->set_limit_editable(true); volume->set_capacity_bytes(uint64_t(100) << 30);
+    volume->set_maximum_bytes(6345812378ull);
     int saves = 0;
     ShadowCopiesWidget widget(false, [&](const Request& request, auto callback) {
         if (request.action() == Request::SET_SCHEDULE) {
@@ -78,10 +111,21 @@ TEST(ShadowCopiesWidget, ScheduleDoesNotDependOnCreationProbeAndRepeatedSavesReu
     });
     widget.refresh();
     EXPECT_FALSE(button(&widget, QStringLiteral("Create now"))->isEnabled());
-    EXPECT_TRUE(button(&widget, QStringLiteral("Save storage limit"))->isEnabled());
-    auto* apply = button(&widget, QStringLiteral("Apply schedule")); ASSERT_TRUE(apply->isEnabled());
+    auto* saveLimit = button(&widget, QStringLiteral("Save storage limit")); ASSERT_NE(saveLimit, nullptr);
+    EXPECT_FALSE(saveLimit->isEnabled());
+    auto* limit = widget.findChild<QDoubleSpinBox*>(); ASSERT_NE(limit, nullptr);
+    const double displayed = limit->value();
+    limit->setValue(displayed + 1); EXPECT_TRUE(saveLimit->isEnabled());
+    limit->setValue(displayed); EXPECT_FALSE(saveLimit->isEnabled());
+    auto* apply = button(&widget, QStringLiteral("Apply schedule")); ASSERT_FALSE(apply->isEnabled());
     for(auto* checkbox : widget.findChildren<QCheckBox*>()) if(checkbox->text() == QStringLiteral("Daily at")) checkbox->setChecked(true);
-    apply->click(); apply->click(); EXPECT_EQ(saves, 2);
+    ASSERT_TRUE(apply->isEnabled()); apply->click(); EXPECT_EQ(saves, 1);
+    EXPECT_FALSE(apply->isEnabled());
+    auto* time = widget.findChild<QTimeEdit*>(); ASSERT_NE(time, nullptr);
+    time->setTime(QTime(13, 5));
+    ASSERT_TRUE(apply->isEnabled()); apply->click(); EXPECT_EQ(saves, 2);
+    EXPECT_EQ(volume->hour(), 13u); EXPECT_EQ(volume->minute(), 5u);
+    EXPECT_FALSE(saveLimit->isEnabled());
     EXPECT_TRUE(button(&widget, QStringLiteral("Delete schedule"))->isEnabled());
 }
 TEST(ShadowCopiesWidget, OnlyPersistedAspiaOriginsAreBlueIncludingAfterRefresh) {

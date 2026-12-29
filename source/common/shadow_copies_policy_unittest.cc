@@ -6,6 +6,17 @@ namespace {
 constexpr char kVolume[] = "{01234567-89ab-cdef-0123-456789abcdef}";
 using R = proto::system_info::ShadowCopiesRequest;
 }
+TEST(ShadowSchedule, TaskSchedulerRewritesUriButCannotChangeVolumeOrOwner) {
+    const std::wstring id = L"{01234567-89ab-cdef-0123-456789abcdef}";
+    const auto actual = L"\\Aspia\\ShadowCopies\\" + id;
+    const auto old = L"aspia://shadow-copies/v1/" + id.substr(1,36);
+    EXPECT_TRUE(taskIdentity(id, actual, actual, L"Aspia+", kTaskDescription));
+    EXPECT_TRUE(taskIdentity(id, actual, old, L"Aspia+", kTaskDescription));
+    EXPECT_FALSE(taskIdentity(id, actual, old + L"x", L"Aspia+", kTaskDescription));
+    EXPECT_FALSE(taskIdentity(id, actual, actual, L"Other", kTaskDescription));
+    EXPECT_FALSE(taskIdentity(id, actual, actual, L"Aspia+", L"Another task"));
+    EXPECT_FALSE(taskIdentity(id, L"\\Other\\" + id, actual, L"Aspia+", kTaskDescription));
+}
 TEST(ShadowCopiesPolicy, BrowseLinksOnlyAcceptAspiaNamesAndExactVssTargets) {
     EXPECT_TRUE(browseLinkName(kVolume));
     EXPECT_TRUE(browseLinkName("D_2026-12-28_03-08-36_aaebed4d"));
@@ -48,6 +59,9 @@ TEST(ShadowCopiesPolicy, ScheduleTimesAndHelperRoundTripAreBounded) {
     EXPECT_FALSE(decode(std::string(kMaxRequestBytes * 2 + 2, '0'), &decoded));
     unsigned hour = 0, minute = 0;
     EXPECT_TRUE(dailyTime("2000-01-01T09:05:00", &hour, &minute)); EXPECT_EQ(hour, 9u); EXPECT_EQ(minute, 5u);
+    EXPECT_TRUE(dailyTime("2000-01-01T12:00:00.0000000", &hour, &minute)); EXPECT_EQ(hour, 12u);
+    EXPECT_FALSE(dailyTime("2000-01-01T12:00:00.001", &hour, &minute));
+    EXPECT_FALSE(dailyTime("2000-01-01T12:00:00.000Z", &hour, &minute));
     EXPECT_FALSE(dailyTime("2000-01-01T24:00:00", &hour, &minute));
     EXPECT_FALSE(dailyTime("2000-01-01T09:05:00;cmd", &hour, &minute));
 }

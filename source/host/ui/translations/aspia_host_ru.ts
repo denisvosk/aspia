@@ -594,7 +594,7 @@
 </context>
 <context>
     <name>host::ConfigDialog</name>
-    <message><source>Network applications: catalog and selected tracks</source><translation>Сетевые программы: каталог и запись выбранных дорожек</translation></message>
+    <message><source>Allow Console to manage application tracks</source><translation>Разрешить консоли управлять записью дорожек приложений</translation></message>
     <message><source>Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents.</source><translation>Администраторы Router смогут видеть пути EXE, PID, SHA-256, объёмы трафика и выбирать программы для записи. Без содержимого пакетов.</translation></message>
     <message>
         <location filename="../config_dialog.cc" line="414"/>
@@ -905,7 +905,7 @@
     <message><source>Warn if free space is below:</source><translation>Свободного места меньше:</translation></message>
     <message><source>Warn if shadow copy is older than:</source><translation>Теневая копия старше:</translation></message>
     <message><source>Event history: up to 35 days, subject to Windows retention.</source><translation>История: до 35 дней, если события сохранены в Windows.</translation></message>
-    <message><source>Record traffic for remote access tools</source><translation>Записывать трафик программ удалённого доступа</translation></message>
+    <message><source>Remote access totals in the Host diagnostic log</source><translation>Сводка по удалённым программам в журнале диагностики Host</translation></message>
     <message><source>Host log: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer and Kontur. Activity is not proof of a remote session.</source><translation>Журнал Host: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer и Контур. Обмен данными не доказывает наличие сеанса.</translation></message>
     <message><source>Measure LAN and Internet traffic (ETW)</source><translation>Учитывать трафик локальной сети и интернета (ETW)</translation></message>
     <message><source>Stores byte totals only. Other private subnets are counted separately.</source><translation>Сохраняются только объёмы трафика. Другие частные подсети учитываются отдельно.</translation></message>
@@ -1242,6 +1242,13 @@ Windows error %1: %2</source><translation>
     <message><source>Partial data</source><translation>Неполные данные</translation></message>
     <message><source>Refresh</source><translation>Обновить</translation></message>
     <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>. Changes locked. Check Task Scheduler as administrator: %1</source><translation>. Изменения заблокированы. Проверьте в планировщике от имени администратора: %1</translation></message>
+    <message><source>The schedule change could not be verified. Refresh before trying again.</source><translation>Не удалось подтвердить изменение расписания. Перед повтором нажмите «Обновить».</translation></message>
+    <message><source>Snapshot opened read-only via local link. @GMT unavailable (%1, Windows error %2).</source><translation>Копия открыта для чтения по локальной ссылке. @GMT недоступен (%1, ошибка Windows %2).</translation></message>
+    <message><source>Windows error %1 at %2</source><translation>Ошибка Windows %1 на этапе %2</translation></message>
+    <message><source>Not verified</source><translation>Не проверено</translation></message>
+    <message><source>No task</source><translation>Нет задания</translation></message>
+    <message><source>Aspia task disabled. Enable it again or delete the schedule. Snapshots will be kept.</source><translation>Задание Aspia отключено. Его можно включить или удалить. Существующие копии сохранятся.</translation></message>
     <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
     <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
     <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>
@@ -1327,6 +1334,13 @@ Windows error %1: %2</source><translation>
     <message><source>Partial data</source><translation>Неполные данные</translation></message>
     <message><source>Refresh</source><translation>Обновить</translation></message>
     <message><source>Refresh returned partial data</source><translation>Обновлены не все сведения</translation></message>
+    <message><source>. Changes locked. Check Task Scheduler as administrator: %1</source><translation>. Изменения заблокированы. Проверьте в планировщике от имени администратора: %1</translation></message>
+    <message><source>The schedule change could not be verified. Refresh before trying again.</source><translation>Не удалось подтвердить изменение расписания. Перед повтором нажмите «Обновить».</translation></message>
+    <message><source>Snapshot opened read-only via local link. @GMT unavailable (%1, Windows error %2).</source><translation>Копия открыта для чтения по локальной ссылке. @GMT недоступен (%1, ошибка Windows %2).</translation></message>
+    <message><source>Windows error %1 at %2</source><translation>Ошибка Windows %1 на этапе %2</translation></message>
+    <message><source>Not verified</source><translation>Не проверено</translation></message>
+    <message><source>No task</source><translation>Нет задания</translation></message>
+    <message><source>Aspia task disabled. Enable it again or delete the schedule. Snapshots will be kept.</source><translation>Задание Aspia отключено. Его можно включить или удалить. Существующие копии сохранятся.</translation></message>
     <message><source>Schedule could not be read (0x%1)</source><translation>Не удалось прочитать расписание (0x%1)</translation></message>
     <message><source>Schedule saved</source><translation>Расписание сохранено</translation></message>
     <message><source>Shadow copies are unavailable</source><translation>Теневые копии недоступны</translation></message>

@@ -7,14 +7,14 @@
 #include <QDateTime>
 #include <QSet>
 #include <QSettings>
+#include "console/program_pool.h"
 #include <algorithm>
 namespace console {
 using Report=proto::system_info::MonitoringReport;
 MonitoringController::MonitoringController(QObject* parent):QObject(parent) {
-    const QSettings settings;
-    const auto key=QStringLiteral("Monitoring/NetworkWatch1");
-    watch_configured_=settings.contains(key);
-    if(watch_configured_)rules_=settings.value(key).toStringList();
+    connect(&program_timer_,&QTimer::timeout,this,[this](){
+        if(!programsPending())pollPrograms(catalog_open_);
+    });
     history_from_=QDateTime::currentSecsSinceEpoch()-86400;
     connect(&refresh_timer_,&QTimer::timeout,this,[this](){if(enabled_)refresh(false);});
     connect(&history_timer_,&QTimer::timeout,this,[this](){if(history_enabled_)refresh(true);});
@@ -46,7 +46,7 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         }
         if(identityChanged) {
             auto cached=entries_.find(a.key);
-            if(cached!=entries_.end()){cached->authorized=false;cached->catalog.reset();invalidated.insert(a.key);}
+            if(cached!=entries_.end()){cached->authorized=false;invalidated.insert(a.key);}
         }
         if(identityChanged||i>=targets_.size()||a.key!=targets_[i].key)changed=true;
     }
@@ -54,11 +54,7 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         const auto it=entries_.find(target.key);
         if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target)){entries_.erase(it);invalidated.insert(target.key);}
     }
-    if(changed){
-        cancelAllRequests();
-        for(auto it=entries_.begin();it!=entries_.end();++it)
-            if(!seen.contains(it.key()))it->catalog.reset();
-    }
+    if(changed)cancelAllRequests();
     targets_=std::move(unique);
     for(const auto& key:invalidated)emit resultChanged(key);
     if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
@@ -103,6 +99,7 @@ void MonitoringController::refresh(bool history) {
 }
 void MonitoringController::stop() {
     enabled_=history_enabled_=false;
+    program_timer_.stop();cancelPrograms();
     refresh_timer_.stop();history_timer_.stop();cancelAllRequests();emit pollingChanged();
 }
 void MonitoringController::cancelAllRequests() {
@@ -221,36 +218,187 @@ QString MonitoringController::failure(Report::Status state) {
     case Report::BUSY:return tr("Host is busy; try the next refresh");
     default:return tr("No monitoring data");}
 }
-void MonitoringController::showCatalog(bool on){
-    if(catalog_open_==on)return;
-    catalog_open_=on;
-    if(on)refresh(true);
+void MonitoringController::setProgramDirectory(QVector<InventoryTarget> targets,const QString& book) {
+    const QString watch_key=programs::watchKey(book,targets);
+    const bool changed_book=watch_key_!=watch_key;
+    bool changed=changed_book;
+    QMap<QString,ProgramEntry> next;
+    for(auto& target:targets){
+        const auto key=target.key;
+        if(key.isEmpty() || next.contains(key))continue;
+        auto old=directory_.constFind(key);
+        auto& entry=next[key];
+        if(!changed_book && old!=directory_.cend() && programs::sameAccess(target.config,old->target.config)){
+            entry=old.value();
+            if(target.online_state<0)target.online_state=old->target.online_state;
+        }else changed=true;
+        entry.target=std::move(target);
+    }
+    changed|=next.size()!=directory_.size();
+    if(changed)cancelPrograms();
+    directory_.swap(next);
+    if(changed_book){
+        watch_key_=watch_key;
+        const QSettings settings;
+        watch_configured_=!watch_key_.isEmpty() && settings.contains(watch_key_);
+        rules_=watch_configured_?settings.value(watch_key_).toStringList():QStringList();
+        proto::system_info::NetworkWatch check;
+        if(!programs::encodeRules(rules_,&check)){rules_.clear();watch_configured_=false;}
+        emit watchChanged();
+    }
+    if(changed){
+        updateProgramTimer();
+        if(catalog_open_ || watch_configured_)pollPrograms(catalog_open_);
+    }
+    emit catalogChanged();
 }
-const proto::system_info::NetworkCatalog* MonitoringController::catalog(const QString& key) const {
-    auto it=entries_.constFind(key);
-    if(it==entries_.cend() || !it->authorized)return nullptr;
-    return it->catalog.get();
-}
-void MonitoringController::setWatch(const QStringList& rules){
-    rules_=rules;watch_configured_=true;
-    QSettings().setValue(QStringLiteral("Monitoring/NetworkWatch1"),rules_);
-    refresh(true);
-}
-void MonitoringController::preparePrograms(proto::system_info::MonitoringRequest& query,bool first) const {
-    query.set_want_tracks(query.history() || catalog_open_);
-    if(!first)return;
-    query.set_want_catalog(catalog_open_ && query.history());
-    if(!watch_configured_)return;
-    auto* watch=query.mutable_watch();
-    for(const auto& rule:rules_){
-        if(rule.size()==2 && rule[0]==QLatin1Char('F')){
-            int n=rule.mid(1).toInt();
-            if(n>=1 && n<=6)watch->set_families(watch->families()|(1u<<(n-1)));
-        }else if(watch->sha256_size()<48 && monitoring_archive_detail::validHex(rule,64)){
-            watch->add_sha256(QByteArray::fromHex(rule.toLatin1()).toStdString());
-        }
+void MonitoringController::programEndpointStatus(const QString& key,int online){
+    auto it=directory_.find(key);
+    if(it==directory_.end() || it->target.online_state==online)return;
+    const int previous=it->target.online_state;
+    it->target.online_state=online;
+    if(!online){
+        it->stale=true;it->applied=false;
+        emit catalogChanged();
+    }else if(online==1 && (previous==0 || it->stale) && program_timer_.isActive() &&
+             !program_requests_.contains(key) && !program_queue_.contains(key)){
+        if(!programsPending())program_snapshot_=catalog_open_;
+        program_queue_.enqueue(key);
+        pumpPrograms();
     }
 }
+void MonitoringController::updateProgramTimer(){
+    if(directory_.isEmpty() || (!catalog_open_ && !watch_configured_)){program_timer_.stop();return;}
+    program_timer_.start(catalog_open_?90000:300000);
+}
+void MonitoringController::showCatalog(bool on){
+    if(catalog_open_==on)return;
+    catalog_open_=on;updateProgramTimer();
+    if(on)refreshCatalog();
+    else if(!watch_configured_)cancelPrograms();
+}
+void MonitoringController::refreshCatalog(){
+    if(programsPending()){program_refresh_due_=true;return;}
+    pollPrograms(true);
+}
+int MonitoringController::programsPending()const{return program_queue_.size()+program_requests_.size();}
+QVector<MonitoringController::ProgramHost> MonitoringController::programHosts()const{
+    QVector<ProgramHost> out;
+    for(const auto& entry:directory_)
+        out.append(ProgramHost{entry.target.key,entry.target.name,entry.applied,entry.stale});
+    return out;
+}
+const proto::system_info::NetworkCatalog* MonitoringController::catalog(const QString& key)const{
+    auto it=directory_.constFind(key);
+    return it==directory_.cend()?nullptr:it->snapshot.get();
+}
+bool MonitoringController::setWatch(QStringList rules){
+    rules.removeDuplicates();rules.sort();
+    proto::system_info::NetworkWatch check;
+    if(directory_.isEmpty() || !programs::encodeRules(rules,&check))return false;
+    if(!watch_key_.isEmpty()){
+        QSettings settings;
+        settings.setValue(watch_key_,rules);settings.sync();
+        if(settings.status()!=QSettings::NoError)return false;
+    }
+    cancelPrograms();
+    rules_=std::move(rules);watch_configured_=true;
+    for(auto& entry:directory_)entry.applied=false;
+    emit watchChanged();updateProgramTimer();pollPrograms(true);
+    return true;
+}
+void MonitoringController::cancelPrograms(){
+    const auto old=program_requests_;
+    program_requests_.clear();program_queue_.clear();program_refresh_due_=false;
+    for(const auto& poll:old)if(poll.request){poll.request->close();poll.request->deleteLater();}
+}
+void MonitoringController::revokeProgram(const InventoryTarget& target){
+    auto it=directory_.find(target.key);
+    if(it==directory_.end() || !programs::sameAccess(it->target.config,target.config))return;
+    it->snapshot.reset();it->applied=false;it->stale=true;
+    const auto poll=program_requests_.take(target.key);
+    if(poll.request){poll.request->close();poll.request->deleteLater();}
+    program_queue_.removeAll(target.key);
+    emit catalogChanged();
+    QTimer::singleShot(0,this,[this](){pumpPrograms();});
+}
+void MonitoringController::pollPrograms(bool snapshot){
+    if(programsPending() || (!snapshot && !watch_configured_))return;
+    program_snapshot_=snapshot;
+    // A non-visible group's presence flag can be stale. Retry unconfirmed
+    // machines even without an online notification from the current group.
+    for(const auto& entry:directory_)
+        if(snapshot || !entry.applied)program_queue_.enqueue(entry.target.key);
+    pumpPrograms();
+}
+void MonitoringController::pumpPrograms(){
+    // Separate small requests so history pagination and group changes do not
+    // restart a book-wide sweep. No simultaneous catalog requests for one PC.
+    while(!program_queue_.isEmpty() && program_requests_.size()<2){
+        const auto key=program_queue_.dequeue();
+        auto entry=directory_.find(key);
+        if(entry==directory_.end() || program_requests_.contains(key))continue;
+        const bool known=entry->snapshot && entry->snapshot->supports_name_keys();
+        const bool send=watch_configured_ && known && !entry->applied;
+        const bool fetch=program_snapshot_ || !known || !send;
+        proto::system_info::MonitoringRequest query;
+        query.set_want_catalog(fetch);
+        if(send && !programs::encodeRules(rules_,query.mutable_watch()))continue;
+        const auto serial=++program_serial_;
+        auto* request=new MonitoringRequest(entry->target.config,query,
+            [this,key,serial,fetch,send](const Report& report,const QString& error){
+                auto active=program_requests_.find(key);
+                if(active==program_requests_.end() || active->serial!=serial)return;
+                auto request=active->request;
+                program_requests_.erase(active);
+                if(request){request->close();request->deleteLater();}
+                auto it=directory_.find(key);
+                if(it==directory_.end())return;
+                const bool ok=error.isEmpty() && report.status()==Report::SUCCESS;
+                if(!ok || !report.has_catalog() || !report.catalog().enabled() ||
+                   !report.catalog().supports_name_keys())it->applied=false;
+                it->stale=!ok;
+                if(report.status()==Report::ACCESS_DENIED){
+                    it->snapshot.reset();
+                    // A denied catalog read also invalidates previously cached statistics.
+                    const auto scope=archiveScope(it->target);
+                    restored_.remove(scope);
+                    if(archive_ && !archive_->revoke(scope))archive_available_=false;
+                    auto current=entries_.find(key);
+                    if(current!=entries_.end() && current->scope==scope){
+                        current.value()=Entry();current->scope=scope;
+                        current->error=error.isEmpty()?failure(report.status()):error;
+                        current->latest.set_status(report.status());
+                        emit resultChanged(key);
+                    }
+                }else if(ok){
+                    if(!report.has_catalog())it->snapshot.reset();
+                    else{
+                        const auto& cat=report.catalog();
+                        if(fetch || !cat.enabled()){
+                            auto fresh=std::make_shared<proto::system_info::NetworkCatalog>(cat);
+                            if(it->snapshot)programs::remember(*fresh,*it->snapshot);
+                            it->snapshot=std::move(fresh);
+                        }
+                        if(send)it->applied=cat.supports_name_keys() && cat.enabled() &&
+                            cat.watch_applied() && cat.watch_saved();
+                        if(!send && watch_configured_ && !it->applied && cat.enabled() && cat.supports_name_keys())
+                            program_queue_.prepend(key);
+                    }
+                }
+                emit catalogChanged();
+                QTimer::singleShot(150,this,[this](){pumpPrograms();});
+            },this);
+        program_requests_.insert(key,ProgramPoll{request,serial});
+        request->begin();
+    }
+    if(!programsPending() && program_refresh_due_){
+        program_refresh_due_=false;
+        if(catalog_open_)pollPrograms(true);
+    }
+    emit catalogChanged();
+}
+
 void MonitoringController::pump() {
     if(!pending_.isEmpty()&&running_.size()<2) {
         auto work=std::make_shared<Work>();work->target=pending_.dequeue();work->history=cycle_history_;
@@ -268,7 +416,7 @@ void MonitoringController::pump() {
         proto::system_info::MonitoringRequest query;
         query.set_history(work->history);query.set_journal_id(entry.journal.toStdString());
         query.set_after_seq(entry.cursor);query.set_from_utc(history_from_);query.set_limit(256);
-        preparePrograms(query,true);
+        query.set_want_tracks(work->history);
         work->previous_cursor=entry.cursor;
         work->request=new MonitoringRequest(work->target.config,query,
             [this,work](const Report& report,const QString& error){received(work,report,error);},this);
@@ -283,7 +431,7 @@ void MonitoringController::next(const std::shared_ptr<Work>& work) {
     proto::system_info::MonitoringRequest query;query.set_history(work->history);
     query.set_journal_id(entry.journal.toStdString());query.set_after_seq(entry.cursor);
     query.set_from_utc(history_from_);query.set_limit(256);work->previous_cursor=entry.cursor;
-    preparePrograms(query,work->pages==0);
+    query.set_want_tracks(work->history);
     work->request->readNext(query);
 }
 void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& incoming,const QString& error) {
@@ -296,6 +444,7 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
     if(!error.isEmpty()||report.status()!=Report::SUCCESS) {
         entry.error=error.isEmpty()?failure(report.status()):error;
         if(report.status()==Report::ACCESS_DENIED){
+            revokeProgram(work->target);
             const QString scope=archiveScope(work->target);restored_.remove(scope);
             if(archive_&&!archive_->revoke(scope))archive_available_=false;
             entry=Entry();entry.scope=scope;entry.error=error.isEmpty()?failure(report.status()):error;
@@ -332,15 +481,7 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         entry.since_receipt.invalidate();
     }
     // Do not persist paths or PID in the Console archive or the Computers model.
-    if(report.has_catalog()){
-        if(!report.catalog().enabled() || (catalog_open_ && work->history && !work->pages)){
-            entry.catalog=std::make_shared<proto::system_info::NetworkCatalog>();
-            entry.catalog->Swap(report.mutable_catalog());
-        }
-        report.clear_catalog();
-    }else if(catalog_open_ && work->history && !work->pages){
-        entry.catalog.reset();
-    }
+    report.clear_catalog();
     entry.latest=report;entry.latest.clear_records();
     const auto journal=QString::fromStdString(report.journal_id());
     if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {

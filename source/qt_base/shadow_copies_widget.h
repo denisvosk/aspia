@@ -36,6 +36,7 @@ private:
     QTreeWidget* volumes_ = nullptr;
     QTreeWidget* snapshots_ = nullptr;
     QCheckBox* catch_up_ = nullptr;
+    double displayed_limit_ = 0;
     QDoubleSpinBox* limit_ = nullptr;
     QComboBox* limit_unit_ = nullptr;
     QPushButton* save_limit_ = nullptr;

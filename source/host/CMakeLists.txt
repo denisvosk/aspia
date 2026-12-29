@@ -25,6 +25,7 @@ list(APPEND SOURCE_HOST_CORE
     traffic_split.h
     meter_history.h
     traffic_tools_win.h
+    program_watch.h
     traffic_processes.h
     traffic_identity_win.h
     monitor_storage_win.cc

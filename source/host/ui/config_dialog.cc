@@ -86,12 +86,12 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     traffic_split_->setToolTip(tr("Stores byte totals only. Other private subnets are counted separately."));
     diagnostic_layout->addWidget(traffic_split_);
     connect(traffic_split_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
-    traffic_tools_ = new QCheckBox(tr("Record traffic for remote access tools"), diagnostics_page);
+    traffic_tools_ = new QCheckBox(tr("Remote access totals in the Host diagnostic log"), diagnostics_page);
     traffic_tools_->setToolTip(tr("Host log: AnyDesk, RustDesk, RuDesktop, RuDesk, TeamViewer and Kontur. Activity is not proof of a remote session."));
     diagnostic_layout->addWidget(traffic_tools_);
     connect(traffic_split_, &QCheckBox::toggled, traffic_tools_, &QWidget::setEnabled);
     connect(traffic_tools_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
-    traffic_catalog_ = new QCheckBox(tr("Network applications: catalog and selected tracks"), diagnostics_page);
+    traffic_catalog_ = new QCheckBox(tr("Allow Console to manage application tracks"), diagnostics_page);
     traffic_catalog_->setToolTip(tr("Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents."));
     diagnostic_layout->addWidget(traffic_catalog_);
     connect(traffic_split_, &QCheckBox::toggled, traffic_catalog_, &QWidget::setEnabled);

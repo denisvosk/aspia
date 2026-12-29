@@ -34,6 +34,24 @@ TEST(MonitoringModel, CatalogMergesCopiesByFullDigestAcrossHostsOnly) {
     EXPECT_EQ(group.received,200u);EXPECT_EQ(group.sent,110u);
     EXPECT_EQ(group.aliases.size(),2);
 }
+TEST(MonitoringModel, DifferentBuildsAndRenamesStillHaveOneApplicationRule) {
+    programs::Builds builds;
+    proto::system_info::NetworkCatalog catalog;
+    auto* a=catalog.add_images();a->set_sha256(std::string(32,'a'));
+    a->set_path("C:\\a\\1.exe");a->set_original_exe("Something.EXE");
+    auto* b=catalog.add_images();b->set_sha256(std::string(32,'b'));
+    b->set_path("C:\\b\\something.exe");
+    programs::merge(builds,QStringLiteral("PC"),QStringLiteral("PC"),catalog);
+    ASSERT_EQ(builds.size(),2);
+    const auto first=programs::group(builds.first(),builds.firstKey());
+    const auto second=programs::group(builds.last(),builds.lastKey());
+    EXPECT_TRUE(first.selectable);EXPECT_EQ(first.key,second.key);
+    builds.first().tool=1;builds.last().tool=1;
+    EXPECT_EQ(programs::group(builds.first(),builds.firstKey()).key,QStringLiteral("F1"));
+    EXPECT_EQ(programs::group(builds.last(),builds.lastKey()).key,QStringLiteral("F1"));
+    builds.first().conflict=true;
+    EXPECT_FALSE(programs::group(builds.first(),builds.firstKey()).selectable);
+}
 TEST(MonitoringModel, PidReuseAndSelectedTracksAreBounded) {
     host::traffic::PidWindow batch;
     batch.observe(4100,90,8,false);batch.observe(4100,101,21,true);

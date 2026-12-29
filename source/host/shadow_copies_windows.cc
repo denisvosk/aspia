@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/shadow_copies_windows.h"
+#include "common/shadow_task_identity.h"
 #include "build/build_config.h"
 #if defined(OS_WIN)
 #include "host/shadow_copies_acl.h"
@@ -159,7 +160,18 @@ std::wstring installedServicePath() {
     return equal(path, expected) ? expected : std::wstring();
 }
 #define SHADOW_TRY(expression) do { hr = (expression); if (FAILED(hr)) return hr; } while (false)
+using policy::kTaskDescription;
+bool isLocalSystem(const std::wstring& user) {
+    if (equal(user, L"SYSTEM") || equal(user, L"S-1-5-18")) return true;
+    // Compare only to the local, well-known SID's localized spelling.
+    BYTE sid[SECURITY_MAX_SID_SIZE]{}; DWORD size = sizeof(sid);
+    wchar_t name[256]{}, domain[256]{}; DWORD n = 256, d = 256; SID_NAME_USE use{};
+    if (!CreateWellKnownSid(WinLocalSystemSid, nullptr, sid, &size) ||
+        !LookupAccountSidW(nullptr, sid, name, &n, domain, &d, &use)) return false;
+    return equal(user, name) || equal(user, std::wstring(domain) + L"\\" + name);
+}
 struct Scheduler {
+    const char* stage = "schedule_unavailable";
     ComPtr<ITaskService> service;
     ComPtr<ITaskFolder> folder;
     std::wstring executable;
@@ -185,21 +197,32 @@ struct Scheduler {
     }
     HRESULT ownTask(const std::string& id, ComPtr<IRegisteredTask>* registered, ComPtr<ITaskDefinition>* definition,
         unsigned* hour, unsigned* minute) {
+        stage = "schedule_unavailable";
         if (FAILED(initialization)) return initialization;
         if (!folder) return S_FALSE;
         HRESULT hr = folder->GetTask(Bstr(wide(id)), registered->GetAddressOf());
         if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) return S_FALSE;
         if (FAILED(hr)) return hr;
+        stage = "schedule_identity";
         SHADOW_TRY((*registered)->get_Definition(definition->GetAddressOf()));
         ComPtr<IRegistrationInfo> registration; Bstr uri;
         SHADOW_TRY((*definition)->get_RegistrationInfo(registration.GetAddressOf()));
         SHADOW_TRY(registration->get_URI(uri.out()));
-        if (uri.str() != L"aspia://shadow-copies/v1/" + wide(id.substr(1, 36))) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        // The Scheduler may store the task's folder path in RegistrationInfo.URI.
+        // Verify the full marker and action even when the legacy URI is normalized.
+        Bstr author, description, actual;
+        SHADOW_TRY(registration->get_Author(author.out()));
+        SHADOW_TRY(registration->get_Description(description.out()));
+        SHADOW_TRY((*registered)->get_Path(actual.out()));
+        if (!policy::taskIdentity(wide(id), actual.str(), uri.str(), author.str(), description.str()))
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        stage = "schedule_account";
         ComPtr<IPrincipal> principal; Bstr user; TASK_LOGON_TYPE logon;
         SHADOW_TRY((*definition)->get_Principal(principal.GetAddressOf()));
         SHADOW_TRY(principal->get_UserId(user.out())); SHADOW_TRY(principal->get_LogonType(&logon));
-        if ((!equal(user.str(), L"SYSTEM") && !equal(user.str(), L"S-1-5-18")) || logon != TASK_LOGON_SERVICE_ACCOUNT)
+        if (!isLocalSystem(user.str()) || logon != TASK_LOGON_SERVICE_ACCOUNT)
             return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        stage = "schedule_action";
         ComPtr<IActionCollection> actions; LONG count = 0;
         SHADOW_TRY((*definition)->get_Actions(actions.GetAddressOf())); SHADOW_TRY(actions->get_Count(&count));
         if (count != 1) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
@@ -207,6 +230,7 @@ struct Scheduler {
         SHADOW_TRY(actions->get_Item(1, action.GetAddressOf())); SHADOW_TRY(action.As(&exec));
         SHADOW_TRY(exec->get_Path(path.out())); SHADOW_TRY(exec->get_Arguments(arguments.out()));
         if (!equal(path.str(), executable) || arguments.str() != L"--shadow-copy-create=" + wide(id)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        stage = "schedule_trigger";
         ComPtr<ITriggerCollection> triggers; ComPtr<ITrigger> trigger; ComPtr<IDailyTrigger> daily;
         SHADOW_TRY((*definition)->get_Triggers(triggers.GetAddressOf())); SHADOW_TRY(triggers->get_Count(&count));
         if (count != 1) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
@@ -227,19 +251,26 @@ struct Scheduler {
     void read(ShadowCopyVolume* volume) {
         ComPtr<IRegisteredTask> task; ComPtr<ITaskDefinition> definition; unsigned hour = 0, minute = 0;
         const HRESULT hr = ownTask(volume->id(), &task, &definition, &hour, &minute);
-        if (FAILED(hr)) { volume->set_error_code("schedule_unavailable"); volume->set_native_error(static_cast<uint32_t>(hr)); return; }
+        const auto fail = [&](HRESULT error) {
+            volume->set_error_code(stage);
+            volume->set_native_error(static_cast<uint32_t>(error));
+        };
+        if (FAILED(hr)) return fail(hr);
+        if (hr == S_FALSE) { volume->set_schedule_known(true); return; }
+        stage = "schedule_settings";
+        VARIANT_BOOL enabled = VARIANT_FALSE, catch_up = VARIANT_FALSE;
+        ComPtr<ITaskSettings> settings;
+        HRESULT result_hr = task->get_Enabled(&enabled);
+        if (SUCCEEDED(result_hr)) result_hr = definition->get_Settings(settings.GetAddressOf());
+        if (SUCCEEDED(result_hr)) result_hr = settings->get_StartWhenAvailable(&catch_up);
+        if (FAILED(result_hr)) return fail(result_hr);
         volume->set_schedule_known(true);
-        if (hr == S_FALSE) return;
-        VARIANT_BOOL enabled = VARIANT_FALSE;
-        if (FAILED(task->get_Enabled(&enabled))) { volume->set_schedule_known(false); return; }
+        volume->set_catch_up(catch_up != VARIANT_FALSE);
         volume->set_schedule_present(true); volume->set_schedule_enabled(enabled != VARIANT_FALSE);
         volume->set_hour(hour); volume->set_minute(minute);
         DATE date = 0;
         if (SUCCEEDED(task->get_NextRunTime(&date))) volume->set_next_run_local(taskDate(date));
         if (SUCCEEDED(task->get_LastRunTime(&date))) volume->set_last_run_local(taskDate(date));
-        ComPtr<ITaskSettings> settings; VARIANT_BOOL catch_up = VARIANT_FALSE;
-        if (SUCCEEDED(definition->get_Settings(settings.GetAddressOf())) && SUCCEEDED(settings->get_StartWhenAvailable(&catch_up)))
-            volume->set_catch_up(catch_up != VARIANT_FALSE);
         LONG result = 0;
         if (SUCCEEDED(task->get_LastTaskResult(&result))) { volume->set_schedule_last_result_known(true); volume->set_schedule_last_result(static_cast<uint32_t>(result)); }
     }
@@ -255,8 +286,8 @@ struct Scheduler {
         ComPtr<ITaskDefinition> task; SHADOW_TRY(service->NewTask(0, task.GetAddressOf()));
         ComPtr<IRegistrationInfo> registration; SHADOW_TRY(task->get_RegistrationInfo(registration.GetAddressOf()));
         SHADOW_TRY(registration->put_Author(Bstr(L"Aspia+")));
-        SHADOW_TRY(registration->put_URI(Bstr(L"aspia://shadow-copies/v1/" + wide(id.substr(1, 36)))));
-        SHADOW_TRY(registration->put_Description(Bstr(L"Aspia daily volume shadow copy. Disabling preserves existing copies.")));
+        SHADOW_TRY(registration->put_URI(Bstr(policy::taskPath(wide(id)))));
+        SHADOW_TRY(registration->put_Description(Bstr(kTaskDescription)));
         ComPtr<IPrincipal> principal; SHADOW_TRY(task->get_Principal(principal.GetAddressOf()));
         SHADOW_TRY(principal->put_UserId(Bstr(L"SYSTEM"))); SHADOW_TRY(principal->put_LogonType(TASK_LOGON_SERVICE_ACCOUNT));
         SHADOW_TRY(principal->put_RunLevel(TASK_RUNLEVEL_HIGHEST));
@@ -275,7 +306,7 @@ struct Scheduler {
         SHADOW_TRY(exec->put_Arguments(Bstr(L"--shadow-copy-create=" + wide(id))));
         SHADOW_TRY(exec->put_WorkingDirectory(Bstr(std::filesystem::path(executable).parent_path().native())));
         ComPtr<IRegisteredTask> registered;
-        return folder->RegisterTaskDefinition(Bstr(wide(id)), task.Get(), TASK_CREATE_OR_UPDATE,
+        return folder->RegisterTaskDefinition(Bstr(wide(id)), task.Get(), previous ? TASK_UPDATE : TASK_CREATE,
             Variant(L"SYSTEM"), Variant(), TASK_LOGON_SERVICE_ACCOUNT,
             Variant(L"O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"), registered.GetAddressOf());
     }
@@ -313,12 +344,14 @@ bool makePrivateDirectory(const std::filesystem::path& path, const std::wstring&
     if (!CreateDirectoryW(path.c_str(), &attributes) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     return pinDirectory(path, handles, true, reader);
 }
-bool canBrowsePreviousVersion(wchar_t drive, const wchar_t* path) {
-    const auto available = [path] {
+DWORD previousVersionStatus(wchar_t drive, const wchar_t* path, const char*& stage) {
+    const auto probe = [path]() -> DWORD {
         const DWORD attributes = GetFileAttributesW(path);
-        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+        if (attributes == INVALID_FILE_ATTRIBUTES) return GetLastError();
+        return (attributes & FILE_ATTRIBUTE_DIRECTORY) ? ERROR_SUCCESS : ERROR_DIRECTORY;
     };
-    if (available()) return true;
+    if (probe() == ERROR_SUCCESS) return ERROR_SUCCESS;
+    stage = "SMB";
 
     // The local SMB server may not know about a new VSS snapshot until
     // Explorer enumerates Previous Versions. Refresh only this drive's share.
@@ -327,16 +360,20 @@ bool canBrowsePreviousVersion(wchar_t drive, const wchar_t* path) {
     base::win::ScopedHandle root(CreateFileW(share, GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
-    if (!root.isValid()) return false;
+    if (!root.isValid()) return GetLastError();
+    stage = "FSCTL_SRV_ENUMERATE_SNAPSHOTS";
 
     // [MS-SMB2] 3.3.5.15.1: on Windows only the 16-byte size query
     // refreshes the list. VSS already supplied the exact UTC token.
     constexpr DWORD enumerateSnapshots = 0x00144064; // FSCTL_SRV_ENUMERATE_SNAPSHOTS
     DWORD header[4]{}, returned = 0;
     if (!DeviceIoControl(root.get(), enumerateSnapshots, nullptr, 0,
-                         header, sizeof(header), &returned, nullptr) &&
-        GetLastError() != ERROR_MORE_DATA) return false;
-    return available();
+                         header, sizeof(header), &returned, nullptr)) {
+        const auto error = GetLastError();
+        if (error != ERROR_MORE_DATA) return error;
+    }
+    stage = "@GMT";
+    return probe();
 }
 
 struct BrowseFolder {
@@ -477,9 +514,13 @@ HRESULT browseSnapshot(IVssBackupComponents* backup, const ShadowCopiesRequest& 
         wchar_t native[128]{};
         swprintf_s(native, L"\\\\localhost\\%c$\\@GMT-%04u.%02u.%02u-%02u.%02u.%02u\\", drive,
             utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
-        if (canBrowsePreviousVersion(drive, native)) {
+        const char* stage = "@GMT";
+        const DWORD error = previousVersionStatus(drive, native, stage);
+        if (!error) {
             report->set_local_explorer_path(utf8(native)); return S_OK;
         }
+        report->set_local_gmt_error(error);
+        report->set_local_gmt_stage(stage);
     }
     std::vector<std::wstring> names;
     hr = browseNames(context, names);
@@ -736,6 +777,21 @@ ShadowCopiesReport collectWindowsShadowCopies(const ShadowCopiesRequest& request
         return report;
     }
     listSnapshots(backup.Get(), &report, request.action() == ShadowCopiesRequest::LIST);
+    // Schedule read-back failures are distinct from a failed VSS create.
+    const auto action = request.action();
+    if (action == ShadowCopiesRequest::SET_SCHEDULE || action == ShadowCopiesRequest::DELETE_SCHEDULE) {
+        if (!policy::confirmedSchedule(request, report)) {
+            report.set_status(ShadowCopiesReport::PARTIAL);
+            report.set_operation_completed(false);
+            report.set_mutation_outcome_unknown(true);
+            report.set_error_code("schedule_not_verified");
+        }
+    } else if (action == ShadowCopiesRequest::LIST) {
+        for (const auto& v : report.volumes()) if (!v.schedule_known()) {
+            report.set_status(ShadowCopiesReport::PARTIAL);
+            break;
+        }
+    }
     if (report.truncated() && report.status() == ShadowCopiesReport::SUCCESS) report.set_status(ShadowCopiesReport::PARTIAL);
     return report;
 }

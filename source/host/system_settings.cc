@@ -512,7 +512,7 @@ void SystemSettings::setDiagnosticShadowDays(int days)
 
 bool SystemSettings::trafficCatalogEnabled() const
 {
-    return settings_.get<bool>("TrafficCatalogEnabled", false);
+    return settings_.get<bool>("TrafficCatalogEnabled", true);
 }
 void SystemSettings::setTrafficCatalogEnabled(bool enabled)
 {

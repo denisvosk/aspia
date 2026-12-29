@@ -317,6 +317,11 @@ void MonitorService::run(){
     if(GetTickCount64()<120000)event(Event::BOOT);
     traffic::Meter traffic_meter;
     traffic::ProgramCatalog programs;
+    traffic::ProgramWatch stored_watch;
+    auto watchFile=[&]() -> QString {
+        if(guards.values.empty())return {};
+        return QString::fromStdWString((folder/L"program-watch.dat").wstring());
+    };
     std::deque<Snapshot> meter_samples;
     const auto service_start=GetTickCount64();
     bool was_active=false;
@@ -353,6 +358,9 @@ void MonitorService::run(){
             // service restart. Reopen existing protected segments, never discard them.
             reopenStorage();storage_retry=Clock::now()+std::chrono::minutes(1);
         }
+        traffic::Watch restored_watch;
+        if(stored_watch.load(watchFile(),unprotect,restored_watch))
+            programs.selectWatch(restored_watch);
         if(Clock::now()>=next){
             const auto now=Clock::now();const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-last).count();last=now;next=now+std::chrono::seconds(5);
             // Sleep/provider stall creates a visible gap, not hours of fabricated observations.
@@ -514,6 +522,7 @@ void MonitorService::run(){
                 continue;
             }
             const auto mode=traffic_enabled_.load();
+            programs.configure((mode&2u)!=0,(mode&4u)!=0);
             const bool show_tracks=query.request.want_tracks() && (mode&6u);
             auto filter_tracks=[&](Snapshot* snapshot){
                 if(!show_tracks){
@@ -526,7 +535,10 @@ void MonitorService::run(){
                 }
             };
             filter_tracks(report.mutable_current());
-            programs.respond(query.request,report,(mode&4u)!=0);
+            const bool save_watch=(mode&4u) && query.request.has_watch() &&
+                query.request.watch().persist() &&
+                stored_watch.save(watchFile(),protect,query.request.watch());
+            programs.respond(query.request,report,(mode&4u)!=0,save_watch);
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
@@ -579,6 +591,22 @@ int runMonitoringSelfTest() {
         const HANDLE pinned=monitoring_storage::openDirectory(program_data,pinned_path,&probe.handles);
         if(pinned==INVALID_HANDLE_VALUE)return fail(12,"pin production-style journal directory");
         probe.handles.push_back(pinned);probe.path=pinned_path;
+        {
+            const QString path=QString::fromStdWString((pinned_path/L"program-watch.dat").wstring());
+            traffic::ProgramWatch writer,restart,cleared;
+            traffic::Watch selected,loaded,empty;
+            selected.set_persist(true);selected.set_families(1);
+            selected.add_name_keys(std::string(32,'a'));selected.add_sha256(std::string(32,'b'));
+            if(!writer.save(path,protect,selected) || !restart.load(path,unprotect,loaded) ||
+               loaded.SerializeAsString()!=selected.SerializeAsString())
+                return fail(16,"restore protected application selection");
+            selected.add_sha256("bad");
+            if(restart.save(path,protect,selected))return fail(17,"invalid selector accepted");
+            empty.set_persist(true);
+            if(!restart.save(path,protect,empty) || !cleared.load(path,unprotect,loaded) ||
+               !loaded.persist() || loaded.families() || loaded.name_keys_size() || loaded.sha256_size())
+                return fail(18,"clear application selection across service restart");
+        }
         {
             common::MonitorJournal protected_journal(QString::fromStdWString(pinned_path.wstring()),protect,unprotect);
             if(!protected_journal.open())

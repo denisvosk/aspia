@@ -5,6 +5,8 @@
 #include "console/monitoring_model.h"
 #include <QObject>
 #include <QHash>
+#include <QMap>
+#include <memory>
 #include <QPointer>
 #include <QQueue>
 #include <QTimer>
@@ -28,8 +30,17 @@ public:
     void setHistoryIntervalSeconds(int seconds);
     int historyIntervalSeconds() const {return history_interval_seconds_;}
     void refresh(bool history=false);
+    void setProgramDirectory(QVector<InventoryTarget> directory, const QString& book);
+    void programEndpointStatus(const QString& key,int online);
+    void refreshCatalog();
     void showCatalog(bool on);
-    void setWatch(const QStringList& rules);
+    struct ProgramHost {
+        QString key,name;
+        bool applied=false,stale=false;
+    };
+    QVector<ProgramHost> programHosts() const;
+    int programsPending() const;
+    bool setWatch(QStringList rules);
     QStringList watch() const {return rules_;}
     const proto::system_info::NetworkCatalog* catalog(const QString& key) const;
     void stop();
@@ -47,13 +58,14 @@ public:
 signals:
     void resultChanged(const QString& key);
     void pollingChanged();
+    void catalogChanged();
+    void watchChanged();
     void progressChanged(int queued,int running);
     void historyProgressChanged(int queued,int running);
 private:
     struct Entry {
         proto::system_info::MonitoringReport latest;
         QVector<MonitoringPoint> points;
-        std::shared_ptr<proto::system_info::NetworkCatalog> catalog;
         quint64 track_cost=0;
         QVector<MonitoringMarker> markers;
         QString journal, error, scope, history_note;
@@ -70,9 +82,29 @@ private:
         int pages=0,busy_retries=0;
         quint64 previous_cursor=0;
     };
-    void preparePrograms(proto::system_info::MonitoringRequest& query,bool first) const;
+    struct ProgramEntry {
+        InventoryTarget target;
+        std::shared_ptr<proto::system_info::NetworkCatalog> snapshot;
+        bool applied=false,stale=false;
+    };
+    struct ProgramPoll {
+        QPointer<MonitoringRequest> request;
+        quint64 serial=0;
+    };
+    QMap<QString,ProgramEntry> directory_;
+    QQueue<QString> program_queue_;
+    QHash<QString,ProgramPoll> program_requests_;
+    QTimer program_timer_;
+    quint64 program_serial_=0;
+    bool program_snapshot_=false,program_refresh_due_=false;
+    QString watch_key_;
     bool catalog_open_=false,watch_configured_=false;
     QStringList rules_;
+    void pollPrograms(bool snapshot);
+    void pumpPrograms();
+    void cancelPrograms();
+    void revokeProgram(const InventoryTarget& target);
+    void updateProgramTimer();
     void pump();
     void emitProgress();
     void continuePending();

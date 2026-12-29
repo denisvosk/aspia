@@ -786,11 +786,16 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     scroll->setMinimumHeight(62);scroll->setMaximumHeight(200);
     scroll->hide();track_box_=scroll;lower_layout->addWidget(scroll);
     connect(apps,&QPushButton::toggled,this,[this](bool on){
-        programs_->setVisible(on);controller_->showCatalog(on && isVisible());
+        programs_->setVisible(on);controller_->showCatalog((on || !track_box_->isHidden()) && isVisible());
         if(on)programs_->reloadList();
     });
     connect(tracks,&QPushButton::toggled,this,[this](bool on){
-        track_box_->setVisible(on);if(on)updateDetails();
+        track_box_->setVisible(on);
+        controller_->showCatalog((on || !programs_->isHidden()) && isVisible());
+        if(on)updateDetails();
+    });
+    connect(controller_,&MonitoringController::catalogChanged,this,[this](){
+        if(isVisible() && !track_box_->isHidden())scheduleDetails();
     });
     auto* network_controls=new QHBoxLayout;
     auto* expand=new QToolButton(lower);expand->setText(tr("Network details"));expand->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -969,13 +974,13 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
 QWidget* MonitoringWidget::controlsWidget()const{return controls_;}
 void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
     if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& target){return target.key==selected_;}))selected_.clear();
-    programs_->setScope(targets_);
     timeline_->setTargets(targets_);timeline_->select(selected_);updateDetails();}
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
 void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);scheduleDetails();}
 void MonitoringWidget::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
-    if(!programs_->isHidden()){controller_->showCatalog(true);programs_->reloadList();}
+    if(!programs_->isHidden() || !track_box_->isHidden())controller_->showCatalog(true);
+    if(!programs_->isHidden())programs_->reloadList();
     setPolling(polling_requested_);updateDetails();meter_timer_->start(1000);
 }
 void MonitoringWidget::hideEvent(QHideEvent* event) {
@@ -1105,8 +1110,10 @@ void MonitoringWidget::updateDetails() {
         .arg(duration,clockStamp(start),clockStamp(end)));
     auto* graph=static_cast<NetworkDetail*>(network_detail_);
     updateClockTable(selected_);
-    if(!track_box_->isHidden())
+    if(!track_box_->isHidden()){
+        programs_->refreshLaneNames(selected_);
         tracks_->setData(controller_->points(selected_),timeline_->start(),timeline_->end(),*programs_);
+    }
     if(selected_.isEmpty()) {
         heading_->setText(tr("Select a computer"));range_->clear();events_->clear();message_->clear();message_->hide();
         for(auto* label:{input_,observed_,received_,sent_})label->setText(QStringLiteral("\u2014"));

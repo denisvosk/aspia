@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_request.h"
 #include "common/monitor_clock.h"
+#include "common/program_name.h"
 #include <QDateTime>
 #include <algorithm>
 #include "client/client_system_info.h"
@@ -76,7 +77,8 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
         }
         for(const auto& row:catalog.images()){
             if(!row.pid() || !row.creation() || row.tool()>6 || row.kind()>3 ||
-               row.path().empty() || row.path().size()>1536 || row.version().size()>48 ||
+               row.path().empty() || row.path().size()>1536 || row.version().size()>48 || row.original_exe().size()>768 ||
+               (!row.original_exe().empty() && !common::program_name::valid(QString::fromStdString(row.original_exe()))) ||
                (!row.sha256().empty() && row.sha256().size()!=32)){
                 finish({},tr("Invalid monitoring response"));return;
             }

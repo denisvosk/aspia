@@ -169,12 +169,17 @@ reconnect. Closing its status window does not cancel an accepted installation.
 Diagnostics includes a Shadow copies tab that opens management for the selected PC.
 It lists copies and per-volume shared storage usage/limit, supports Create now and an
 Aspia-owned daily local-time schedule. Disabling the schedule preserves existing copies
-and does not modify Windows or other software's tasks. There is no snapshot deletion
-or storage-resize action in this release. Shared storage figures are not per-copy sizes.
+and does not modify Windows or other software's tasks. The task lives under
+\Aspia\ShadowCopies\{volume-guid}. Read-back accepts both the legacy Aspia URI
+and the path returned by Windows, verifying the markers, account, action and
+trigger. An unverified task cannot be replaced or deleted. Check the displayed
+stage and HRESULT; a missing task is a distinct state. The storage limit is
+independent; reducing it can remove older copies, including Windows copies.
 
 The local Host menu/tray also opens Shadow copies with Windows administrator/UAC and
 the configured Host settings password. A selected client-accessible copy can be opened
-read-only in Explorer through a protected local link. Remote requests cannot invoke that
+read-only in Explorer via the local @GMT share or a protected fallback link.
+The fallback message gives the SMB stage and Win32 error. Remote requests cannot invoke that
 local browse action. Remote listing and changes require current Router administrator
 authorization plus the authenticated Host account's System information permission.
 VSS is local recovery history and does not replace a separate backup.
@@ -244,23 +249,33 @@ publishers or proof of a remote session. A silent process need not be reported.
 No process snapshot walk is needed for ETW attribution. Short-lived or protected
 processes and unresolved PID generations can leave gaps.
 
-Host → Diagnostics → Network applications is a **separate opt-in, off by default**.
-Statistics → Network applications in Console requests a snapshot from the
-current administrative group. The full 32-byte SHA-256, not the display prefix,
-merges copies across PCs and paths. Expand a family, then a build, for retained
-paths and PIDs. Unhashed processes stay separate. The background worker uses
-local executable metadata, a bounded queue and a 128 MiB per-file hash ceiling.
-The Windows/background view is a display filter, not a trust decision. Totals
-cover retained generations since collection began, up to 384 per Host, subject
-to the 60 KiB catalog budget. Paths and PIDs are excluded from meter JSON and
-the monitoring archive. Cache totals do not imply a currently running process.
+Console → Statistics → Network applications collects a single pool from the
+whole open address book, including subgroups. It uses the existing Router admin
+check, two concurrent requests at most and a 90 s refresh while the list is open.
+A group switch does not discard it. Host → Diagnostics → Allow Console to
+manage application tracks defaults on with ETW. An explicit local opt-out
+is respected. The separate tools checkbox controls the Host diagnostic log.
 
-Choose families or up to 48 exact builds and click Apply to all. The Console
-saves these selectors in user settings. Authorized polls (including other
-groups when selected) renew the Host's in-memory selection for 24 hours or
-until service restart; the most recent explicit selection wins. No local opt-in
-means no remote selection. Without a selection the separate tools checkbox
-records all six families. It continues to control the diagnostic JSON independently.
+Select an application and click Record on all PCs. Six recognized remote tool
+families are available before discovery. Other programs use case-folded original
+EXE names (fallback: file name); this can group unrelated files of the same name.
+Expand for versions, exact SHA-256, machines, paths and PIDs. Full digests merge
+identical files. Use an exact build for ambiguous names. There are up to 48
+name rules and 48 build rules in addition to the six families. Names, PE fields
+and categories are not verified publishers. Windows/background is a view filter.
+The worker uses a bounded queue and 128 MiB hash limit; snapshots are bounded
+to 384 entries and 60 KiB per PC. Totals replace earlier readings, never sum
+multiple polls. Earlier entries kept in memory have no stale PID or byte counts.
+Paths and PIDs are excluded from the meter JSON and archive.
+
+The rule is saved in Console user settings for this saved book and Router account
+(unsaved book: session only). Keep the book open for delivery to offline Hosts:
+online notification or a retry sweep every five minutes. The status tooltip lists
+per-PC acknowledgements. Hosts save selectors under the protected monitoring
+directory using DPAPI and atomic replacement; recording continues without Console.
+Uncheck everything and apply to clear. The latest accepted selection wins.
+Older Hosts never get a persistent write. An older Console cannot replace a
+persistent rule with a legacy 24-hour lease. Local disable pauses recording.
 Statistics → Application tracks follows the selected PC and visible time window.
 Completed minutes carry up to 32 build/family tracks with five-second activity
 bits; late metadata is only backfilled within the still-open minute. A missing

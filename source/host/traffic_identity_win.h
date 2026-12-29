@@ -21,6 +21,7 @@ namespace host::traffic {
 struct ImageHints {
     Family family;
     std::string digest,version;
+    std::wstring original_exe;
     unsigned kind=0;
 };
 inline unsigned toolName(const wchar_t* s) {
@@ -81,7 +82,11 @@ inline void readVersion(const wchar_t* path,ImageHints& meta) {
                           unsigned(languages[i].language),unsigned(languages[i].page),key);
             if(VerQueryValueW(buffer.data(),field,&ptr,&size) && ptr && size && size<=160){
                 auto* value=static_cast<const wchar_t*>(ptr);
-                if(value[size-1]==0)meta.family.hint(toolName(value));
+                if(value[size-1]==0){
+                    meta.family.hint(toolName(value));
+                    if(!std::wcscmp(key,L"OriginalFilename") && meta.original_exe.empty() &&
+                       size>5 && std::wcslen(value)==size-1)meta.original_exe.assign(value,size-1);
+                }
             }
         }
     }

@@ -751,6 +751,7 @@ message NetworkExecutable {
     uint64 tx = 8;
     string version = 9;
     uint64 last_seen_ms = 10; // uptime, not wall clock
+    string original_exe = 11; // optional PE basename hint, never a path
 }
 message NetworkCatalog {
     bool enabled = 1;
@@ -759,11 +760,15 @@ message NetworkCatalog {
     uint32 unresolved = 4;
     uint32 pending = 5;
     bool watch_applied = 6;
+    bool supports_name_keys = 7;
+    bool watch_saved = 8; // acknowledged only after durable storage
 }
-// Explicit subscription. Only Host-local opt-in permits any recording.
+// Explicit administrator selection for timeline tracks. Local ETW/catalog off takes priority.
 message NetworkWatch {
     repeated bytes sha256 = 1;
     uint32 families = 2;
+    repeated bytes name_keys = 3; // <=48 SHA-256 of UTF-8 case-folded EXE names, not file digests
+    bool persist = 4; // v2 administrator selection, including explicit clear
 }
 message NetworkTrack {
     bytes sha256 = 1;

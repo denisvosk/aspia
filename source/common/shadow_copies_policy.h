@@ -2,6 +2,7 @@
 #ifndef COMMON_SHADOW_COPIES_POLICY_H
 #define COMMON_SHADOW_COPIES_POLICY_H
 #include "proto/shadow_copies.pb.h"
+#include "common/shadow_task_identity.h"
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -79,14 +80,19 @@ inline bool decode(std::string_view text, proto::system_info::ShadowCopiesReques
     }
     return request->ParseFromString(bytes) && valid(*request, true);
 }
-inline bool dailyTime(std::string_view boundary, unsigned* hour, unsigned* minute) {
-    if (!hour || !minute || boundary.size() != 19 || boundary.substr(0, 11) != "2000-01-01T" ||
-        boundary[13] != ':' || boundary.substr(16) != ":00") return false;
-    for (const int index : {11,12,14,15}) if (boundary[index] < '0' || boundary[index] > '9') return false;
-    const auto h = static_cast<unsigned>((boundary[11] - '0') * 10 + boundary[12] - '0');
-    const auto m = static_cast<unsigned>((boundary[14] - '0') * 10 + boundary[15] - '0');
-    if (h > 23 || m > 59) return false;
-    *hour = h; *minute = m; return true;
+inline bool confirmedSchedule(const proto::system_info::ShadowCopiesRequest& request,
+                              const proto::system_info::ShadowCopiesReport& report) {
+    using Request = proto::system_info::ShadowCopiesRequest;
+    for (const auto& volume : report.volumes()) {
+        if (volume.id() != canonicalGuid(request.volume_id()) || !volume.schedule_known()) continue;
+        if (request.action() == Request::DELETE_SCHEDULE) return !volume.schedule_present();
+        if (request.action() != Request::SET_SCHEDULE) return false;
+        if (!request.enabled()) return !volume.schedule_enabled();
+        return volume.schedule_present() && volume.schedule_enabled() &&
+            volume.hour() == request.hour() && volume.minute() == request.minute() &&
+            volume.catch_up() == request.catch_up();
+    }
+    return false;
 }
 inline proto::system_info::ShadowCopiesReport helperFailure(const proto::system_info::ShadowCopiesRequest& request) {
     proto::system_info::ShadowCopiesReport report;

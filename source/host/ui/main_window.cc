@@ -78,7 +78,17 @@ MainWindow::MainWindow(QWidget* parent)
 
     tray_menu_.addAction(ui.action_settings);
 #if defined(Q_OS_WIN)
-    shadows_action_ = ui.menu_aspia->addAction(tr("Shadow copies..."));
+    shadows_action_ = new QAction(tr("Shadow copies..."), ui.menu_aspia);
+    QAction* before = ui.action_show_hide;
+    for (auto* item : ui.menu_aspia->actions())
+    {
+        if (item->isSeparator())
+        {
+            before = item;
+            break;
+        }
+    }
+    ui.menu_aspia->insertAction(before, shadows_action_);
     tray_menu_.addAction(shadows_action_);
     connect(shadows_action_, &QAction::triggered, this, [this] {
         // A separate elevated local window, using the same UAC entry path as Host settings.
@@ -144,6 +154,8 @@ MainWindow::MainWindow(QWidget* parent)
     connect(ui.menu_language, &QMenu::triggered, this, &MainWindow::onLanguageChanged);
     connect(ui.action_settings, &QAction::triggered, this, &MainWindow::onSettings);
     connect(ui.action_show_hide, &QAction::triggered, this, &MainWindow::onShowHide);
+    connect(ui.menu_aspia, &QMenu::aboutToShow, this, &MainWindow::onSettingsChanged);
+    connect(&tray_menu_, &QMenu::aboutToShow, this, &MainWindow::onSettingsChanged);
     connect(ui.action_exit, &QAction::triggered, this, &MainWindow::onExit);
     connect(ui.action_help, &QAction::triggered, this, &MainWindow::onHelp);
     connect(ui.action_about, &QAction::triggered, this, &MainWindow::onAbout);
@@ -756,6 +768,13 @@ void MainWindow::onAbout()
 //--------------------------------------------------------------------------------------------------
 void MainWindow::onExit()
 {
+    // Respect an administrator's settings change while this window was open.
+    if (SystemSettings().isApplicationShutdownDisabled())
+    {
+        ui.action_exit->setEnabled(false);
+        return;
+    }
+
     // If the connection to the service is not established, then exit immediately.
     if (!agent_proxy_)
     {

@@ -74,4 +74,7 @@ message ShadowCopiesReport {
     // A timed-out/disconnected mutating request must not be blindly repeated.
     bool mutation_outcome_unknown = 10;
     bool operation_completed = 11; // Mutation succeeded even if the following refresh is partial.
+    // Local OPEN_LOCAL only: diagnostics when the SMB path needs a local link fallback.
+    uint32 local_gmt_error = 12;
+    string local_gmt_stage = 13;
 }

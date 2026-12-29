@@ -40,21 +40,28 @@ class Panel final : public QWidget {
     Builds builds_;
     bool filling_=false,dirty_=false;
     int mode_=0;
-    struct Scope {QString key,name;};
-    QVector<Scope> scope_;
+    QMap<QString,QString> names_;
+    QMap<QString,QString> parents_;
+    QString detail_;
+    QString lane_host_;
     QString summary_;
-    int hashes()const{
-        return int(std::count_if(chosen_.cbegin(),chosen_.cend(),[](const QString& s){return s.size()==64;}));
+    int countLength(int size)const{
+        return int(std::count_if(chosen_.cbegin(),chosen_.cend(),[size](const QString& s){return s.size()==size;}));
     }
     void state(){
         status_->setText(summary_+tx("   Selected: %1").arg(chosen_.size()));
-        apply_->setEnabled(dirty_);
+        apply_->setEnabled(dirty_ && !controller_->programHosts().isEmpty());
+        status_->setToolTip(detail_.toHtmlEscaped().replace(QLatin1Char('\n'),QStringLiteral("<br>")));
     }
     void children(QTreeWidgetItem* parent) {
         const auto id=parent->data(0,Qt::UserRole).toString();
         const auto it=builds_.constFind(id);
         if(it==builds_.cend() || parent->childCount())return;
         for(const auto& p:it->instances){
+            if(!p.pid){
+                new QTreeWidgetItem(parent,QStringList{p.machine,tx("Earlier")});
+                continue;
+            }
             auto* child=new QTreeWidgetItem(parent,QStringList{p.machine,QString::number(p.pid),
                 monitoringBytes(p.received),monitoringBytes(p.sent),p.path});
             child->setData(0,Qt::UserRole+1,id);
@@ -62,8 +69,11 @@ class Panel final : public QWidget {
     }
     void configure(QTreeWidgetItem* item,const QString& rule){
         item->setData(0,Qt::UserRole,rule);
-        if(rule.size()==64 || rule.startsWith(QLatin1Char('F')))
-            item->setCheckState(0,chosen_.contains(rule)?Qt::Checked:Qt::Unchecked);
+        if(rule.size()==64){
+            const bool inherited=chosen_.contains(parents_.value(rule));
+            item->setCheckState(0,(inherited || chosen_.contains(rule))?Qt::Checked:Qt::Unchecked);
+            if(inherited)item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+        }
         item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
         if(expanded_.contains(rule)){children(item);item->setExpanded(true);}
     }
@@ -71,57 +81,72 @@ class Panel final : public QWidget {
         filling_=true;list_->setUpdatesEnabled(false);
         const int scroll=list_->verticalScrollBar()->value();
         const auto key=list_->currentItem()?list_->currentItem()->data(0,Qt::UserRole).toString():QString();
-        list_->clear();
+        list_->clear();parents_.clear();
+        for(auto it=names_.begin();it!=names_.end();){
+            if(!chosen_.contains(it.key()))it=names_.erase(it);else ++it;
+        }
         const auto term=search_->text().trimmed();
         const auto matches=[&](const QString& s){return s.contains(term,Qt::CaseInsensitive);};
-        QMap<unsigned,QTreeWidgetItem*> parents;
-        QMap<unsigned,QSet<QString>> hosts;
-        QMap<unsigned,quint64> rx,up;
+        QMap<QString,QTreeWidgetItem*> roots;
+        QMap<QString,QSet<QString>> hosts;
+        QMap<QString,quint64> rx,up;
+        auto rootFor=[&](const Group& g){
+            auto*& root=roots[g.key];
+            if(!root){
+                root=new QTreeWidgetItem(list_,QStringList{g.label});
+                root->setData(0,Qt::UserRole,g.key);
+                if(g.key==key)list_->setCurrentItem(root);
+            }
+            if(g.selectable){
+                root->setCheckState(0,chosen_.contains(g.key)?Qt::Checked:Qt::Unchecked);
+                root->setText(4,tx("All versions"));
+            }
+            return root;
+        };
+        // A rule can be set before the tool is first seen on any machine.
+        if(mode_!=2)for(unsigned f=1;f<=6;++f){
+            const auto id=familyKey(f);
+            if((mode_!=3 || chosen_.contains(id)) && matches(family(f)))
+                rootFor(Group{id,family(f),true});
+        }
         for(auto it=builds_.cbegin();it!=builds_.cend();++it){
             const auto& b=it.value();const auto& id=it.key();
+            const auto g=group(b,id);
+            if(id.size()==64)parents_[id]=g.key;
+            if(g.selectable)names_[g.key]=g.label;
             const unsigned f=b.conflict?0:b.tool;
             if(mode_==0 && !f && b.kind && !b.conflict)continue;
             if(mode_==1 && !f)continue;
             if(mode_==2 && (!b.kind || f))continue;
-            if(mode_==3 && !chosen_.contains(id) && !chosen_.contains(familyKey(f)))continue;
-            if(!matches(id) && !matches(family(f)) &&
+            if(mode_==3 && !chosen_.contains(id) && !chosen_.contains(g.key))continue;
+            if(!matches(id) && !matches(g.label) && !matches(b.original) &&
                std::none_of(b.instances.cbegin(),b.instances.cend(),[&](const Instance& p){
                    return matches(p.path)||matches(p.machine)||matches(p.version)||matches(QString::number(p.pid));
                }))continue;
-            if(f && !parents.contains(f)){
-                auto* root=new QTreeWidgetItem(list_,QStringList{family(f)});
-                parents.insert(f,root);configure(root,familyKey(f));
-            }
-            if(f){
-                hosts[f].unite(b.hosts);rx[f]=sum(rx[f],b.received);up[f]=sum(up[f],b.sent);
-            }
+            auto* root=rootFor(g);
+            hosts[g.key].unite(b.hosts);
+            rx[g.key]=sum(rx[g.key],b.received);up[g.key]=sum(up[g.key],b.sent);
             QString caption=b.aliases.join(QStringLiteral(", "));
             if(b.conflict)caption.prepend(tx("Conflicting names: "));
-            auto* item=f?new QTreeWidgetItem(parents[f]):new QTreeWidgetItem(list_);
-            item->setText(0,caption);
-            item->setText(1,QString::number(b.hosts.size()));
-            item->setText(2,monitoringBytes(b.received));item->setText(3,monitoringBytes(b.sent));
-            item->setText(4,b.instances.first().version+QStringLiteral("   ")+shortId(id));
+            auto* item=new QTreeWidgetItem(root,QStringList{caption,QString::number(b.hosts.size()),
+                monitoringBytes(b.received),monitoringBytes(b.sent),
+                b.instances.first().version+QStringLiteral("   ")+shortId(id)});
+            if(id.size()==64)item->setToolTip(4,id);
             configure(item,id);
             if(id==key)list_->setCurrentItem(item);
-            if(!term.isEmpty() && f)parents[f]->setExpanded(true);
         }
-
-        for(auto it=parents.cbegin();it!=parents.cend();++it){
-            const auto f=it.key();
+        for(auto it=roots.cbegin();it!=roots.cend();++it){
+            const auto& id=it.key();
             auto* item=it.value();
-            item->setText(1,QString::number(hosts[f].size()));
-            item->setText(2,monitoringBytes(rx[f]));item->setText(3,monitoringBytes(up[f]));
-            item->setText(4,tx("All versions"));
+            item->setText(1,QString::number(hosts[id].size()));
+            item->setText(2,monitoringBytes(rx[id]));item->setText(3,monitoringBytes(up[id]));
+            if(!term.isEmpty() || expanded_.contains(id))item->setExpanded(true);
         }
-        // Keep rules removable even after a file disappears or the group changes.
         if(mode_==3)for(const auto& id:chosen_){
-            if(builds_.contains(id))continue;
-            bool isFamily=id.size()==2 && id.startsWith(QLatin1Char('F'));
-            unsigned f=isFamily?id.mid(1).toUInt():0;
-            if(f && parents.contains(f))continue;
-            if(!matches(id) && !matches(family(f)))continue;
-            auto* item=new QTreeWidgetItem(list_,QStringList{f?family(f):shortId(id),QStringLiteral("0")});
+            if(builds_.contains(id) || roots.contains(id))continue;
+            const auto label=id.size()==2?family(id.mid(1).toUInt()):names_.value(id,id.left(16));
+            if(!matches(id) && !matches(label))continue;
+            auto* item=new QTreeWidgetItem(list_,QStringList{label,QStringLiteral("0")});
             item->setData(0,Qt::UserRole,id);item->setCheckState(0,Qt::Checked);
         }
         list_->setUpdatesEnabled(true);list_->verticalScrollBar()->setValue(scroll);
@@ -140,8 +165,8 @@ public:
         search_->setClearButtonEnabled(true);row->addWidget(search_,1);
         auto* copy=new QPushButton(tx("Copy SHA-256"),this);row->addWidget(copy);
         auto* reload=new QPushButton(tx("Refresh"),this);row->addWidget(reload);
-        apply_=new QPushButton(tx("Apply to all"),this);row->addWidget(apply_);
-        apply_->setToolTip(tx("One selection for all polled Hosts with the catalog enabled. A family includes future versions; SHA-256 selects one build. Up to 48 hashes. Renewed at polls for 24 hours or until Host restarts."));
+        apply_=new QPushButton(tx("Record on all PCs"),this);row->addWidget(apply_);
+        apply_->setToolTip(tx("All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording."));
         list_=new QTreeWidget(this);
         list_->setColumnCount(5);
         list_->setHeaderLabels({tx("Application / computer"),tx("PCs / PID"),tx("Received"),tx("Sent"),tx("Version / SHA-256 / executable path")});
@@ -152,7 +177,6 @@ public:
         list_->header()->setStretchLastSection(false);list_->setColumnWidth(4,620);
         list_->setMinimumHeight(fontMetrics().height()*5);box->addWidget(list_,1);
         status_=new QLabel(this);status_->setTextFormat(Qt::PlainText);box->addWidget(status_);
-        status_->setToolTip(tx("Retained process totals since collection started, independent of the visible time range. Names are hints, not verified signatures. Enable Network applications in Host settings, Diagnostics."));
         connect(copy,&QPushButton::clicked,this,[this]{
             auto* item=list_->currentItem();if(!item)return;
             auto id=item->data(0,Qt::UserRole).toString();
@@ -160,9 +184,9 @@ public:
             if(id.size()==64)QApplication::clipboard()->setText(id);
             else status_->setText(tx("Select a build with a SHA-256 hash."));
         });
-        connect(reload,&QPushButton::clicked,this,[this]{controller_->refresh(true);});
+        connect(reload,&QPushButton::clicked,this,[this]{controller_->refreshCatalog();});
         connect(apply_,&QPushButton::clicked,this,[this]{
-            controller_->setWatch(chosen_);dirty_=false;state();
+            if(!controller_->setWatch(chosen_))status_->setText(tx("Could not save the recording rule."));
         });
         connect(filter_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int n){mode_=n;render();});
         connect(search_,&QLineEdit::textChanged,this,[this]{render();});
@@ -180,51 +204,75 @@ public:
             if(id.isEmpty())return;
             const bool checked=item->checkState(0)==Qt::Checked;
             if(checked && !chosen_.contains(id)){
-                if(id.size()==64 && hashes()>=48){
+                if(id.size()>=64 && countLength(id.size())>=48){
                     filling_=true;item->setCheckState(0,Qt::Unchecked);filling_=false;
-                    status_->setText(tx("Limit: 48 individual builds."));return;
+                    status_->setText(tx("Limit: 48 application names and 48 individual builds."));return;
+                }
+                if(id.size()!=64){
+                    for(int i=chosen_.size()-1;i>=0;--i)
+                        if(parents_.value(chosen_.at(i))==id)chosen_.removeAt(i);
                 }
                 chosen_.append(id);
             }else if(!checked)chosen_.removeAll(id);
             dirty_=true;state();
+            QTimer::singleShot(0,this,[this]{render();});
         });
         refresh_.setSingleShot(true);
         connect(&refresh_,&QTimer::timeout,this,[this]{if(isVisible())reloadList();});
-        connect(controller_,&MonitoringController::resultChanged,this,[this](const QString& key){
-            if(!isVisible())return;
-            if(!controller_->catalog(key) && controller_->liveAgeSeconds(key)<0 && !builds_.isEmpty()){
-                reloadList();return;
-            }
-            if(!refresh_.isActive())refresh_.start(1500);
+        connect(controller_,&MonitoringController::catalogChanged,this,[this]{
+            lane_host_.clear();
+            if(!isVisible()){list_->clear();builds_.clear();names_.clear();parents_.clear();return;}
+            if(!refresh_.isActive())refresh_.start(600);
+        });
+        connect(controller_,&MonitoringController::watchChanged,this,[this]{
+            chosen_=controller_->watch();dirty_=false;
+            expanded_.clear();builds_.clear();list_->clear();
+            if(isVisible())reloadList();
         });
         state();
     }
-    void setScope(const QVector<InventoryTarget>& targets){
-        scope_.clear();builds_.clear();expanded_.clear();list_->clear();
-        QSet<QString> keys;
-        for(const auto& t:targets)if(!keys.contains(t.key)){
-            scope_.push_back({t.key,t.name});keys.insert(t.key);
-        }
-        if(isVisible())reloadList();
-    }
     void reloadList(){
-        builds_.clear();int enabled=0,off=0,partial=0,pending=0,applied=0;
-        for(const auto& t:scope_){
+        lane_host_.clear();builds_.clear();int enabled=0,off=0,partial=0,applied=0,stale=0;
+        const auto directory=controller_->programHosts();
+        detail_=tx("Totals since collection started. Names are hints, not verified signatures.");
+        for(const auto& t:directory){
             auto* catalog=controller_->catalog(t.key);
+            QString message;
+            if(t.stale){++stale;message=tx("No recent reply");}
+            else if(!catalog || !catalog->supports_name_keys())message=tx("No confirmation or older Host");
+            else if(!catalog->enabled())message=tx("Off on Host");
+            else if(t.applied){++applied;message=tx("Saved on Host");}
+            else message=tx("Not confirmed");
+            detail_+=QLatin1Char('\n')+safe(t.name)+QStringLiteral(": ")+message;
             if(!catalog)continue;
             if(!catalog->enabled()){++off;continue;}
-            ++enabled;partial+=int(catalog->partial()||catalog->unresolved()!=0);
-            pending+=int((std::min)(catalog->pending(),384u));
-            applied+=int(catalog->watch_applied());
+            ++enabled;partial+=int(catalog->partial()||catalog->unresolved()!=0||catalog->pending()!=0);
             merge(builds_,t.key,t.name,*catalog);
         }
-        summary_=tx("Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Applied: %6")
-            .arg(enabled).arg(scope_.size()).arg(off).arg(partial).arg(pending).arg(applied);
+        summary_=tx("Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7")
+            .arg(enabled).arg(directory.size()).arg(off).arg(partial).arg(controller_->programsPending()).arg(applied).arg(stale);
         render();
     }
+    void refreshLaneNames(const QString& host){
+        if(isVisible() || lane_host_==host)return;
+        lane_host_=host;
+        names_.clear();parents_.clear();
+        const auto* catalog=controller_->catalog(host);
+        if(!catalog || !catalog->enabled())return;
+        Builds local;
+        merge(local,host,{},*catalog);
+        for(auto it=local.cbegin();it!=local.cend();++it){
+            if(it.key().size()!=64)continue;
+            const auto g=group(it.value(),it.key());
+            if(g.selectable){names_[g.key]=g.label;parents_[it.key()]=g.key;}
+        }
+    }
+    QString laneKey(const QString& id)const{
+        const QString parent=parents_.value(id);
+        return parent.startsWith(QLatin1Char('N')) ? parent : id;
+    }
     QString label(const QString& key)const{
-        auto it=builds_.constFind(key);
-        return it==builds_.cend()?QString():it->aliases.value(0);
+        return names_.value(key);
     }
 };
 
@@ -257,14 +305,14 @@ public:
             const auto& p=points[i];partial_|=p.programs_partial;
             for(const auto& t:p.programs){
                 const auto id=QString::fromLatin1(t.digest.toHex());
-                const QString key=familyKey(t.family)+id;
+                const QString key=t.family?familyKey(t.family):panel.laneKey(id);
                 int j=index.value(key,-1);
                 if(j<0){
                     if(lanes_.size()>=96){partial_=true;continue;}
                     j=lanes_.size();index.insert(key,j);
                     Lane lane;
-                    lane.label=t.family?family(t.family):panel.label(id);
-                    if(!id.isEmpty())lane.label+=QStringLiteral("  ")+shortId(id);
+                    lane.label=t.family?family(t.family):panel.label(key);
+                    if(lane.label.isEmpty())lane.label=shortId(id);
                     lane.color=QColor::fromHsv(int((t.family?t.family*47u:qHash(key))%360u),168,175);
                     lanes_.append(lane);
                 }
@@ -279,9 +327,16 @@ public:
                     const auto lo=std::max<qint64>(qRound64(a*1000),origin+slot*5000);
                     const auto hi=std::min<qint64>(qRound64(b*1000),slot==11?p.utc*1000:origin+(slot+1)*5000);
                     if(hi<=lo)continue;
-                    if(!lane.spans.isEmpty() && lo<=lane.spans.back().right)
-                        lane.spans.back().right=std::max(lane.spans.back().right,hi);
-                    else lane.spans.push_back({lo,hi});
+                    // Two versions may have overlapping bins in the same minute.
+                    // Merge in time order even when the second build starts earlier.
+                    qint64 left=lo,right=hi;
+                    int at=lane.spans.size();
+                    while(at && lane.spans.at(at-1).left>right)--at;
+                    while(at && lane.spans.at(at-1).right>=left){
+                        const auto partSpan=lane.spans.takeAt(--at);
+                        left=std::min(left,partSpan.left);right=std::max(right,partSpan.right);
+                    }
+                    lane.spans.insert(at,Interval{left,right});
                 }
             }
         });

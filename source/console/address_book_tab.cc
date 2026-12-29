@@ -1448,6 +1448,7 @@ void AddressBookTab::refreshToolTargets()
         target.local_addresses = identity.local_addresses;
         target.online_state = identity.online_state;
     }
+    monitoring_->setProgramDirectory(directory, filePath());
     network_resources_->setDirectoryTargets(directory);
     const auto targets = currentInventoryTargets();
     diagnostics_->setTargets(targets);
@@ -1521,6 +1522,7 @@ void AddressBookTab::updateEndpointIdentity(const QString& key, const QString& n
     if (!name.isEmpty()) identity.local_name = name;
     identity.local_addresses = addresses; identity.online_state = online;
     if (diagnostics_) diagnostics_->setEndpointStatus(key, online);
+    if (monitoring_) monitoring_->programEndpointStatus(key, online);
     if (statistics_) statistics_->setEndpointStatus(key, online);
     if (network_diagnostics_) network_diagnostics_->setEndpointStatus(key, online);
     if (network_resources_) {
@@ -1559,6 +1561,9 @@ void AddressBookTab::updateDiagnosticIcons()
 void AddressBookTab::setChanged(bool value)
 {
     is_changed_ = value;
+    // Revoke old credentials even when a book edit does not change the visible group.
+    if (monitoring_)
+        monitoring_->setProgramDirectory(inventoryTargets(*rootComputerGroup(), routerConfig(), displayName()), filePath());
     emit sig_addressBookChanged(value);
 }
 

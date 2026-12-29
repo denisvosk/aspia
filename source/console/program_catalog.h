@@ -2,6 +2,7 @@
 #ifndef CONSOLE_PROGRAM_CATALOG_H
 #define CONSOLE_PROGRAM_CATALOG_H
 #include "console/monitoring_model.h"
+#include "common/program_name.h"
 #include <QCoreApplication>
 #include <QMap>
 #include <QSet>
@@ -33,7 +34,7 @@ inline QString safe(QString s){
     return s;
 }
 struct Instance {
-    QString machine,path,version;
+    QString machine,path,version,original;
     quint32 pid;
     quint64 received,sent;
     unsigned tool,kind;
@@ -41,6 +42,7 @@ struct Instance {
 struct Build {
     QVector<Instance> instances;
     QStringList aliases;
+    QString original;
     QSet<QString> hosts;
     quint64 received=0,sent=0;
     unsigned tool=0,kind=0;
@@ -49,6 +51,10 @@ struct Build {
         hosts.insert(host);instances.push_back(item);
         const auto base=item.path.section(QLatin1Char('\\'),-1);
         if(!aliases.contains(base))aliases.append(base);
+        if(common::program_name::valid(item.original)){
+            if(!original.isEmpty() && original.compare(item.original,Qt::CaseInsensitive)!=0)conflict=true;
+            original=item.original;
+        }
         if((tool && item.tool && tool!=item.tool) || item.kind==3)conflict=true;
         if(item.tool)tool=item.tool;
         kind=instances.size()==1?item.kind:(std::min)(kind,item.kind);
@@ -56,6 +62,19 @@ struct Build {
     }
 };
 using Builds=QMap<QString,Build>;
+struct Group {
+    QString key,label;
+    bool selectable=false;
+};
+inline Group group(const Build& build,const QString& id){
+    if(!build.conflict && build.tool)
+        return {familyKey(build.tool),family(build.tool),true};
+    const auto caption=build.original.isEmpty()?build.aliases.value(0):build.original;
+    const auto key=common::program_name::key(caption);
+    if(!build.conflict && !key.isEmpty())
+        return {QStringLiteral("N")+QString::fromLatin1(key.toHex()),caption,id.size()==64};
+    return {QStringLiteral("?")+id,caption,false};
+}
 inline void merge(Builds& builds,const QString& key,const QString& machine,
                   const proto::system_info::NetworkCatalog& catalog) {
     for(const auto& image:catalog.images()){
@@ -63,7 +82,7 @@ inline void merge(Builds& builds,const QString& key,const QString& machine,
             QString::fromLatin1(QByteArray::fromStdString(image.sha256()).toHex()):
             QStringLiteral("?%1:%2:%3").arg(key).arg(image.pid()).arg(qulonglong(image.creation()));
         builds[id].add(key,{safe(machine),safe(QString::fromStdString(image.path())),
-            safe(QString::fromStdString(image.version())),image.pid(),image.rx(),image.tx(),image.tool(),image.kind()});
+            safe(QString::fromStdString(image.version())),safe(QString::fromStdString(image.original_exe())),image.pid(),image.rx(),image.tx(),image.tool(),image.kind()});
     }
 }
 }

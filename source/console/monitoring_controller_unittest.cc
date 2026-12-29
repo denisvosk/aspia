@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 // Exercise the real scheduler with inert transport/archive implementations.
 #include "console/monitoring_controller.h"
+#include "console/program_pool.h"
 #include "console/monitoring_request.h"
 #include "console/monitoring_archive.h"
 #include "client/client_proxy.h"
@@ -82,6 +83,73 @@ void MonitoringRequest::onVersionMismatch() {}
 void MonitoringRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode) {}
 void MonitoringRequest::onRouterError(const client::RouterController::Error&) {}
 
+TEST_F(MonitoringControllerTest, WholeBookSelectionSurvivesGroupSwitchOfflineHostAndDelayedReply) {
+    MonitoringController controller;
+    auto a=target(),b=target();
+    b.key=QStringLiteral("z-offline");b.online_state=0;
+    controller.setProgramDirectory({a,b,a},QString());
+    controller.setTargets({a});
+    ASSERT_EQ(controller.programHosts().size(),2);
+    ASSERT_TRUE(controller.setWatch({QStringLiteral("F1")}));
+    ASSERT_EQ(calls.size(),2);
+    EXPECT_TRUE(calls.at(0).query.want_catalog());
+    EXPECT_FALSE(calls.at(0).query.has_watch());
+    auto good=response();auto* cat=good.mutable_catalog();
+    cat->set_supports_name_keys(true);cat->set_enabled(true);
+    auto first=calls.at(0).callback,offline=calls.at(1).callback;
+    first(good,{});offline({},QStringLiteral("offline"));
+    controller.setTargets({b});
+    settle(210);
+    ASSERT_EQ(calls.size(),3);
+    EXPECT_EQ(calls.at(2).query.watch().families(),1u);
+    EXPECT_TRUE(calls.at(2).query.watch().persist());
+    auto ack=good;ack.mutable_catalog()->set_watch_applied(true);ack.mutable_catalog()->set_watch_saved(true);
+    auto save=calls.at(2).callback;save(ack,{});
+    EXPECT_TRUE(controller.programHosts().at(0).applied);
+    controller.programEndpointStatus(b.key,1);
+    ASSERT_EQ(calls.size(),4);
+    auto reconnect=calls.at(3).callback;reconnect(good,{});settle(210);
+    ASSERT_EQ(calls.size(),5);
+    ASSERT_EQ(calls.at(4).query.watch().families(),1u);
+    auto delayed=calls.at(4).callback;
+    ASSERT_TRUE(controller.setWatch({}));
+    delayed(ack,{});
+    ASSERT_EQ(calls.size(),7);
+    for(int i:{5,6}){
+        ASSERT_TRUE(calls.at(i).query.has_watch());
+        EXPECT_TRUE(calls.at(i).query.watch().persist());
+        EXPECT_EQ(calls.at(i).query.watch().families(),0u);
+        EXPECT_FALSE(controller.programHosts().at(i-5).applied);
+        auto clear=calls.at(i).callback;clear(ack,{});
+    }
+    EXPECT_EQ(controller.programsPending(),0);
+    for(const auto& host:controller.programHosts())EXPECT_TRUE(host.applied);
+}
+TEST_F(MonitoringControllerTest, OlderHostIsNeverSentPersistentRules) {
+    MonitoringController controller;
+    controller.setProgramDirectory({target()},QString());
+    ASSERT_TRUE(controller.setWatch({QStringLiteral("F1")}));
+    auto legacy=response();legacy.mutable_catalog()->set_enabled(true);
+    ASSERT_EQ(calls.size(),1);
+    auto reply=calls.first().callback;reply(legacy,{});
+    EXPECT_EQ(controller.programsPending(),0);
+    controller.refreshCatalog();
+    ASSERT_EQ(calls.size(),2);
+    EXPECT_FALSE(calls.at(1).query.has_watch());
+    EXPECT_FALSE(controller.programHosts().first().applied);
+}
+TEST_F(MonitoringControllerTest, CatalogDoesNotDoubleCountOrRetainPathsOnEviction) {
+    proto::system_info::NetworkCatalog now,before;
+    before.set_enabled(true);
+    auto* app=before.add_images();app->set_path("C:\\folder\\A.exe");app->set_pid(27);
+    app->set_sha256(std::string(32,'a'));app->set_rx(1254);
+    now=before;now.mutable_images(0)->set_rx(2100);
+    programs::remember(now,before);
+    ASSERT_EQ(now.images_size(),1);EXPECT_EQ(now.images(0).rx(),2100u);
+    now.clear_images();programs::remember(now,before);
+    ASSERT_EQ(now.images_size(),1);EXPECT_EQ(now.images(0).path(),"A.exe");
+    EXPECT_EQ(now.images(0).rx(),0u);EXPECT_EQ(now.images(0).pid(),0u);
+}
 TEST_F(MonitoringControllerTest, CorrectOnlyCurrentRunAndPreserveOriginalClock) {
     MonitoringController controller; controller.setTargets({target()});
     const auto key=target().key;
