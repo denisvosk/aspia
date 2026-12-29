@@ -30,3 +30,5 @@ Request 17: Build the 2.7.3 ETW counter, opt-in tool byte histories, Host diagno
 Request 18: General ETW 2.7.3 x86/x64 release candidate. Host and Console application catalog, selected traffic tracks, timeline direction and frozen 2.7.0 wire gate. Retain Router compatibility, six-package verification and service upgrade tests. Draft only; no site deployment or WinDivert.
 
 Request 19: Build the general Host, Console and Router 2.7.3 x86/x64 candidates at 4d62ce54, with the cumulative changes to monitoring, saved history, application traffic and log retention. Run the existing compatibility and upgrade gates. Draft only; no site deployment or standalone disk analyzer.
+
+Request 20: Rebuild Host, Console and Router 2.7.3 x86/x64 after fixing the QStringBuilder lifetime in the native storage self-test. Keep all expiry, wire compatibility, upgrade and six-package checks. Draft only; no site deployment or WinDivert.

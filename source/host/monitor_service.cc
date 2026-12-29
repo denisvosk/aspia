@@ -700,8 +700,8 @@ int runMonitoringSelfTest() {
             if(reader.summarize(2458001,1).apps_size() || reader.summarize(2458030,30).apps_size())
                 return fail(20,"expired usage leaked into another day");
             reader.flush();
-            const auto first=directory+QStringLiteral("/usage-%1.dat").arg(2458000%traffic::UsageDay::kDays);
-            const auto second=directory+QStringLiteral("/usage-%1.dat").arg(2458001%traffic::UsageDay::kDays);
+            const QString first=directory+QStringLiteral("/usage-%1.dat").arg(2458000%traffic::UsageDay::kDays);
+            const QString second=directory+QStringLiteral("/usage-%1.dat").arg(2458001%traffic::UsageDay::kDays);
             traffic::UsageStorage paused(protect,unprotect);
             paused.setDirectory(directory);
             paused.expire(2458029);
