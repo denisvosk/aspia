@@ -134,6 +134,7 @@ void ComputerTree::onHeaderContextMenu(const QPoint& pos)
 
     for (int i = 1; i < header()->count(); ++i)
     {
+        if (i >= ComputerItem::COLUMN_INDEX_WAN_RX && !property("liveColumns").toBool()) continue;
         ColumnAction* action = new ColumnAction(headerItem()->text(i), i, &menu);
         action->setChecked(!header()->isSectionHidden(i));
         menu.addAction(action);

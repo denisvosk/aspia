@@ -59,7 +59,16 @@ public:
         COLUMN_INDEX_RAM = 14,
         COLUMN_INDEX_RX = 15,
         COLUMN_INDEX_TX = 16,
-        COLUMN_INDEX_WINDOWS_USER = 17
+        COLUMN_INDEX_WINDOWS_USER = 17,
+        COLUMN_INDEX_WAN_RX = 18,
+        COLUMN_INDEX_WAN_TX = 19,
+        COLUMN_INDEX_WAN_PROCESS = 20,
+        COLUMN_INDEX_LAN_RX = 21,
+        COLUMN_INDEX_LAN_TX = 22,
+        COLUMN_INDEX_LAN_PROCESS = 23,
+        COLUMN_INDEX_PRIVATE_RX = 24,
+        COLUMN_INDEX_PRIVATE_TX = 25,
+        COLUMN_INDEX_PRIVATE_PROCESS = 26
     };
 
     proto::address_book::Computer* computer() { return computer_; }

@@ -31,6 +31,7 @@
 #include <memory>
 
 class QTabWidget;
+class QLabel;
 
 namespace console {
 
@@ -141,6 +142,10 @@ private:
                    QWidget* parent);
 
     QByteArray saveState();
+    quint32 hiddenLiveColumns() const;
+    void showLiveColumns(bool visible);
+    quint32 live_hidden_ = 0;
+    bool live_visible_ = false;
     void restoreState(const QByteArray& state);
     void updateComputerList(ComputerGroupItem* computer_group);
     bool saveToFile(const QString& file_path);
@@ -165,6 +170,7 @@ private:
     NetworkDiagnosticsWidget* network_diagnostics_ = nullptr;
     QHash<QString, InventoryTarget> endpoint_identity_;
     QWidget* monitoring_controls_ = nullptr;
+    QLabel* wan_summary_ = nullptr;
     // Endpoint-scoped evidence survives group switches until a newer online result
     // or an authenticated monitoring response proves that the endpoint is back.
     QSet<QString> monitoring_offline_;

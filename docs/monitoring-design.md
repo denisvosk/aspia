@@ -1,7 +1,7 @@
 # Windows monitoring: agreed scope and implementation handoff
 
-Status: design agreed; implementation started with the Router role provenance and Client UX
-checkpoint. Collection, journal transport and timeline are still pending. Mobile monitoring is
+Status: Host collection, journal transport, Console timeline and application traffic
+reports are implemented in the Windows branch. Mobile monitoring is
 excluded. Keep current remote-desktop behavior and Windows 7 compatibility. All components remain
 on the 2.7.3 line with increasing fourth-component revision numbers.
 
@@ -31,12 +31,50 @@ on the 2.7.3 line with increasing fourth-component revision numbers.
 - Events: login/logout, lock/unlock, boot, orderly shutdown, requested restart, unclean shutdown,
   sleep/wake, Host update, accepted Aspia remote session start/end.
 - Unknown/unobserved time is a gap, never fabricated inactivity. Injected remote input can count.
-  No keystrokes, mouse positions, screenshots, application names or browsing history are recorded.
+  Input records contain no keystrokes, mouse positions, screenshots or browsing history.
+  Application monitoring is a separate ETW feature described below.
 - Input is not proof of a person's presence/productivity; reading or a conference can have no input.
-  NIC traffic is **network**, not specifically Internet. No packet inspection, WinDivert, service
-  reachability probes, blocking or Internet/LAN attribution in this phase.
+  NIC counters cover all network traffic. ETW provides a separate directional breakdown.
+  No payload inspection, blocking or WinDivert is needed for this report.
 - Event logs may distinguish a requested restart from later boot after shutdown. Do not infer a
   restart reason from a short outage, or classify a connection failure as a powered-off computer.
+
+## Finding a busy PC and application
+
+- Under **Computers / Monitoring**, sort on WAN receive or send, then hover to see
+  independent leaders by PID (including process start time in the internal grouping).
+  LAN and other private subnets have their own columns. The toolbar estimates
+  group WAN in decimal Mbit/s, excluding stale, missing and incomplete results;
+  duplicate endpoint keys count once. This is not a synchronized router counter.
+- Columns and leaders use the last completed ETW interval (about 5 seconds),
+  not the time between Console polls. Only a live request ranks PIDs. A tooltip
+  compares this with up to 12 intervals weighted by observed time (about 1 min).
+  Only counters are retained for comparison; adapter changes and gaps reset
+  that window. No process enumeration or new sampling timer is added.
+  No names or PIDs from this live response enter the Console archive.
+- **Statistics / Application traffic** reads only the selected machine. It uses
+  an independent authenticated request on open, selection, period change or
+  manual refresh. The local table sorts on raw byte counts. Total includes WAN,
+  LAN and other private networks, both directions. Bars use the largest visible
+  row for the chosen metric. Filtering and sorting do not contact the Host.
+- Last five minutes: only completed intervals in RAM, up to 64 samples with 64
+  EXEs per sample. Today, 7 and 30 local calendar days include the current
+  partial day. Each interval belongs to the day of its end. Daily totals use
+  up to 256 case-folded EXE basenames, each up to 112 UTF-8 bytes. Identical
+  names merge even across versions and paths. These are traffic groups, not
+  verified publisher identities. Overflow and unattributed bytes have their own
+  rows. Only selected tracks have a minute-by-minute history.
+- Daily storage is separate from the main journal: 30 rotating DPAPI-protected
+  slots of at most 64 KiB each, saved about every five minutes and at day change
+  or clean shutdown. A crash can lose the unsaved interval. Old slot generations
+  are ignored. The Host reduces the selected period before sending at most 256
+  named rows plus overflow and unresolved (64 KiB message limit).
+- Application attribution requires Host catalog permission. Old Hosts do not
+  supply these reports. SMB can appear as System. Only physical Ethernet and
+  Wi-Fi addresses are classified. A private server reached via a site router
+  can appear under Other; a VPN on the PC may expose only the outer tunnel.
+  Browser totals cannot identify an individual tab, website or document.
+  Traffic volume alone cannot diagnose latency, packet loss or malicious activity.
 
 ## Binary local history
 

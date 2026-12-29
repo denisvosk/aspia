@@ -3,6 +3,7 @@
 #include "console/monitoring_request.h"
 #include "common/monitor_clock.h"
 #include "common/program_name.h"
+#include "console/live_network.h"
 #include <QDateTime>
 #include <algorithm>
 #include "client/client_system_info.h"
@@ -66,6 +67,10 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
        report.current().time_utc()>common::monitor_clock::kMaxUtc ||
        (report.current().router_time_utc() && !common::monitor_clock::valid(report.current().router_time_utc())) ||
        (report.current().host_time_utc() && !common::monitor_clock::valid(report.current().host_time_utc()))) {
+        finish({},tr("Invalid monitoring response"));return;
+    }
+    if((report.has_live_network() && (!request_.want_live_network() || !live::valid(report))) ||
+       (report.has_program_usage() && !live::validUsage(report.program_usage(),request_.program_days(),request_.program_recent()))){
         finish({},tr("Invalid monitoring response"));return;
     }
     if(report.has_catalog()){

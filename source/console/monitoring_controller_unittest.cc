@@ -65,7 +65,11 @@ MonitoringArchive::MonitoringArchive(Restore restore, Ready ready) {
     if (defer_archive) archive_ready = std::move(ready); else ready(false);
 }
 MonitoringArchive::~MonitoringArchive() = default;
-bool MonitoringArchive::append(QString, Report, qint64) { return true; }
+bool MonitoringArchive::append(QString, Report report, qint64) {
+    EXPECT_FALSE(report.has_live_network());
+    EXPECT_FALSE(report.has_program_usage());
+    return true;
+}
 bool MonitoringArchive::revoke(const QString& scope) {revoked_scopes.insert(scope);return true;}
 MonitoringRequest::MonitoringRequest(const client::Config&, const proto::system_info::MonitoringRequest& query,
     Callback callback, QObject* parent) : QObject(parent), request_(query), callback_(std::move(callback)) {}
@@ -82,6 +86,23 @@ void MonitoringRequest::onWaitForHostTimeout() {}
 void MonitoringRequest::onVersionMismatch() {}
 void MonitoringRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode) {}
 void MonitoringRequest::onRouterError(const client::RouterController::Error&) {}
+
+TEST_F(MonitoringControllerTest, LiveLeadersAreSeparateFromHistoryAndProgramSummaries) {
+    MonitoringController controller;const auto pc=target();controller.setTargets({pc});
+    controller.setEnabled(true);
+    ASSERT_EQ(calls.size(),1);
+    EXPECT_TRUE(calls[0].query.want_live_network());
+    EXPECT_FALSE(calls[0].query.want_catalog());
+    EXPECT_EQ(calls[0].query.program_days(),0u);
+    auto reply=response();
+    reply.mutable_live_network()->mutable_wan()->mutable_sender()->set_pid(24);
+    auto deliver=calls[0].callback;deliver(reply,{});
+    EXPECT_EQ(controller.latest(pc.key).live_network().wan().sender().pid(),24u);
+    controller.setEnabled(false);controller.setHistoryEnabled(true);
+    ASSERT_EQ(calls.size(),2);
+    EXPECT_FALSE(calls[1].query.want_live_network());
+    EXPECT_EQ(calls[1].query.program_days(),0u);
+}
 
 TEST_F(MonitoringControllerTest, WholeBookSelectionSurvivesGroupSwitchOfflineHostAndDelayedReply) {
     MonitoringController controller;
@@ -103,6 +124,7 @@ TEST_F(MonitoringControllerTest, WholeBookSelectionSurvivesGroupSwitchOfflineHos
     ASSERT_EQ(calls.size(),3);
     EXPECT_EQ(calls.at(2).query.watch().families(),1u);
     EXPECT_TRUE(calls.at(2).query.watch().persist());
+    EXPECT_FALSE(calls.at(2).query.want_catalog());
     auto ack=good;ack.mutable_catalog()->set_watch_applied(true);ack.mutable_catalog()->set_watch_saved(true);
     auto save=calls.at(2).callback;save(ack,{});
     EXPECT_TRUE(controller.programHosts().at(0).applied);

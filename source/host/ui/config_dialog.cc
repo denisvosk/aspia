@@ -92,7 +92,7 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     connect(traffic_split_, &QCheckBox::toggled, traffic_tools_, &QWidget::setEnabled);
     connect(traffic_tools_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     traffic_catalog_ = new QCheckBox(tr("Allow Console to manage application tracks"), diagnostics_page);
-    traffic_catalog_->setToolTip(tr("Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents."));
+    traffic_catalog_->setToolTip(tr("Router administrators can see EXE paths, PIDs, SHA-256 and live leaders, and select tracks. Daily traffic totals by EXE are kept for 30 days. No packet contents."));
     diagnostic_layout->addWidget(traffic_catalog_);
     connect(traffic_split_, &QCheckBox::toggled, traffic_catalog_, &QWidget::setEnabled);
     connect(traffic_catalog_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);

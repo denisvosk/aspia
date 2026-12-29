@@ -92,6 +92,15 @@
 </context>
 <context>
     <name>AddressBookTab</name>
+    <message><source>WAN process</source><translation>Лидер WAN</translation></message>
+    <message><source>LAN process</source><translation>Лидер LAN</translation></message>
+    <message><source>Other ↓</source><translation>Прочие ↓</translation></message>
+    <message><source>Other ↑</source><translation>Прочие ↑</translation></message>
+    <message><source>Other process</source><translation>Лидер прочих сетей</translation></message>
+    <message><source>WAN ↓</source><translation>WAN ↓</translation></message>
+    <message><source>WAN ↑</source><translation>WAN ↑</translation></message>
+    <message><source>LAN ↓</source><translation>LAN ↓</translation></message>
+    <message><source>LAN ↑</source><translation>LAN ↑</translation></message>
     <message><source>Local IP</source><translation>Локальный IP</translation></message>
     <message><source>Local computer name</source><translation>Имя компьютера в Windows</translation></message>
     <message><source>Marked</source><translation>Отметка</translation></message>
@@ -1085,6 +1094,11 @@
 </context>
 <context>
     <name>console::AddressBookTab</name>
+    <message><source>WAN, ~5 s | %1/%2 PCs</source><translation>WAN, ~5 с | %1/%2 ПК</translation></message>
+    <message><source>Mbit/s</source><translation>Мбит/с</translation></message>
+    <message><source>Group estimate from fresh complete samples. Top computer in parentheses. Polls are not simultaneous. The router may carry other traffic.</source><translation>Оценка по свежим полным замерам в группе. В скобках — лидер направления. ПК опрашиваются в разное время. Через роутер может идти и другой трафик.</translation></message>
+    <message><source>Latest 5 s sample. Hover a value for the one-minute average and directional leaders.</source><translation>Последний замер за 5 с. Наведите на значение, чтобы увидеть среднюю скорость за минуту и лидеров приёма и отдачи.</translation></message>
+    <message><source>No activity - 23 h. 59 min.</source><translation>Нет активности · 23 ч. 59 мин.</translation></message>
     <message>
         <location filename="../address_book_tab.cc" line="216"/>
         <source>Unable to open address book file &quot;%1&quot;.</source>
@@ -2619,6 +2633,8 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Трафик программ</translation></message>
+    <message><source>Drag to resize. Double-click to reset width.</source><translation>Потяните границу, чтобы изменить ширину. Двойной щелчок вернёт исходную ширину.</translation></message>
     <message><source>Traffic category</source><translation>Категория трафика</translation></message>
     <message><source>LAN (local subnet)</source><translation>LAN (своя подсеть)</translation></message>
     <message><source>Other private subnets (VPN)</source><translation>Другие частные подсети (VPN)</translation></message>
@@ -4422,5 +4438,63 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>Saved on Host</source><translation>Сохранено в Host</translation></message>
     <message><source>Not confirmed</source><translation>Не подтверждено</translation></message>
     <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Каталог: %1/%2 ПК   Выключен: %3   Неполные данные: %4   В очереди: %5   Сохранено: %6   Устарели: %7</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Не определено</translation></message>
+    <message><source>Average over %1 s</source><translation>Средняя за %1 с</translation></message>
+    <message><source>Last %1 s</source><translation>Последние %1 с</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Данные о трафике неполные.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Каталог приложений отключён на хосте.</translation></message>
+    <message><source>Most traffic: </source><translation>Лидер по сумме: </translation></message>
+    <message><source>Top receiver: </source><translation>Больше всего получил: </translation></message>
+    <message><source>Top sender: </source><translation>Больше всего отправил: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Для части трафика PID не определён.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>System может включать обмен по SMB. Приложение, запросившее передачу, неизвестно.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Хост не передал данные по направлениям.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Другие частные подсети. При VPN на самом ПК может быть виден только трафик туннеля.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Все программы</translation></message>
+    <message><source>Matching programs</source><translation>Итого по фильтру</translation></message>
+    <message><source>Last 5 minutes</source><translation>Последние 5 минут</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Наблюдалось: %1 с · Шаг 5 с · Получено в %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Средняя скорость за время наблюдения: %1</translation></message>
+    <message><source>Today</source><translation>Сегодня</translation></message>
+    <message><source>7 days</source><translation>7 дней</translation></message>
+    <message><source>30 days</source><translation>30 дней</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Календарные дни по местному времени выбранного ПК, включая сегодня.</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Find program</source><translation>Найти программу</translation></message>
+    <message><source>↓ Received</source><translation>↓ Приём</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Отдача</translation></message>
+    <message><source>Program</source><translation>Программа</translation></message>
+    <message><source>Comparison</source><translation>Сравнение</translation></message>
+    <message><source>Total</source><translation>Всего</translation></message>
+    <message><source>Total ↓</source><translation>Всего ↓</translation></message>
+    <message><source>Total ↑</source><translation>Всего ↑</translation></message>
+    <message><source>Other ↓</source><translation>Прочие ↓</translation></message>
+    <message><source>Other ↑</source><translation>Прочие ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Другие частные подсети. При VPN на самом ПК может быть виден только трафик туннеля.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Щёлкните для сортировки и сравнения программ по этому столбцу.</translation></message>
+    <message><source>Select a computer</source><translation>Выберите компьютер</translation></message>
+    <message><source>Loading…</source><translation>Загрузка…</translation></message>
+    <message><source>Access denied</source><translation>Отказано в доступе</translation></message>
+    <message><source>Report unavailable</source><translation>Отчёт недоступен</translation></message>
+    <message><source>Host does not support this report.</source><translation>Эта версия хоста не поддерживает отчёт по программам.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Каталог приложений отключён на хосте.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Системный трафик Windows. Может включать обмен по SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Все процессы с таким именем EXE, включая разные версии.</translation></message>
+    <message><source>Other programs</source><translation>Остальные программы</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Суммарный трафик программ сверх лимита отчёта.</translation></message>
+    <message><source>Unresolved</source><translation>Не определено</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Не удалось надёжно определить имя программы.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2  ·  Дней с данными: %3 из %4 (%5)  ·  Получено в %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Трафик не зафиксирован. </translation></message>
+    <message><source>Incomplete data. </source><translation>Неполные данные. </translation></message>
+    <message><source>History storage error. </source><translation>Ошибка хранения истории. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Масштаб по наибольшему видимому значению. Щелчок вернёт сравнение общего трафика.</translation></message>
+    <message><source>Nothing found</source><translation>Ничего не найдено</translation></message>
 </context>
 </TS>

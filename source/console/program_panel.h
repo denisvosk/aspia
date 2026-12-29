@@ -292,6 +292,7 @@ class Tracks final : public QWidget {
         return left_+int((t-from_)*double(width()-left_)/double(to_-from_));
     }
 public:
+    void setLeft(int left){left_=left;update();}
     explicit Tracks(int left,QWidget* parent):QWidget(parent),left_(left){
         setMouseTracking(true);
         step_=std::max(26,fontMetrics().height()+8);

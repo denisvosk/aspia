@@ -109,18 +109,20 @@ struct Meter::Session {
     std::atomic<bool> incomplete{false};
     std::atomic<unsigned> events{0};
     std::uint64_t previous_cpu=0, previous_total=0;
-    std::atomic<std::uint64_t> bytes[Count]{};
+    Totals interval;
     ULONG lost=0,buffers_lost=0;
     // No process walk, allocation, hashing or file I/O on the ETW thread.
     SRWLOCK tools_lock=SRWLOCK_INIT;
-    std::atomic<bool> tracking{false};
+    bool tracking=false;
     PidWindow window;
 
-    void roll(PidWindow* out) {
+    void roll(Totals& totals,PidWindow* out) {
         AcquireSRWLockExclusive(&tools_lock);
+        totals=interval;
+        interval={};
         if(out)*out=window;
-        window={};
-        tracking.store(out!=nullptr,std::memory_order_relaxed);
+        if(tracking)window={};
+        tracking=out!=nullptr;
         ReleaseSRWLockExclusive(&tools_lock);
     }
 
@@ -134,17 +136,14 @@ struct Meter::Session {
         const auto opcode=header.EventDescriptor.Opcode;
         const bool counted=observe(delta,self.interfaces,header.EventDescriptor.Version,opcode,
                                    record->UserData,record->UserDataLength);
-        if(counted && self.tracking.load(std::memory_order_relaxed)){
-            DWORD pid{};
-            std::memcpy(&pid,record->UserData,sizeof(pid));
-            AcquireSRWLockExclusive(&self.tools_lock);
-            self.window.observe(pid,std::uint64_t(header.TimeStamp.QuadPart),
-                delta.bytes[Lan]+delta.bytes[Wan]+delta.bytes[OtherPrivate],opcode==10 || opcode==26);
-            ReleaseSRWLockExclusive(&self.tools_lock);
-        }
         if(delta.incomplete)self.incomplete.store(true,std::memory_order_relaxed);
-        for(unsigned i=0;i<Count;++i)
-            if(delta.bytes[i])self.bytes[i].fetch_add(delta.bytes[i],std::memory_order_relaxed);
+        if(!counted)return;
+        DWORD pid{};
+        std::memcpy(&pid,record->UserData,sizeof(pid));
+        AcquireSRWLockExclusive(&self.tools_lock);
+        addEvent(self.interval,self.tracking?&self.window:nullptr,delta,pid,
+                 std::uint64_t(header.TimeStamp.QuadPart),opcode);
+        ReleaseSRWLockExclusive(&self.tools_lock);
     }
     void sampleCpu(Stats& stats) {
         FILETIME created{},exited{},kernel{},user{},idle{},all_kernel{},all_user{};
@@ -210,7 +209,7 @@ struct Meter::Session {
         stats.buffer_kib=p.data.NumberOfBuffers*p.data.BufferSize;
         return ERROR_SUCCESS;
     }
-    ULONG take(Totals& out,Stats& stats) {
+    ULONG take(Totals& out,Stats& stats,PidWindow* processes) {
         if(const auto result=ended.load())return result;
         Properties p;
         p.data.Wnode.Guid=guid;
@@ -223,11 +222,11 @@ struct Meter::Session {
         stats.lost=p.data.EventsLost-lost;
         stats.buffers_lost=p.data.RealTimeBuffersLost-buffers_lost;
         stats.events=events.exchange(0,std::memory_order_relaxed);
+        roll(out,processes);
         out.incomplete=incomplete.exchange(false) || interfaces.truncated ||
             stats.lost || stats.buffers_lost;
         lost=p.data.EventsLost;
         buffers_lost=p.data.RealTimeBuffersLost;
-        for(unsigned i=0;i<Count;++i)out.bytes[i]=bytes[i].exchange(0,std::memory_order_relaxed);
         return ERROR_SUCCESS;
     }
     ~Session() {
@@ -255,11 +254,8 @@ bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,PidWindow* 
     stats_={};
     auto list=addresses(physical);
     if(session_ && session_->interfaces==list) {
-        stats_.error=session_->take(out,stats_);
-        if(stats_.error==ERROR_SUCCESS){
-            session_->roll(processes);
-            return true;
-        }
+        stats_.error=session_->take(out,stats_,processes);
+        if(stats_.error==ERROR_SUCCESS)return true;
         session_.reset();retry_at_=now+60000;
         LOG(LS_ERROR)<<"Traffic trace unavailable; retry in one minute: "<<stats_.error;
         return false;
@@ -268,7 +264,7 @@ bool Meter::sample(bool enabled,const Adapters& physical,Totals& out,PidWindow* 
     if(!list.count){stats_.error=ERROR_NETWORK_UNREACHABLE;return false;}
     std::unique_ptr<Session> next(new(std::nothrow) Session(list));
     if(!next){stats_.error=ERROR_NOT_ENOUGH_MEMORY;retry_at_=now+60000;return false;}
-    next->roll(processes);
+    next->tracking=processes!=nullptr;
     const auto status=next->start(stats_);
     stats_.error=status;
     if(status!=ERROR_SUCCESS){

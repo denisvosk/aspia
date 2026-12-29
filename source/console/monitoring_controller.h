@@ -59,6 +59,7 @@ signals:
     void resultChanged(const QString& key);
     void pollingChanged();
     void catalogChanged();
+    void monitoringDenied(const QString& key);
     void watchChanged();
     void progressChanged(int queued,int running);
     void historyProgressChanged(int queued,int running);
@@ -96,7 +97,7 @@ private:
     QHash<QString,ProgramPoll> program_requests_;
     QTimer program_timer_;
     quint64 program_serial_=0;
-    bool program_snapshot_=false,program_refresh_due_=false;
+    bool program_refresh_due_=false;
     QString watch_key_;
     bool catalog_open_=false,watch_configured_=false;
     QStringList rules_;

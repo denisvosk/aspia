@@ -91,7 +91,7 @@
        <bool>true</bool>
       </property>
       <property name="columnCount">
-       <number>18</number>
+       <number>27</number>
       </property>
       <column>
        <property name="text">
@@ -135,6 +135,15 @@
       <column><property name="text"><string>Receive</string></property></column>
       <column><property name="text"><string>Send</string></property></column>
       <column><property name="text"><string>Windows user</string></property></column>
+      <column><property name="text"><string>WAN ↓</string></property></column>
+      <column><property name="text"><string>WAN ↑</string></property></column>
+      <column><property name="text"><string>WAN process</string></property></column>
+      <column><property name="text"><string>LAN ↓</string></property></column>
+      <column><property name="text"><string>LAN ↑</string></property></column>
+      <column><property name="text"><string>LAN process</string></property></column>
+      <column><property name="text"><string>Other ↓</string></property></column>
+      <column><property name="text"><string>Other ↑</string></property></column>
+      <column><property name="text"><string>Other process</string></property></column>
 
      </widget>
     </widget>

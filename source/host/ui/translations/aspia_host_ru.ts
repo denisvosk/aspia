@@ -595,7 +595,7 @@
 <context>
     <name>host::ConfigDialog</name>
     <message><source>Allow Console to manage application tracks</source><translation>Разрешить консоли управлять записью дорожек приложений</translation></message>
-    <message><source>Router administrators can view EXE paths, PIDs, SHA-256 and traffic, and select applications for recording. No packet contents.</source><translation>Администраторы Router смогут видеть пути EXE, PID, SHA-256, объёмы трафика и выбирать программы для записи. Без содержимого пакетов.</translation></message>
+    <message><source>Router administrators can see EXE paths, PIDs, SHA-256 and live leaders, and select tracks. Daily traffic totals by EXE are kept for 30 days. No packet contents.</source><translation>Администраторы Router видят пути EXE, PID, SHA-256, лидеров трафика и выбирают дорожки для записи. Суточные объёмы по EXE хранятся 30 дней. Без содержимого пакетов.</translation></message>
     <message>
         <location filename="../config_dialog.cc" line="414"/>
         <location filename="../config_dialog.cc" line="580"/>

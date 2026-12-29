@@ -826,6 +826,55 @@ message MonitoringRecord {
     MonitoringEvent event = 4;
     int64 host_time_utc = 5; // Preserve original wall time even when the timeline is adjusted.
 }
+// Single current ETW window, admin response only. Never written to the journal.
+message NetworkLeader {
+    uint32 pid = 1;
+    string exe = 2; // Basename if known; PID 4 is System, never a guessed SMB client.
+    uint64 rx = 3;
+    uint64 tx = 4;
+}
+message NetworkLane {
+    uint64 rx = 1; // Latest completed sample, over current.traffic.observed_ms
+    uint64 tx = 2;
+    NetworkLeader top = 3;
+    NetworkLeader receiver = 4;
+    NetworkLeader sender = 5;
+    bool partial = 6; // Not all bytes could be assigned to a PID.
+    uint64 mean_rx = 7; // Bytes over LiveNetwork.mean_ms
+    uint64 mean_tx = 8;
+}
+message LiveNetwork {
+    NetworkLane wan = 1;
+    NetworkLane lan = 2;
+    bool processes = 3; // Local catalog policy permits attribution.
+    NetworkLane other = 4; // Routed private subnets, not necessarily a VPN.
+    uint32 mean_ms = 5; // Last 12 complete intervals, normally one minute
+    bool mean_incomplete = 6;
+}
+// One selected Host, one on-demand summary (calendar days, including today).
+// No endpoints, directories, users, PID or payload in daily counters.
+message ProgramAmount {
+    string exe = 1;
+    uint64 lan_rx = 2;
+    uint64 lan_tx = 3;
+    uint64 wan_rx = 4;
+    uint64 wan_tx = 5;
+    uint64 private_rx = 6;
+    uint64 private_tx = 7;
+}
+message ProgramUsage {
+    bool enabled = 1;
+    int32 through_day = 2; // local Julian day
+    uint32 days = 3;       // 1, 7 or 30
+    uint64 observed_ms = 4;
+    bool partial = 5;
+    repeated ProgramAmount apps = 6;
+    ProgramAmount other = 7;   // bounded overflow
+    ProgramAmount unknown = 8; // no reliable PID / EXE
+    uint32 observed_days = 9;
+    bool storage_issue = 10;
+    bool recent = 11; // last five minutes of completed samples; no calendar-day read
+}
 message MonitoringRequest {
     bool history = 1;
     string journal_id = 2;
@@ -833,6 +882,9 @@ message MonitoringRequest {
     int64 from_utc = 4;
     uint32 limit = 5; // <=256 records, <=256 KiB plaintext response.
     bool want_catalog = 14;
+    bool want_live_network = 17;
+    uint32 program_days = 18; // independent read; never combined with history/watch
+    bool program_recent = 19; // last five minutes, mutually exclusive with program_days
     bool want_tracks = 15;
     NetworkWatch watch = 16;
     bool meter_log = 13; // Bounded admin export, no file paths or process inventory.
@@ -854,6 +906,8 @@ message MonitoringReport {
     string meter_host_version = 14;
     bool meter_storage_ok = 15;
     NetworkCatalog catalog = 16;
+    LiveNetwork live_network = 17;
+    ProgramUsage program_usage = 18;
     uint64 run_after_seq = 11; // Only newer records belong to the current clock anchor.
 }
 

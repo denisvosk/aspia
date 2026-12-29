@@ -262,14 +262,13 @@ void MonitoringController::programEndpointStatus(const QString& key,int online){
         emit catalogChanged();
     }else if(online==1 && (previous==0 || it->stale) && program_timer_.isActive() &&
              !program_requests_.contains(key) && !program_queue_.contains(key)){
-        if(!programsPending())program_snapshot_=catalog_open_;
         program_queue_.enqueue(key);
         pumpPrograms();
     }
 }
 void MonitoringController::updateProgramTimer(){
     if(directory_.isEmpty() || (!catalog_open_ && !watch_configured_)){program_timer_.stop();return;}
-    program_timer_.start(catalog_open_?90000:300000);
+    program_timer_.start(300000);
 }
 void MonitoringController::showCatalog(bool on){
     if(catalog_open_==on)return;
@@ -324,7 +323,6 @@ void MonitoringController::revokeProgram(const InventoryTarget& target){
 }
 void MonitoringController::pollPrograms(bool snapshot){
     if(programsPending() || (!snapshot && !watch_configured_))return;
-    program_snapshot_=snapshot;
     // A non-visible group's presence flag can be stale. Retry unconfirmed
     // machines even without an online notification from the current group.
     for(const auto& entry:directory_)
@@ -340,7 +338,9 @@ void MonitoringController::pumpPrograms(){
         if(entry==directory_.end() || program_requests_.contains(key))continue;
         const bool known=entry->snapshot && entry->snapshot->supports_name_keys();
         const bool send=watch_configured_ && known && !entry->applied;
-        const bool fetch=program_snapshot_ || !known || !send;
+        // Applying rules only needs an acknowledgement; don't request a
+        // second copy of the full inventory after a capability probe.
+        const bool fetch=!send;
         proto::system_info::MonitoringRequest query;
         query.set_want_catalog(fetch);
         if(send && !programs::encodeRules(rules_,query.mutable_watch()))continue;
@@ -360,6 +360,7 @@ void MonitoringController::pumpPrograms(){
                 it->stale=!ok;
                 if(report.status()==Report::ACCESS_DENIED){
                     it->snapshot.reset();
+                    emit monitoringDenied(key);
                     // A denied catalog read also invalidates previously cached statistics.
                     const auto scope=archiveScope(it->target);
                     restored_.remove(scope);
@@ -417,6 +418,7 @@ void MonitoringController::pump() {
         query.set_history(work->history);query.set_journal_id(entry.journal.toStdString());
         query.set_after_seq(entry.cursor);query.set_from_utc(history_from_);query.set_limit(256);
         query.set_want_tracks(work->history);
+        query.set_want_live_network(enabled_ || !work->history);
         work->previous_cursor=entry.cursor;
         work->request=new MonitoringRequest(work->target.config,query,
             [this,work](const Report& report,const QString& error){received(work,report,error);},this);
@@ -432,6 +434,7 @@ void MonitoringController::next(const std::shared_ptr<Work>& work) {
     query.set_journal_id(entry.journal.toStdString());query.set_after_seq(entry.cursor);
     query.set_from_utc(history_from_);query.set_limit(256);work->previous_cursor=entry.cursor;
     query.set_want_tracks(work->history);
+    query.set_want_live_network(enabled_ || !work->history);
     work->request->readNext(query);
 }
 void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& incoming,const QString& error) {
@@ -445,6 +448,7 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         entry.error=error.isEmpty()?failure(report.status()):error;
         if(report.status()==Report::ACCESS_DENIED){
             revokeProgram(work->target);
+            emit monitoringDenied(work->target.key);
             const QString scope=archiveScope(work->target);restored_.remove(scope);
             if(archive_&&!archive_->revoke(scope))archive_available_=false;
             entry=Entry();entry.scope=scope;entry.error=error.isEmpty()?failure(report.status()):error;
@@ -480,9 +484,10 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         entry.receipt_utc=0;
         entry.since_receipt.invalidate();
     }
-    // Do not persist paths or PID in the Console archive or the Computers model.
+    // The live model retains only the current leaders, never the full catalog.
     report.clear_catalog();
     entry.latest=report;entry.latest.clear_records();
+    report.clear_live_network(); // No PID or basename in the archive queue.
     const auto journal=QString::fromStdString(report.journal_id());
     if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {
         entry.points.clear();entry.track_cost=0;entry.markers.clear();entry.cursor=0;entry.gap=true;

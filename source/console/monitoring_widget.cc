@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_widget.h"
 #include "console/program_panel.h"
+#include "console/usage_panel.h"
 #include "console/monitoring_controller.h"
 #include "console/monitoring_report.h"
 #include "console/computer_visual.h"
@@ -53,8 +54,7 @@
 namespace console {
 namespace {
 using Event=proto::system_info::MonitoringEvent;
-constexpr int kHeader=36,kIdLeft=196,kInputLeft=238,kLanLeft=336,kWanLeft=424,kName=512;
-constexpr int kColumns[]={0,kIdLeft,kInputLeft,kLanLeft,kWanLeft,kName};
+constexpr int kHeader=36;
 constexpr int kMinRow=26,kDefaultRow=32,kMaxRow=112;
 const QColor kClockColor(186,19,104);
 
@@ -154,6 +154,7 @@ class MonitoringTimeline final:public QAbstractScrollArea {
 public:
     explicit MonitoringTimeline(MonitoringController* controller,QWidget* parent)
         :QAbstractScrollArea(parent),controller_(controller) {
+        readWidths();
         setMouseTracking(true);viewport()->setMouseTracking(true);setMinimumHeight(180);
         row_height_=std::clamp(QSettings().value(QStringLiteral("Monitoring/row-height"),kDefaultRow).toInt(),kMinRow,kMaxRow);
         verticalScrollBar()->setSingleStep(row_height_);
@@ -173,7 +174,8 @@ public:
     }
     std::function<void(QString)> selected,activated;
     std::function<void()> rangeChanged;
-    std::function<void(int)> rowHeightChanged;
+    std::function<void(int)> rowHeightChanged,leftChanged;
+    int graphLeft() const{return edges_[5];}
     void setEndpointStatus(const QString& key,int online){online_[key]=online;viewport()->update();}
     void setTargets(QVector<InventoryTarget> targets){
         stopMotion();targets_=std::move(targets);
@@ -232,13 +234,17 @@ public:
         updateScroll();viewport()->update();
     }
 protected:
+    void changeEvent(QEvent* e)override{
+        QAbstractScrollArea::changeEvent(e);
+        if(e->type()==QEvent::FontChange || e->type()==QEvent::LanguageChange)readWidths();
+    }
     void resizeEvent(QResizeEvent* event)override{QAbstractScrollArea::resizeEvent(event);updateScroll();}
     void paintEvent(QPaintEvent*)override {
         QPainter painter(viewport());painter.fillRect(viewport()->rect(),Qt::white);
         const int width=viewport()->width(),height=viewport()->height(),graph=graphWidth();
         painter.fillRect(0,0,width,kHeader,QColor(242,245,248));
         painter.setPen(QColor(45,55,65));
-        const auto& edges=kColumns;
+        const auto& edges=edges_;
         const QString labels[]={MonitoringWidget::tr("Computer"),QStringLiteral("ID"),MonitoringWidget::tr("Activity"),
                                 QStringLiteral("LAN"),QStringLiteral("WAN")};
         for(int i=0;i<5;++i) {
@@ -250,7 +256,7 @@ protected:
         const int arrow_y=kHeader/2;painter.setBrush(QColor(65,90,110));painter.setPen(Qt::NoPen);
         painter.drawPolygon(sort_order_==Qt::AscendingOrder?QPolygon({QPoint(arrow_x-3,arrow_y+2),QPoint(arrow_x+3,arrow_y+2),QPoint(arrow_x,arrow_y-2)}):
             QPolygon({QPoint(arrow_x-3,arrow_y-2),QPoint(arrow_x+3,arrow_y-2),QPoint(arrow_x,arrow_y+2)}));
-        painter.save();painter.setClipRect(QRect(kName,0,graph,height));
+        painter.save();painter.setClipRect(QRect(edges_[5],0,graph,height));
         double tick=1;const double steps[]={1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,10800,21600,43200,86400,172800,604800};
         const int spacing=painter.fontMetrics().horizontalAdvance(QStringLiteral("23:59:59"))+22;
         for(double step:steps){tick=step;if(span_/step<=double(graph)/spacing)break;}
@@ -273,16 +279,16 @@ protected:
             painter.fillRect(0,y,width,row_height_,target.key==selected_?QColor(226,239,252):(row%2?QColor(249,250,252):QColor(Qt::white)));
             painter.setPen(QColor(220,224,230));painter.drawLine(0,y+row_height_-1,width,y+row_height_-1);
             painter.setPen(QColor(30,35,40));
-            const int name_width=kIdLeft-34;
+            const int name_width=edges_[1]-34;
             computerPresenceIcon(online_.value(target.key,target.online_state)).paint(&painter,
                 QRect(7,y+(row_height_-kComputerIconSize)/2,kComputerIconSize,kComputerIconSize));
             painter.drawText(QRect(29,y,name_width,row_height_),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
             const auto report=controller_->latest(target.key);
             painter.setPen(QColor(65,72,80));
-            painter.drawText(QRect(kIdLeft+6,y,kInputLeft-kIdLeft-8,row_height_),Qt::AlignVCenter,
-                painter.fontMetrics().elidedText(target.address,Qt::ElideRight,kInputLeft-kIdLeft-8));
+            painter.drawText(QRect(edges_[1]+6,y,edges_[2]-edges_[1]-8,row_height_),Qt::AlignVCenter,
+                painter.fontMetrics().elidedText(target.address,Qt::ElideRight,edges_[2]-edges_[1]-8));
             painter.setPen(data.input_ms>0?QColor(22,110,59):QColor(98,110,123));
-            painter.drawText(QRect(kInputLeft,y,kLanLeft-kInputLeft-10,row_height_),
+            painter.drawText(QRect(edges_[2],y,edges_[3]-edges_[2]-10,row_height_),
                              Qt::AlignVCenter|Qt::AlignRight,activityText(data.input_ms));
             for(int i=3;i<=4;++i){
                 const auto& traffic=data.traffic;
@@ -295,7 +301,7 @@ protected:
                 painter.drawText(area,Qt::AlignVCenter|Qt::AlignRight,
                                  painter.fontMetrics().elidedText(label,Qt::ElideMiddle,area.width()));
             }
-            painter.save();painter.setClipRect(QRect(kName,y,graph,row_height_-1),Qt::IntersectClip);
+            painter.save();painter.setClipRect(QRect(edges_[5],y,graph,row_height_-1),Qt::IntersectClip);
             for(double t=std::ceil(start_/tick)*tick;t<start_+span_;t+=tick)
                 painter.fillRect(x(t),y,1,row_height_-1,QColor(218,225,230,150));
             // The common axis is never moved to the Host's raw date. Tint
@@ -307,7 +313,7 @@ protected:
                 painter.fillRect(left,y,length,row_height_-1,QColor(206,31,116,32));
             }
             bool any=data.to>start_ && data.from<start_+span_;
-            painter.fillRect(QRect(kName,y+2,graph,strip),QBrush(QColor(228,231,235),Qt::BDiagPattern));
+            painter.fillRect(QRect(edges_[5],y+2,graph,strip),QBrush(QColor(228,231,235),Qt::BDiagPattern));
             auto bands=[&](const timeline::Bands& intervals,const QColor& color) {
                 int last=-1;
                 intervals.visible(start()*1000,end()*1000,[&](auto a,auto b){
@@ -319,7 +325,7 @@ protected:
             };
             bands(data.activity.observed,QColor(224,239,226));
             bands(data.activity.input,QColor(35,137,68));
-            const QRectF network_plot(kName,y+strip+4,graph,row_height_-strip-bottom-9);
+            const QRectF network_plot(edges_[5],y+strip+4,graph,row_height_-strip-bottom-9);
             drawNetworkPlot(painter,network_plot,networkPlotProfile(data.network,network_plot,start_,start_+span_,max_rate_,threshold_));
             const auto markers=controller_->markers(target.key);
             auto remote=[&](qint64 from,qint64 to,unsigned role,bool exact) {
@@ -347,7 +353,7 @@ protected:
             for(const auto& band:data.offsets) {
                 if(band.from>=start_+span_)break;
                 if(band.to<=start_)continue;
-                const int left=std::max(kName,x(band.from));
+                const int left=std::max(edges_[5],x(band.from));
                 const int right=std::min(width,x(band.to));
                 if(band.from>=start_){
                     painter.fillRect(left,y,2,row_height_-1,kClockColor);
@@ -366,20 +372,24 @@ protected:
                 }
             }
             if(!any){painter.setPen(QColor(100,108,118));const auto status=controller_->historyStatus(target.key);
-                painter.drawText(QRect(kName+8,y+5,graph-16,row_height_-5),Qt::AlignVCenter,
+                painter.drawText(QRect(edges_[5]+8,y+5,graph-16,row_height_-5),Qt::AlignVCenter,
                     painter.fontMetrics().elidedText(status.isEmpty()?MonitoringController::tr("No recorded samples in this period"):status,Qt::ElideRight,graph-16));}
             painter.restore();
         }
         painter.restore();
-        painter.setPen(QColor(150,160,170));painter.drawLine(kName,0,kName,height);
+        painter.setPen(QColor(150,160,170));painter.drawLine(edges_[5],0,edges_[5],height);
         const int now_x=x(QDateTime::currentSecsSinceEpoch());
-        if(now_x>=kName&&now_x<=width){
+        if(now_x>=edges_[5]&&now_x<=width){
             const int px=std::min(width-1,now_x);
             painter.setPen(QPen(QColor(190,45,55),1));painter.drawLine(px,kHeader,px,height);
         }
     }
     void mouseDoubleClickEvent(QMouseEvent* e)override {
         stopMotion();
+        const int boundary=divider(e->pos());
+        if(e->button()==Qt::LeftButton && boundary>=0){
+            resizing_=-1;QSettings().remove(widthKey(boundary));readWidths();e->accept();return;
+        }
         const int row=rowAt(e->pos().y());
         if(e->button()==Qt::LeftButton && row>=0) {
             // Do not connect a different computer if a refresh resorted the list mid-click.
@@ -400,9 +410,14 @@ protected:
     void mousePressEvent(QMouseEvent* e)override {
         stopMotion();
         if(e->button()!=Qt::LeftButton)return;
-        if(e->pos().y()<kHeader && e->pos().x()<kName) {
+        resizing_=divider(e->pos());
+        if(resizing_>=0){
+            resize_offset_=edges_[resizing_+1]-e->pos().x();
+            viewport()->setCursor(Qt::SplitHCursor);QToolTip::hideText();e->accept();return;
+        }
+        if(e->pos().y()<kHeader && e->pos().x()<edges_[5]) {
             int column=0;
-            while(column<4 && e->pos().x()>=kColumns[column+1])++column;
+            while(column<4 && e->pos().x()>=edges_[column+1])++column;
             sort_order_=column==sort_column_ ?
                 (sort_order_==Qt::AscendingOrder?Qt::DescendingOrder:Qt::AscendingOrder) :
                 (column>=2?Qt::DescendingOrder:Qt::AscendingOrder);
@@ -413,13 +428,22 @@ protected:
         }
         const int row=rowAt(e->pos().y());
         if(row>=0)choose(targets_[row].key);
-        if(e->pos().x()>=kName){
+        if(e->pos().x()>=edges_[5]){
             pressed_=true;drag_x_=e->pos().x();drag_start_=start_;
             last_x_=drag_x_;motion_time_.start();
         }
         e->accept();
     }
     void mouseMoveEvent(QMouseEvent* e)override {
+        if(resizing_>=0){
+            if(e->buttons()&Qt::LeftButton){
+                const int width=e->pos().x()+resize_offset_-edges_[resizing_];
+                const int limit=std::max(minimum_[resizing_],viewport()->width()-graphLeft()+widths_[resizing_]-100);
+                widths_[resizing_]=std::clamp(width,minimum_[resizing_],std::min(limit,720));
+                layoutColumns();return;
+            }
+            resizing_=-1;
+        }
         if(pressed_){
             const int dx=e->pos().x()-drag_x_;
             if(!drag_ && std::abs(dx)<QApplication::startDragDistance())return;
@@ -435,12 +459,18 @@ protected:
             return;
         }
         const auto pos=e->pos();
+        if(divider(pos)>=0){
+            viewport()->setCursor(Qt::SplitHCursor);
+            QToolTip::showText(e->globalPos(),MonitoringWidget::tr("Drag to resize. Double-click to reset width."),viewport());
+            return;
+        }
+        viewport()->unsetCursor();
         if(pos.y()<kHeader) {
-            if(pos.x()>=kLanLeft && pos.x()<kName)
+            if(pos.x()>=edges_[3] && pos.x()<edges_[5])
                 QToolTip::showText(e->globalPos(),MonitoringWidget::tr("LAN: local subnet. WAN: Internet. Received + sent in the visible range. Click to sort."),viewport());
-            else if(pos.x()>=kInputLeft && pos.x()<kLanLeft)
+            else if(pos.x()>=edges_[2] && pos.x()<edges_[3])
                 QToolTip::showText(e->globalPos(),MonitoringWidget::tr("Input in the visible range (hh:mm:ss). Click to sort. A dash means no observations."),viewport());
-            else if(pos.x()>=kName)
+            else if(pos.x()>=edges_[5])
                 QToolTip::showText(e->globalPos(),navigationTip(),viewport());
             else QToolTip::hideText();
             return;
@@ -451,7 +481,7 @@ protected:
         const auto it=rows_.find(target.key);
         if(it==rows_.end())return;
         const auto& data=it->second;
-        if(pos.x()>=kLanLeft && pos.x()<kName){
+        if(pos.x()>=edges_[3] && pos.x()<edges_[5]){
             const auto& traffic=data.traffic;
             QString tip=MonitoringWidget::tr("No traffic breakdown in this range. Check traffic measurement in Host diagnostics.");
             if(traffic.observed_ms){
@@ -467,13 +497,13 @@ protected:
             }
             QToolTip::showText(e->globalPos(),tip,viewport());return;
         }
-        if(pos.x()<kName) {
-            const QString tip=pos.x()<kIdLeft?target.name:pos.x()<kInputLeft?target.address:
+        if(pos.x()<edges_[5]) {
+            const QString tip=pos.x()<edges_[1]?target.name:pos.x()<edges_[2]?target.address:
                 MonitoringWidget::tr("Input: %1\nObserved: %2\nIntervals with input, not a click count.")
                     .arg(activityText(data.input_ms),activityText(data.observed_ms?data.observed_ms:-1));
             QToolTip::showText(e->globalPos(),tip,viewport());return;
         }
-        const double t=start_+(pos.x()-kName)*span_/graphWidth();
+        const double t=start_+(pos.x()-edges_[5])*span_/graphWidth();
         QString tip=MonitoringWidget::tr("Timeline: %1").arg(clockStamp(qint64(t)));
         for(const auto& band:data.offsets){
             const bool near_start=band.from>=start_ && band.from<start_+span_ && std::abs(x(band.from)-pos.x())<=4;
@@ -502,12 +532,16 @@ protected:
     }
     void mouseReleaseEvent(QMouseEvent* e)override{
         if(e->button()!=Qt::LeftButton)return;
+        if(resizing_>=0){
+            QSettings().setValue(widthKey(resizing_),widths_[resizing_]);
+            resizing_=-1;viewport()->unsetCursor();e->accept();return;
+        }
         if(drag_ && motion_time_.elapsed()<90 && std::abs(velocity_)>60)startMotion();
         else velocity_=0;
         pressed_=drag_=false;viewport()->unsetCursor();
     }
     void wheelEvent(QWheelEvent* e)override {
-        if (pressed_) {e->accept();return;}
+        if (pressed_ || resizing_>=0) {e->accept();return;}
         const QPoint pixels=e->pixelDelta(),angles=e->angleDelta();
         const bool horizontal=std::abs(angles.x())>std::abs(angles.y()) ||
                               std::abs(pixels.x())>std::abs(pixels.y());
@@ -516,7 +550,7 @@ protected:
         if(!steps){e->accept();return;}
         if(e->modifiers()&Qt::ControlModifier) {
             follow_now_=false;velocity_=0;
-            anchor_=std::clamp((e->position().x()-kName)/graphWidth(),0.,1.);
+            anchor_=std::clamp((e->position().x()-edges_[5])/graphWidth(),0.,1.);
             zoom_goal_=timeline::zoomSpan(zoom_goal_>0?zoom_goal_:span_,steps,period_*86400.);
             startMotion();
         }else if(e->modifiers()&Qt::AltModifier) {
@@ -556,8 +590,35 @@ private:
         const int row=(y-kHeader+verticalScrollBar()->value())/row_height_;
         return row<targets_.size()?row:-1;
     }
-    int graphWidth()const{return std::max(1,viewport()->width()-kName);}
-    int x(double utc)const{return kName+int(std::clamp((utc-start_)*graphWidth()/span_,-32760.,32760.));}
+    int edges_[6]{},widths_[5]{},minimum_[5]{110,32,58,50,50};
+    int resizing_=-1,resize_offset_=0;
+    static QString widthKey(int col){return QStringLiteral("Monitoring/timeline-width/%1").arg(col);}
+    void readWidths(){
+        const auto fm=fontMetrics();
+        int amount=0;
+        for(quint64 unit=1;unit<=(1ULL<<40);unit*=1024)
+            amount=std::max(amount,fm.horizontalAdvance(monitoringBytes(1024*unit-unit/10-1)+QLatin1Char('*')));
+        const int traffic=std::max(amount+12,fm.horizontalAdvance(QStringLiteral("WAN"))+23);
+        const int activity=std::max(fm.horizontalAdvance(MonitoringWidget::tr("Activity"))+23,
+                                    fm.horizontalAdvance(QStringLiteral("888:88:88"))+12);
+        const int defaults[]={184,std::max(fm.horizontalAdvance(QStringLiteral("8888"))+10,
+                              fm.horizontalAdvance(QStringLiteral("ID"))+23),activity,traffic,traffic};
+        QSettings settings;
+        for(int i=0;i<5;++i)widths_[i]=std::clamp(settings.value(widthKey(i),defaults[i]).toInt(),minimum_[i],720);
+        layoutColumns();
+    }
+    void layoutColumns(){
+        for(int i=0;i<5;++i)edges_[i+1]=edges_[i]+widths_[i];
+        if(leftChanged)leftChanged(graphLeft());
+        viewport()->update();
+    }
+    int divider(QPoint pos)const{
+        if(pos.y()>=0 && pos.y()<kHeader)
+            for(int i=0;i<5;++i)if(std::abs(pos.x()-edges_[i+1])<=4)return i;
+        return -1;
+    }
+    int graphWidth()const{return std::max(1,viewport()->width()-edges_[5]);}
+    int x(double utc)const{return edges_[5]+int(std::clamp((utc-start_)*graphWidth()/span_,-32760.,32760.));}
     void startMotion(){
         if(!animation_.isActive()){motion_time_.start();animation_.start();}
     }
@@ -775,6 +836,11 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     auto* apps=new QPushButton(programs::tx("Network applications"),this);
     auto* tracks=new QPushButton(programs::tx("Application tracks"),this);
     apps->setCheckable(true);tracks->setCheckable(true);
+    auto* usage_button=new QToolButton(this);
+    usage_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    usage_button->setText(tr("Application traffic"));
+    usage_button->setCheckable(true);usage_button->setArrowType(Qt::RightArrow);
+    strip->addWidget(usage_button);
     strip->addWidget(apps);strip->addWidget(tracks);layout->addLayout(strip);
     auto* splitter=new QSplitter(Qt::Vertical,this);timeline_=new MonitoringTimeline(controller,splitter);
     auto* lower=new QWidget(splitter);auto* lower_layout=new QVBoxLayout(lower);lower_layout->setContentsMargins(0,0,0,0);lower_layout->setSpacing(3);
@@ -782,7 +848,8 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     programs_->hide();lower_layout->addWidget(programs_,1);
     auto* scroll=new QScrollArea(lower);scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    tracks_=new programs::Tracks(kName,scroll);scroll->setWidget(tracks_);
+    tracks_=new programs::Tracks(timeline_->graphLeft(),scroll);scroll->setWidget(tracks_);
+    timeline_->leftChanged=[this](int x){tracks_->setLeft(x);};
     scroll->setMinimumHeight(62);scroll->setMaximumHeight(200);
     scroll->hide();track_box_=scroll;lower_layout->addWidget(scroll);
     connect(apps,&QPushButton::toggled,this,[this](bool on){
@@ -883,6 +950,13 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
         if(on){clock_dirty_=true;updateDetails();}
     });
     network_detail_=new NetworkDetail(lower,[this](){updateDetails();});network_detail_->hide();lower_layout->addWidget(network_detail_,1);
+    usage_=new programs::UsagePanel(lower);
+    usage_->hide();lower_layout->addWidget(usage_,1);
+    connect(usage_button,&QToolButton::toggled,this,[this,usage_button](bool on){
+        usage_button->setArrowType(on?Qt::DownArrow:Qt::RightArrow);
+        usage_->setVisible(on);
+        updateUsageTarget();
+    });
     auto set_threshold=[this,threshold,apply_threshold](){
         const int value=threshold->currentData().toInt();timeline_->setThreshold(value);
         static_cast<NetworkDetail*>(network_detail_)->setThreshold(apply_threshold->isChecked()?value:0);
@@ -954,6 +1028,9 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     // Age the last live result without rebuilding the graph or polling the network.
     meter_timer_=new QTimer(this);
     connect(meter_timer_,&QTimer::timeout,this,&MonitoringWidget::updateMeter);
+    connect(controller_,&MonitoringController::monitoringDenied,this,[this](const QString& key){
+        if(key==selected_ && !usage_->isHidden())usage_->denyAccess();
+    });
     connect(controller_,&MonitoringController::resultChanged,this,[this](const QString& key){
         if(key==selected_)clock_dirty_=true;
         const auto start=timeline_->start(),end=timeline_->end();
@@ -963,7 +1040,7 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     connect(controller_,&MonitoringController::historyProgressChanged,this,[this](int queued,int running){
         history_queued_=queued;history_running_=running;updatePollingControls();
     });
-    timeline_->selected=[this](QString key){selected_=key;scheduleDetails();emit endpointSelected(key);};
+    timeline_->selected=[this](QString key){selected_=key;updateUsageTarget();scheduleDetails();emit endpointSelected(key);};
     timeline_->activated=[this](QString key){emit connectRequested(key);};
     timeline_->rangeChanged=[this](){
         syncZoom();
@@ -976,7 +1053,7 @@ void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std
     if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& target){return target.key==selected_;}))selected_.clear();
     timeline_->setTargets(targets_);timeline_->select(selected_);updateDetails();}
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
-void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);scheduleDetails();}
+void MonitoringWidget::selectEndpoint(const QString& key){selected_=key;timeline_->select(key);updateUsageTarget();scheduleDetails();}
 void MonitoringWidget::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     if(!programs_->isHidden() || !track_box_->isHidden())controller_->showCatalog(true);
@@ -984,6 +1061,7 @@ void MonitoringWidget::showEvent(QShowEvent* event) {
     setPolling(polling_requested_);updateDetails();meter_timer_->start(1000);
 }
 void MonitoringWidget::hideEvent(QHideEvent* event) {
+    usage_->setTarget(nullptr);
     controller_->showCatalog(false);
     meter_timer_->stop();details_timer_->stop();
     controller_->setHistoryEnabled(false);timeline_->pause();QWidget::hideEvent(event);
@@ -1097,8 +1175,16 @@ void MonitoringWidget::updateMeter() {
     meter_->setText(prefix+QStringLiteral("  |  ")+trafficMeterDisplay(report.current()));
     meter_->show();
 }
+void MonitoringWidget::updateUsageTarget(){
+    if(!isVisible() || usage_->isHidden() || selected_.isEmpty()){
+        usage_->setTarget(nullptr);return;
+    }
+    const auto found=std::find_if(targets_.cbegin(),targets_.cend(),[this](const auto& t){return t.key==selected_;});
+    usage_->setTarget(found==targets_.cend()?nullptr:&*found);
+}
 void MonitoringWidget::updateDetails() {
     details_timer_->stop();
+    updateUsageTarget();
     updateMeter();
     const auto start=timeline_->start(),end=timeline_->end();
     const auto seconds=end-start;

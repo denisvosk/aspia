@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/timeline_view.h"
 #include "host/traffic_split.h"
+#include "host/program_usage.h"
 #include <iostream>
 #include <random>
 #include <stdexcept>
@@ -69,6 +70,78 @@ int main() {
         require(comparison.incomplete,"ignore invalid addresses");
         observe(totals,local,2,27,v6,39);
         require(totals.incomplete && totals.bytes[Wan]==1041,"short ETW record");
+    }
+    {
+        using namespace host::traffic;
+        Totals totals;
+        PidWindow pids;
+        auto event=[&](unsigned pid,Category lane,unsigned opcode,unsigned bytes){
+            Classified delta;delta.bytes[lane]=bytes;
+            addEvent(totals,&pids,delta,pid,200,opcode);
+        };
+        event(44,Wan,11,101);event(44,Wan,10,5);
+        event(55,Wan,26,70);event(55,Wan,27,51);
+        event(44,OtherPrivate,10,21);event(44,OtherPrivate,11,70);
+        event(4,Lan,10,350);event(0,Lan,11,700);
+        const Rank wan(pids,totals,Wan),lan(pids,totals,Lan),other(pids,totals,OtherPrivate);
+        require(wan.top.pid==55 && wan.receiver.pid==44 && wan.sender.pid==55 &&
+                wan.sender.bytes.tx==70 && wan.receiver.bytes.rx==101,"rank WAN independently of private VPN traffic");
+        require(other.top.pid==44 && other.top.bytes.tx==21 && other.top.bytes.rx==70,"bidirectional private subnet");
+        require(!lan.top.pid && !lan.receiver.pid && lan.sender.pid==4,"unknown receiver never attributed to System");
+        MinuteNetwork rolling_rate;
+        for(unsigned n=1;n<=13;++n){
+            Totals tick;
+            tick.sent[Wan]=tick.bytes[Wan]=n==13?240:30;
+            rolling_rate.push(5000,tick);
+        }
+        const auto mean=rolling_rate.summarize();
+        require(mean.ms==60000 && mean.by[Wan].tx==570,"minute trend includes only last twelve samples");
+        rolling_rate.push(5000,Totals{});
+        require(rolling_rate.summarize().by[Wan].tx==540,"no fabricated traffic for the idle sample");
+        rolling_rate.clear();
+        rolling_rate.push(4900,totals);
+        const auto resumed=rolling_rate.summarize();
+        require(resumed.ms==4900 && resumed.by[Wan].tx==75 && resumed.by[OtherPrivate].rx==70,
+                "no old peaks after a pause or interface change");
+        UsageDay today;
+        RecentUsage recent;
+        {
+            UsageInterval slot(today,totals,5000,&recent.begin(60000));
+            for(const auto& row:pids.rows){
+                if(!row.pid)continue;
+                require(row.matches(100) && !row.matches(210),"ignore recycled PID");
+                slot.add(row.pid==4?"System":"browser.exe",row);
+            }
+        }
+        const auto& browser=today.apps.at("browser.exe");
+        require(browser.by[Wan].rx==152 && browser.by[Wan].tx==75 &&
+                browser.by[OtherPrivate].tx==21 && browser.by[OtherPrivate].rx==70 &&
+                today.unknown.by[Lan].rx==700 && today.apps.at("System").by[Lan].tx==350,
+                "same EXE on two PIDs and unassigned traffic");
+        const auto latest=recent.summarize(359999);
+        require(latest.observed_ms==5000 && latest.unknown.total()==700 &&
+                latest.apps.at("browser.exe").total()==browser.total(),"recent traffic with idle gap");
+        require(!recent.summarize(360000).observed_ms && recent.summarize(360000).apps.empty(),"expire after sleep");
+        for(unsigned n=1;n<=90;++n){
+            auto& tick=recent.begin(360000+n*5000);
+            tick.observed_ms=5000;
+            tick.apps["example.exe"].by[Wan].tx=n;
+        }
+        auto rolling=recent.summarize(810000);
+        require(rolling.observed_ms==300000 && rolling.apps.at("example.exe").by[Wan].tx==3630,"last 60 intervals");
+        recent.clear();require(!recent.summarize(810000).observed_ms,"clear recent on opt-out");
+        UsageDay yesterday;yesterday.observed_ms=30000;
+        UsageBytes small;small.by[Wan]={1,2};
+        for(unsigned n=0;n<300;++n)yesterday.charge(std::to_string(n)+".exe",small);
+        yesterday.charge("browser.exe",browser);
+        require(yesterday.apps.size()==256 && yesterday.other.total()==45*3,"daily tail retained");
+        UsageSummary result;result.merge(yesterday);result.merge(today);result.limit();
+        require(result.observed_days==2 && result.observed_ms==35000 &&
+                result.apps.at("browser.exe").total()==2*browser.total(),"aggregate days before clipping");
+        auto accounted=result.unknown.total()+result.other.total();
+        for(const auto& row:result.apps)accounted+=row.second.total();
+        require(result.apps.size()==256 && accounted==300*3+1050+2*browser.total(),
+                "all six totals conserved across both caps");
     }
     const auto full=std::vector<Point>{{120,120,60000,0xfff,0x801}};
     Activity sample(full);

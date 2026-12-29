@@ -32,6 +32,8 @@ list(APPEND SOURCE_CONSOLE
     monitoring_widget.cc
     monitoring_widget.h
     program_panel.h
+    usage_panel.h
+    live_network.h
     program_catalog.h
     program_pool.h
     timeline_view.h

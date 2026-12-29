@@ -16,7 +16,7 @@ class QHideEvent;
 namespace console {
 class MonitoringController;
 class MonitoringTimeline;
-namespace programs { class Panel; class Tracks; }
+namespace programs { class Panel; class Tracks; class UsagePanel; }
 class MonitoringWidget final : public QWidget {
     Q_OBJECT
 public:
@@ -35,6 +35,7 @@ private:
     void scheduleDetails();
     void updateMeter();
     void updateDetails();
+    void updateUsageTarget();
     void updateClockTable(const QString& key);
     void syncZoom();
     void exportReport(bool html);
@@ -45,6 +46,7 @@ private:
     MonitoringTimeline* timeline_;
     programs::Panel* programs_=nullptr;
     programs::Tracks* tracks_=nullptr;
+    programs::UsagePanel* usage_=nullptr;
     QWidget* track_box_=nullptr;
     QWidget* network_detail_=nullptr;
     QTreeWidget* clock_table_=nullptr;

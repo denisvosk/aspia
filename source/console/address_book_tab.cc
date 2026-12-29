@@ -1330,8 +1330,16 @@ void AddressBookTab::ensureDiagnostics()
     controls_layout->addWidget(interval);
     auto* refresh_now = new QPushButton(tr("Refresh now"), monitoring_controls_); refresh_now->setFixedHeight(28);
     controls_layout->addWidget(refresh_now);
-    controls_layout->addStretch();
+    wan_summary_ = new QLabel(monitoring_controls_);
+    wan_summary_->setTextFormat(Qt::PlainText);
+    wan_summary_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    wan_summary_->setMinimumWidth(0);
+    wan_summary_->hide();
+    controls_layout->addWidget(wan_summary_, 1);
     connect(toggle, &QPushButton::toggled, monitoring_, &MonitoringController::setEnabled);
+    connect(monitoring_, &MonitoringController::pollingChanged, this, [this]() {
+        if (live_visible_ != monitoring_->isEnabled()) showLiveColumns(monitoring_->isEnabled());
+    });
     connect(interval, QOverload<int>::of(&QSpinBox::valueChanged), monitoring_, &MonitoringController::setIntervalSeconds);
     connect(refresh_now, &QPushButton::clicked, this, [this]() { startOnlineChecker(); monitoring_->refresh(false); });
     monitoring_controls_->hide();
@@ -1369,6 +1377,13 @@ void AddressBookTab::updateMonitoring(const QString& key)
 {
     if (!monitoring_) return;
     const ScopedComputerSortPause sort_pause(ui.tree_computer);
+    // Reuse the once-per-second freshness pass. Count a configured endpoint
+    // only once even if the book contains aliases for the same PC.
+    const bool summarize = live_visible_ && key.isEmpty();
+    QSet<QString> endpoints;
+    int measured = 0;
+    double sum[2]{}, maximum[2]{};
+    QString leaders[2];
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
         client::Config config; config.router_config = routerConfig();
@@ -1376,12 +1391,14 @@ void AddressBookTab::updateMonitoring(const QString& key)
         config.port = static_cast<uint16_t>(item->computer()->port());
         const auto endpoint = inventoryEndpointKey(config);
         if (!key.isEmpty() && endpoint != key) continue;
+        const bool include = summarize && !endpoints.contains(endpoint);
+        if (include) endpoints.insert(endpoint);
         const auto report = monitoring_->latest(endpoint);
         if (!report.has_current()) {
             item->clearMonitoring();
             const auto error = monitoring_->status(endpoint);
             if (monitoring_->isEnabled() && !error.isEmpty()) item->setDesktopState(0);
-            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_WINDOWS_USER; ++column)
+            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++column)
                 item->setToolTip(column, error);
             continue;
         }
@@ -1395,6 +1412,20 @@ void AddressBookTab::updateMonitoring(const QString& key)
             report.status() != proto::system_info::MonitoringReport::SUCCESS ||
             age < 0 || age > qBound(5, monitoring_->intervalSeconds() * 2, 60);
         item->setMonitoring(report, stale, monitoring_->receivedUtc(endpoint), age);
+        const auto& net = report.live_network();
+        const auto& sample = report.current().traffic();
+        if (include && !stale && report.has_live_network() && sample.observed_ms() && !sample.incomplete()) {
+            ++measured;
+            for (int dir = 0; dir < 2; ++dir) {
+                const auto bytes = dir ? net.wan().tx() : net.wan().rx();
+                const double mbps = double(bytes) * 0.008 / sample.observed_ms();
+                sum[dir] += mbps;
+                if (mbps > maximum[dir]) {
+                    maximum[dir] = mbps;
+                    leaders[dir] = item->text(ComputerItem::COLUMN_INDEX_NAME);
+                }
+            }
+        }
         if (monitoring_offline_.contains(endpoint)) {
             item->setDesktopState(0);
             item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,
@@ -1402,9 +1433,34 @@ void AddressBookTab::updateMonitoring(const QString& key)
         }
         const auto error = monitoring_->status(endpoint);
         if (stale && !error.isEmpty()) {
-            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_WINDOWS_USER; ++column)
+            for (int column = ComputerItem::COLUMN_INDEX_IDLE; column <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++column)
                 item->setToolTip(column, item->toolTip(column) + QLatin1Char('\n') + error);
         }
+    }
+    if (summarize) {
+        const auto label = [](double speed) {
+            return speed > 0 && speed < .01 ? QStringLiteral("<0.01") :
+                QString::number(speed, 'f', speed < 10 ? 2 : 1);
+        };
+        auto summary = tr("WAN, ~5 s | %1/%2 PCs").arg(measured).arg(endpoints.size());
+        QStringList details;
+        for (int dir = 0; dir < 2 && measured; ++dir) {
+            const QString arrow = dir ? QStringLiteral("  \u2191 ") : QStringLiteral("  \u2193 ");
+            const QString group = arrow + label(sum[dir]);
+            summary += group;
+            QString line = group + QLatin1Char(' ') + tr("Mbit/s");
+            if (maximum[dir] > 0) {
+                const auto name = wan_summary_->fontMetrics().elidedText(leaders[dir], Qt::ElideMiddle, 135);
+                summary += QStringLiteral(" (") + name + QStringLiteral(": ") + label(maximum[dir]) + QLatin1Char(')');
+                line += QStringLiteral("  |  ") + leaders[dir] + QStringLiteral(": ") +
+                    label(maximum[dir]) + QLatin1Char(' ') + tr("Mbit/s");
+            }
+            details << line;
+        }
+        if (measured) summary += QLatin1Char(' ') + tr("Mbit/s");
+        wan_summary_->setText(summary);
+        details << tr("Group estimate from fresh complete samples. Top computer in parentheses. Polls are not simultaneous. The router may carry other traffic.");
+        wan_summary_->setToolTip(details.join(QLatin1Char('\n')).toHtmlEscaped());
     }
 }
 
@@ -1588,6 +1644,28 @@ void AddressBookTab::retranslateUi()
 }
 
 //--------------------------------------------------------------------------------------------------
+quint32 AddressBookTab::hiddenLiveColumns() const
+{
+    if (!live_visible_) return live_hidden_;
+    quint32 hidden = 0;
+    for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i)
+        if (ui.tree_computer->isColumnHidden(i))
+            hidden |= 1u << (i - ComputerItem::COLUMN_INDEX_WAN_RX);
+    return hidden;
+}
+
+void AddressBookTab::showLiveColumns(bool visible)
+{
+    live_hidden_ = hiddenLiveColumns();
+    live_visible_ = visible;
+    wan_summary_->clear();
+    wan_summary_->setToolTip(QString());
+    wan_summary_->setVisible(visible);
+    ui.tree_computer->setProperty("liveColumns", visible);
+    for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i)
+        ui.tree_computer->setColumnHidden(i, !visible || (live_hidden_ & (1u << (i - ComputerItem::COLUMN_INDEX_WAN_RX))));
+}
+
 QByteArray AddressBookTab::saveState()
 {
     QByteArray buffer;
@@ -1598,6 +1676,7 @@ QByteArray AddressBookTab::saveState()
 
         stream << ui.tree_computer->header()->saveState();
         stream << ui.splitter->saveState();
+        stream << hiddenLiveColumns();
     }
 
     return buffer;
@@ -1644,11 +1723,39 @@ void AddressBookTab::restoreState(const QByteArray& state)
         for (int i = 0; i < 18; ++i) ui.tree_computer->setColumnWidth(i, widths[i]);
         settings.setValue(QStringLiteral("Computers/compact-columns-v3"), true);
     }
+    if (!stream.atEnd()) {
+        stream >> live_hidden_;
+    } else {
+        // Keep the original logical indexes for saved layouts. Place live columns
+        // next to the address, without reordering or unhiding existing columns.
+        const auto fm = header->fontMetrics();
+        const int rate_width = fm.horizontalAdvance(QStringLiteral("1 023.9 MB/s*")) + 12;
+        int position = header->visualIndex(ComputerItem::COLUMN_INDEX_ADDRESS) + 1;
+        for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i) {
+            header->moveSection(header->visualIndex(i), position++);
+            const bool process = i == ComputerItem::COLUMN_INDEX_WAN_PROCESS ||
+                                 i == ComputerItem::COLUMN_INDEX_LAN_PROCESS ||
+                                 i == ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS;
+            header->resizeSection(i, qMax(fm.horizontalAdvance(ui.tree_computer->headerItem()->text(i)) + 24,
+                                          process ? fm.horizontalAdvance(QStringLiteral("aspia_host_service.exe")) + 12 : rate_width));
+        }
+        for (int i : {ComputerItem::COLUMN_INDEX_RX, ComputerItem::COLUMN_INDEX_TX})
+            if (header->sectionSize(i) == 115) header->resizeSection(i, rate_width);
+        if (header->sectionSize(ComputerItem::COLUMN_INDEX_IDLE) == 190)
+            header->resizeSection(ComputerItem::COLUMN_INDEX_IDLE, fm.horizontalAdvance(tr("No activity - 23 h. 59 min.")) + 10);
+    }
+    for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i)
+        ui.tree_computer->headerItem()->setToolTip(i, tr("Latest 5 s sample. Hover a value for the one-minute average and directional leaders."));
+    showLiveColumns(monitoring_ && monitoring_->isEnabled());
 }
 
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
 {
+    if (wan_summary_) {
+        wan_summary_->clear();
+        wan_summary_->setToolTip(QString());
+    }
     auto* previous_current = currentComputer();
     const auto* current_computer = previous_current ? previous_current->computer() : nullptr;
     const int current_column = qMax(0, ui.tree_computer->currentColumn());

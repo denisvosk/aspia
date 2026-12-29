@@ -25,6 +25,8 @@
 #include "host/monitor_storage_win.h"
 #include "host/traffic_etw_win.h"
 #include "host/traffic_tools_win.h"
+#include "host/usage_storage.h"
+#include <optional>
 #include "proto/router_peer.pb.h"
 #include <Windows.h>
 #include <ws2tcpip.h>
@@ -317,6 +319,12 @@ void MonitorService::run(){
     if(GetTickCount64()<120000)event(Event::BOOT);
     traffic::Meter traffic_meter;
     traffic::ProgramCatalog programs;
+    traffic::UsageStorage usage(protect,unprotect);
+    traffic::RecentUsage recent;
+    traffic::MinuteNetwork live_window;
+    traffic::Totals bytes;
+    traffic::PidWindow processes;
+    bool live_ready=false,live_catalog=false;
     traffic::ProgramWatch stored_watch;
     auto watchFile=[&]() -> QString {
         if(guards.values.empty())return {};
@@ -358,6 +366,7 @@ void MonitorService::run(){
             // service restart. Reopen existing protected segments, never discard them.
             reopenStorage();storage_retry=Clock::now()+std::chrono::minutes(1);
         }
+        usage.setDirectory(guards.values.empty()?QString():QString::fromStdWString(folder.wstring()));
         traffic::Watch restored_watch;
         if(stored_watch.load(watchFile(),unprotect,restored_watch))
             programs.selectWatch(restored_watch);
@@ -371,12 +380,12 @@ void MonitorService::run(){
             // worker must leave missing slots rather than shift a whole minute's input.
             const unsigned elapsed_slot=std::clamp<unsigned>(
                 (minute.duration_ms()+current.duration_ms()+2500)/5000,1,12)-1;
-            traffic::Totals bytes;
+            live_ready=false;
             const auto flags=traffic_enabled_.load();
             const bool enabled=(flags&1u)!=0, tools=(flags&2u)!=0;
             const bool catalog=(flags&4u)!=0;
             programs.configure(tools,catalog);
-            traffic::PidWindow processes;
+            if(!catalog)recent.clear();else recent.trim(current.uptime_ms());
             if(traffic_meter.sample(enabled && !stalled,counters.network,bytes,(tools||catalog)?&processes:nullptr) &&
                current.duration_ms()){
                 auto* split=current.mutable_traffic();
@@ -387,12 +396,21 @@ void MonitorService::run(){
                 split->set_observed_ms(current.duration_ms());
                 split->set_incomplete(bytes.incomplete);
                 try {
-                    programs.consume(processes,bytes,current,minute,elapsed_slot);
+                    live_window.push(current.duration_ms(),bytes);
+                    std::optional<traffic::UsageInterval> interval;
+                    if(catalog){
+                        const auto date=traffic::UsageStorage::date(timeline.at(current.uptime_ms()));
+                        interval.emplace(usage.beginDay(date,current.uptime_ms()),bytes,current.duration_ms(),
+                                         &recent.begin(current.uptime_ms()));
+                    }
+                    programs.consume(processes,bytes,current,minute,elapsed_slot,interval?&*interval:nullptr);
+                    live_ready=true;live_catalog=catalog;
                 } catch(...) {
+                    live_window.clear();
                     current.set_tracks_partial(true);
                     bytes.tool_state|=traffic::kToolPartial;
                 }
-            }
+            }else live_window.clear();
             const auto& stats=traffic_meter.stats();
             auto* meter=current.mutable_meter();
             meter->set_tools_enabled(tools);
@@ -475,7 +493,23 @@ void MonitorService::run(){
             }
         }
         for(auto& query:queries){
-            Report report;report.set_status(Report::SUCCESS);*report.mutable_current()=current;report.set_target_session_id(query.session);
+            Report report;report.set_status(Report::SUCCESS);
+            const auto days=query.request.program_days();
+            if(days || query.request.program_recent()){
+                if(query.request.program_recent()?days!=0:(days!=1 && days!=7 && days!=traffic::UsageDay::kDays))
+                    report.set_status(Report::UNAVAILABLE);
+                else if(!(traffic_enabled_.load()&4u))report.mutable_program_usage()->set_enabled(false);
+                else{
+                    try{
+                        const auto date=traffic::UsageStorage::date(timeline.at(GetTickCount64()));
+                        *report.mutable_program_usage()=query.request.program_recent()?
+                            traffic::UsageStorage::recent(recent.summarize(GetTickCount64())):usage.summarize(date,days);
+                    }catch(...){report.Clear();report.set_status(Report::UNAVAILABLE);}
+                }
+                if(query.callback)query.callback(std::move(report));
+                continue;
+            }
+            *report.mutable_current()=current;report.set_target_session_id(query.session);
             if(current.time_utc()>0)
                 report.mutable_current()->set_router_time_utc(routerTimeAt(current.uptime_ms()));
             if(query.request.meter_log()){
@@ -523,6 +557,12 @@ void MonitorService::run(){
             }
             const auto mode=traffic_enabled_.load();
             programs.configure((mode&2u)!=0,(mode&4u)!=0);
+            if(query.request.want_live_network() && (mode&1u) && current.has_traffic() && live_ready){
+                // No process lookups or sampling on request. Only rank the last
+                // completed interval, and respect policy changes since capture.
+                programs.prepareLive(*report.mutable_live_network(),processes,bytes,live_window,
+                                     live_catalog && (mode&4u));
+            }
             const bool show_tracks=query.request.want_tracks() && (mode&6u);
             auto filter_tracks=[&](Snapshot* snapshot){
                 if(!show_tracks){
@@ -565,6 +605,7 @@ void MonitorService::run(){
         }
     }
     if(sample_slots){minute.set_cpu_known(cpu_count!=0);if(cpu_count)minute.set_cpu_permille(uint32_t(cpu_sum/cpu_count));Record r;r.set_time_utc(minute.time_utc());*r.mutable_sample()=minute;write(std::move(r));}
+    usage.flush();
     event(Event::HOST_STOP);journal.reset();
 #endif
 }
@@ -606,6 +647,24 @@ int runMonitoringSelfTest() {
             if(!restart.save(path,protect,empty) || !cleared.load(path,unprotect,loaded) ||
                !loaded.persist() || loaded.families() || loaded.name_keys_size() || loaded.sha256_size())
                 return fail(18,"clear application selection across service restart");
+        }
+        {
+            const auto directory=QString::fromStdWString(pinned_path.wstring());
+            traffic::UsageStorage writer(protect,unprotect),reader(protect,unprotect);
+            writer.setDirectory(directory);reader.setDirectory(directory);
+            auto& day=writer.beginDay(2458000,1000);
+            day.observed_ms=5000;
+            day.apps["test.exe"].by[traffic::OtherPrivate]={11,22};
+            writer.flush();
+            auto& next=reader.beginDay(2458000,2000);
+            next.apps["test.exe"].by[traffic::Wan]={33,44};
+            reader.beginDay(2458001,3000).observed_ms=5000;
+            const auto week=reader.summarize(2458001,7);
+            if(week.storage_issue() || week.observed_days()!=2 || week.observed_ms()!=10000 ||
+               week.apps_size()!=1 || week.apps(0).private_rx()!=11 || week.apps(0).wan_tx()!=44)
+                return fail(19,"per-application day rollover and restart");
+            if(reader.summarize(2458001,1).apps_size() || reader.summarize(2458030,30).apps_size())
+                return fail(20,"expired usage leaked into another day");
         }
         {
             common::MonitorJournal protected_journal(QString::fromStdWString(pinned_path.wstring()),protect,unprotect);

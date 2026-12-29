@@ -6,6 +6,7 @@
 #include "host/traffic_identity_win.h"
 #include "host/meter_history.h"
 #include "host/program_watch.h"
+#include "host/program_usage.h"
 #include <memory>
 #include <set>
 
@@ -15,7 +16,7 @@ class ProgramCatalog final {
     struct Row {
         proto::system_info::NetworkExecutable image;
         Family family;
-        std::string name_key;
+        std::string name_key,usage_name;
         bool waiting=false,ready=false;
         std::uint64_t early_rx=0,early_tx=0;
         unsigned early_mask=0;
@@ -69,6 +70,9 @@ class ProgramCatalog final {
             name=name?name+1:path.c_str();
             r.image.set_pid(sample.pid);r.image.set_creation(key.second);r.image.set_path(encoded);
             r.family.hint(toolName(name));
+            const auto base=QString::fromWCharArray(name);
+            if(enabled_ && common::program_name::valid(base))
+                r.usage_name=base.toCaseFolded().toStdString();
             r.image.set_tool(r.family.id);r.image.set_kind(category(path,name));
         }
         auto& r=it->second;
@@ -129,8 +133,41 @@ public:
         if(!persistent_){watch_.clear();names_.clear();families_=0;until_=0;}
         unresolved_=0;partial_=false;tools_=tools;enabled_=enabled;
     }
-    void consume(const PidWindow& window,Totals& totals,proto::system_info::MonitoringSnapshot& current,
-                 proto::system_info::MonitoringSnapshot& minute,unsigned slot) {
+    // The only process metadata in live responses is the winning PID and its
+    // validated basename. Reuse this interval's existing catalog resolution.
+    void prepareLive(proto::system_info::LiveNetwork& live,const PidWindow& window,
+                     const Totals& totals,const MinuteNetwork& recent,bool catalog) const {
+        const auto mean=recent.summarize();
+        live.set_processes(catalog);
+        live.set_mean_ms(mean.ms);
+        live.set_mean_incomplete(mean.incomplete);
+        for(auto network:{Lan,Wan,OtherPrivate}){
+            auto* lane=network==Lan?live.mutable_lan():network==Wan?live.mutable_wan():live.mutable_other();
+            lane->set_mean_rx(mean.by[network].rx);
+            lane->set_mean_tx(mean.by[network].tx);
+            lane->set_tx(totals.sent[network]);
+            lane->set_rx(totals.bytes[network]-totals.sent[network]);
+            if(!catalog || !totals.bytes[network])continue;
+            const Rank rank(window,totals,network);
+            lane->set_partial(rank.missing.sum()!=0);
+            auto copy=[&](proto::system_info::NetworkLeader* to,const Rank::Winner& from){
+                const auto& item=window.rows[from.index];
+                if(item.creation){
+                    const auto it=records_.find(Id{item.pid,item.creation});
+                    if(it!=records_.end())to->set_exe(it->second.usage_name);
+                }
+                to->set_pid(from.pid);
+                to->set_rx(from.bytes.rx);to->set_tx(from.bytes.tx);
+            };
+            if(rank.top.pid)copy(lane->mutable_top(),rank.top);
+            if(rank.receiver.pid)copy(lane->mutable_receiver(),rank.receiver);
+            if(rank.sender.pid)copy(lane->mutable_sender(),rank.sender);
+        }
+    }
+
+    void consume(PidWindow& window,Totals& totals,proto::system_info::MonitoringSnapshot& current,
+                 proto::system_info::MonitoringSnapshot& minute,unsigned slot,
+                 UsageInterval* usage) {
         if(!tools_ && !enabled_)return;
         collect();
         const auto now=GetTickCount64();
@@ -146,8 +183,13 @@ public:
         }
         bool partial=window.partial || totals.incomplete;
         totals.tool_state=kToolScan;
-        for(const auto& traffic:window.rows){
-            if(!traffic.pid)continue;
+        for(auto& traffic:window.rows){
+            if(traffic.pid<=4){
+                if(traffic.pid==4 && usage){
+                    usage->add("System",traffic);
+                }
+                continue; // System isn't an executable in the catalog.
+            }
             auto* row=resolve(traffic);
             if(!row){
                 partial=true;
@@ -155,6 +197,8 @@ public:
                 continue;
             }
             auto& image=row->image;
+            if(usage)usage->add(row->usage_name,traffic);
+            if(enabled_)traffic.creation=image.creation();
             image.set_last_seen_ms(now);
             image.set_rx(image.rx()+traffic.rx);image.set_tx(image.tx()+traffic.tx);
             const auto family=image.tool();

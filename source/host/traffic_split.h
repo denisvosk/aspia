@@ -15,6 +15,7 @@ struct Classified {
     bool incomplete=false;
 };
 struct Totals:Classified {
+    std::uint64_t sent[Count]{}; // same interval as bytes; RX is bytes - sent
     unsigned tool_state=0; // low bits = process present at the most recent poll
     std::uint64_t tool_bytes[kTools][2]{}; // receive, transmit
 };

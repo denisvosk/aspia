@@ -25,6 +25,8 @@
 #include "console/clock_display.h"
 #include "console/traffic_meter_display.h"
 #include "console/display_units.h"
+#include "console/live_network.h"
+#include <QHeaderView>
 
 #include <QCollator>
 #include <QDateTime>
@@ -106,7 +108,7 @@ void ComputerItem::setDesktopState(uint32_t state, bool active, qint64 changed_a
 
 void ComputerItem::clearMonitoring()
 {
-    for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_WINDOWS_USER;++col) {
+    for(int col=COLUMN_INDEX_IDLE;col<=COLUMN_INDEX_PRIVATE_PROCESS;++col) {
         setText(col,QCoreApplication::translate("ComputerItem","No data"));
         setToolTip(col,QString());
         setData(col,Qt::UserRole,QVariant());
@@ -150,9 +152,16 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     setText(COLUMN_INDEX_RAM, sample.ram_total() ? displayBytes(sample.ram_used()) + QStringLiteral(" / ") + displayBytes(sample.ram_total()) : unknown);
     setData(COLUMN_INDEX_RAM,Qt::UserRole,QVariant::fromValue<qulonglong>(sample.ram_used()));
     quint64 rx=0,tx=0;for(const auto& nic:sample.network()){rx+=nic.rx_bytes();tx+=nic.tx_bytes();}
-    auto speed=[&](quint64 value){return sample.network_known() && sample.duration_ms()?displayBytes(static_cast<quint64>(double(value)*1000.0/sample.duration_ms())) + QCoreApplication::translate("ConsoleUnits", "/s"):unknown;};
-    setText(COLUMN_INDEX_RX,speed(rx));setText(COLUMN_INDEX_TX,speed(tx));
-    setData(COLUMN_INDEX_RX,Qt::UserRole,QVariant::fromValue<qulonglong>(rx));setData(COLUMN_INDEX_TX,Qt::UserRole,QVariant::fromValue<qulonglong>(tx));
+    const auto setRate=[&](int column,quint64 bytes,quint32 ms,bool partial){
+        QString label=ms?live::speed(bytes,ms):unknown;
+        if(ms && partial)label+=QLatin1Char('*');
+        setText(column,label);
+        setTextAlignment(column,Qt::AlignVCenter|Qt::AlignRight);
+        setData(column,Qt::UserRole,ms && !stale ?
+            QVariant::fromValue<qulonglong>(live::rate(bytes,ms)):QVariant());
+    };
+    setRate(COLUMN_INDEX_RX,rx,sample.network_known()?sample.duration_ms():0,false);
+    setRate(COLUMN_INDEX_TX,tx,sample.network_known()?sample.duration_ms():0,false);
     const qint64 host=sample.host_time_utc() ? sample.host_time_utc() : sample.time_utc();
     const qint64 router=sample.router_time_utc();
     const qint64 offset=host-(common::monitor_clock::valid(router)?router:received);
@@ -167,6 +176,30 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
         setToolTip(col,col>=COLUMN_INDEX_CPU && col<=COLUMN_INDEX_TX?meter_tip:tip);
         setForeground(col,QBrush(stale?QColor(125,125,125):QColor(35,35,35)));
     }
+    const auto& net=report.live_network();
+    const auto ms=report.has_live_network() && !stale ? sample.traffic().observed_ms() : 0u;
+    const bool partial=sample.traffic().incomplete();
+    const auto lane=[&](int first,const proto::system_info::NetworkLane& n,const QColor& color){
+        setRate(first,n.rx(),ms,partial);
+        setRate(first+1,n.tx(),ms,partial);
+        const auto dash=QStringLiteral("\u2014");
+        const auto label=!ms?unknown:(!n.rx() && !n.tx())?dash:
+            !net.processes()?unknown:live::name(n.top(),false);
+        setText(first+2,label);
+        QString detail=meter_tip;
+        if(ms)detail=live::details(n,net,ms,partial)+QLatin1Char('\n')+meter_tip;
+        else if(!stale && sample.has_traffic())
+            detail=live::tr("Host has no directional breakdown.")+QLatin1Char('\n')+meter_tip;
+        if(first==COLUMN_INDEX_PRIVATE_RX)
+            detail=live::tr("Other private subnets. A locally terminated VPN may show only tunnel traffic.")+QLatin1Char('\n')+detail;
+        for(int col=first;col<=first+2;++col){
+            setToolTip(col,detail);
+            setForeground(col,QBrush(!ms?QColor(125,125,125):color));
+        }
+    };
+    lane(COLUMN_INDEX_WAN_RX,net.wan(),QColor(160,73,10));
+    lane(COLUMN_INDEX_LAN_RX,net.lan(),QColor(25,94,152));
+    lane(COLUMN_INDEX_PRIVATE_RX,net.other(),QColor(109,73,145));
     if (inactive) setForeground(COLUMN_INDEX_IDLE, QBrush(QColor(165, 75, 30)));
     if (!stale && common::monitor_clock::warning(offset)) {
         setText(COLUMN_INDEX_IDLE,text(COLUMN_INDEX_IDLE)+QStringLiteral("  [")+clockDifference(offset)+QLatin1Char(']'));
@@ -243,10 +276,20 @@ bool ComputerItem::operator<(const QTreeWidgetItem& other) const
         case COLUMN_INDEX_RAM:
         case COLUMN_INDEX_RX:
         case COLUMN_INDEX_TX:
+        case COLUMN_INDEX_WAN_RX:
+        case COLUMN_INDEX_WAN_TX:
+        case COLUMN_INDEX_LAN_RX:
+        case COLUMN_INDEX_LAN_TX:
+        case COLUMN_INDEX_PRIVATE_RX:
+        case COLUMN_INDEX_PRIVATE_TX:
         {
             const auto left = data(column, Qt::UserRole);
             const auto right = other.data(column, Qt::UserRole);
-            if (left.isValid() != right.isValid()) return left.isValid();
+            if (left.isValid() != right.isValid()) {
+                // Qt reverses this comparison for descending sort. Unknown is always last.
+                const bool descending=treeWidget() && treeWidget()->header()->sortIndicatorOrder()==Qt::DescendingOrder;
+                return descending ? right.isValid() : left.isValid();
+            }
             if (left.toULongLong() != right.toULongLong())
                 return left.toULongLong() < right.toULongLong();
             break;
