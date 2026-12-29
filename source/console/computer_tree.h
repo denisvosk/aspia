@@ -36,6 +36,7 @@ public:
     QString mimeType() const { return mime_type_; }
 
     void startDragForItem(QTreeWidgetItem* item, Qt::DropActions actions);
+    void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) final;
 
 protected:
     // QTreeWidget implementation.

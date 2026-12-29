@@ -24,6 +24,7 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QScrollBar>
 #include <QUuid>
 
 namespace console {
@@ -58,6 +59,26 @@ ComputerTree::ComputerTree(QWidget* parent)
 
     connect(header(), &QHeaderView::customContextMenuRequested,
             this, &ComputerTree::onHeaderContextMenu);
+}
+
+//--------------------------------------------------------------------------------------------------
+void ComputerTree::scrollTo(const QModelIndex& index, ScrollHint hint)
+{
+    if (hint != EnsureVisible || index.column() != ComputerItem::COLUMN_INDEX_NAME)
+    {
+        QTreeWidget::scrollTo(index, hint);
+        return;
+    }
+
+    // FrozenTreeColumn already shows the name. A shared selection change should
+    // only reveal the row vertically, without scrolling away from the metrics.
+    const QRect row = visualRect(index);
+    if (!row.isEmpty() && row.top() >= 0 && row.bottom() < viewport()->height())
+        return;
+
+    const int horizontal = horizontalScrollBar()->value();
+    QTreeWidget::scrollTo(index, hint);
+    horizontalScrollBar()->setValue(horizontal);
 }
 
 //--------------------------------------------------------------------------------------------------

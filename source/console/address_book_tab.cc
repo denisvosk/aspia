@@ -67,6 +67,8 @@ namespace console {
 
 namespace {
 
+constexpr quint8 kLiveColumnLayoutVersion = 1;
+
 // Updating a sorted column can move its row immediately. Keep every batch in a
 // fixed order, then restore the operator's chosen sort once all rows are ready.
 class ScopedComputerSortPause final
@@ -1288,7 +1290,12 @@ void AddressBookTab::ensureDiagnostics()
             client::Config config; config.router_config = routerConfig();
             config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
             config.port = static_cast<uint16_t>(item->computer()->port());
-            if (inventoryEndpointKey(config) == key) { ui.tree_computer->setCurrentItem(item); break; }
+            if (inventoryEndpointKey(config) == key) {
+                // A selection echoed by Diagnostics must not reset the clicked column to zero.
+                if (ui.tree_computer->currentItem() != item)
+                    ui.tree_computer->setCurrentItem(item);
+                break;
+            }
         }
         emit sig_endpointSelected(key);
     });
@@ -1321,20 +1328,24 @@ void AddressBookTab::ensureDiagnostics()
     auto* controls_layout = new QHBoxLayout(monitoring_controls_);
     controls_layout->setContentsMargins(4, 2, 4, 2);
     auto* toggle = new QPushButton(tr("Monitoring"), monitoring_controls_);
-    toggle->setCheckable(true); toggle->setFixedHeight(28);
+    toggle->setCheckable(true);
+    toggle->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     toggle->setToolTip(tr("Poll current activity and network load for this computer list. Event logs are not read by this timer."));
     controls_layout->addWidget(toggle);
     controls_layout->addWidget(new QLabel(tr("Refresh:"), monitoring_controls_));
     auto* interval = new QSpinBox(monitoring_controls_); interval->setRange(1, 3600);
-    interval->setValue(30); interval->setSuffix(tr(" sec")); interval->setFixedHeight(28);
+    interval->setValue(30); interval->setSuffix(tr(" sec"));
+    interval->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     controls_layout->addWidget(interval);
-    auto* refresh_now = new QPushButton(tr("Refresh now"), monitoring_controls_); refresh_now->setFixedHeight(28);
+    auto* refresh_now = new QPushButton(tr("Refresh now"), monitoring_controls_);
+    refresh_now->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     controls_layout->addWidget(refresh_now);
+    // Keep the summary in the layout even when empty: it takes all spare width.
     wan_summary_ = new QLabel(monitoring_controls_);
     wan_summary_->setTextFormat(Qt::PlainText);
-    wan_summary_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    wan_summary_->setMinimumWidth(0);
-    wan_summary_->hide();
+    wan_summary_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    // A zero minimum falls back to the full single-line label width in Qt.
+    wan_summary_->setMinimumWidth(1);
     controls_layout->addWidget(wan_summary_, 1);
     connect(toggle, &QPushButton::toggled, monitoring_, &MonitoringController::setEnabled);
     connect(monitoring_, &MonitoringController::pollingChanged, this, [this]() {
@@ -1662,7 +1673,6 @@ void AddressBookTab::showLiveColumns(bool visible)
     live_visible_ = visible;
     wan_summary_->clear();
     wan_summary_->setToolTip(QString());
-    wan_summary_->setVisible(visible);
     ui.tree_computer->setProperty("liveColumns", visible);
     for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i)
         ui.tree_computer->setColumnHidden(i, !visible || (live_hidden_ & (1u << (i - ComputerItem::COLUMN_INDEX_WAN_RX))));
@@ -1678,7 +1688,7 @@ QByteArray AddressBookTab::saveState()
 
         stream << ui.tree_computer->header()->saveState();
         stream << ui.splitter->saveState();
-        stream << hiddenLiveColumns();
+        stream << hiddenLiveColumns() << kLiveColumnLayoutVersion;
     }
 
     return buffer;
@@ -1727,14 +1737,19 @@ void AddressBookTab::restoreState(const QByteArray& state)
     }
     if (!stream.atEnd()) {
         stream >> live_hidden_;
+        // 4964 saved the network block beside Address / ID. Move it only once,
+        // retaining widths, hidden sections and subsequent manual reordering.
+        quint8 layout_version = 0;
+        if (!stream.atEnd()) stream >> layout_version;
+        if (layout_version < kLiveColumnLayoutVersion) {
+            for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i)
+                header->moveSection(header->visualIndex(i), header->count() - 1);
+        }
     } else {
-        // Keep the original logical indexes for saved layouts. Place live columns
-        // next to the address, without reordering or unhiding existing columns.
+        // New layouts and layouts predating live monitoring already append these columns.
         const auto fm = header->fontMetrics();
         const int rate_width = fm.horizontalAdvance(QStringLiteral("1 023.9 MB/s*")) + 12;
-        int position = header->visualIndex(ComputerItem::COLUMN_INDEX_ADDRESS) + 1;
         for (int i = ComputerItem::COLUMN_INDEX_WAN_RX; i <= ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS; ++i) {
-            header->moveSection(header->visualIndex(i), position++);
             const bool process = i == ComputerItem::COLUMN_INDEX_WAN_PROCESS ||
                                  i == ComputerItem::COLUMN_INDEX_LAN_PROCESS ||
                                  i == ComputerItem::COLUMN_INDEX_PRIVATE_PROCESS;
