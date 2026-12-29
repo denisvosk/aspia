@@ -94,17 +94,17 @@ using UpdateReport = proto::system_info::HostUpdateReport;
 class HostUpdateDialog final : public QDialog {
 public:
     HostUpdateDialog(const InventoryTarget& target, QWidget* parent) : QDialog(parent), target_(target) {
-        setWindowTitle(tr("Update Host — %1").arg(target.name));
+        setWindowTitle(QCoreApplication::translate("console::HostUpdateDialog", "Update Host — %1").arg(target.name));
         setMinimumWidth(470);
         auto* layout = new QVBoxLayout(this);
         version_ = new QLabel(this); version_->setTextFormat(Qt::PlainText); layout->addWidget(version_);
-        status_ = new QLabel(tr("Connecting…"), this); status_->setTextFormat(Qt::PlainText);
+        status_ = new QLabel(QCoreApplication::translate("console::HostUpdateDialog", "Connecting…"), this); status_->setTextFormat(Qt::PlainText);
         status_->setWordWrap(true); layout->addWidget(status_);
         progress_ = new QProgressBar(this); progress_->setRange(0,100); progress_->hide(); layout->addWidget(progress_);
-        auto* note = new QLabel(tr("Uses the update server configured on this Host. Installation may disconnect the session."), this);
+        auto* note = new QLabel(QCoreApplication::translate("console::HostUpdateDialog", "Uses the update server configured on this Host. Installation may disconnect the session."), this);
         note->setWordWrap(true); layout->addWidget(note);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-        run_ = buttons->addButton(tr("Update"), QDialogButtonBox::ActionRole); run_->setEnabled(false);
+        run_ = buttons->addButton(QCoreApplication::translate("console::HostUpdateDialog", "Update"), QDialogButtonBox::ActionRole); run_->setEnabled(false);
         connect(run_, &QPushButton::clicked, this, [this] { accepted_ = true; failures_ = 0; request(true); });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject); layout->addWidget(buttons);
         timer_.setSingleShot(true);
@@ -112,13 +112,12 @@ public:
         request(false);
     }
 private:
-    static QString tr(const char* text) { return QCoreApplication::translate("console::HostUpdateDialog", text); }
     void request(bool run) {
         if (pending_) return;
         timer_.stop(); run_->setEnabled(false);
         proto::system_info::HostUpdateRequest query;
         query.set_action(run ? proto::system_info::HostUpdateRequest::UPDATE : proto::system_info::HostUpdateRequest::QUERY);
-        if (run) status_->setText(tr("Starting update…"));
+        if (run) status_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Starting update…"));
         pending_ = new HostUpdateRequest(target_.config, query,
             [this](const UpdateReport& report, const QString& error) {
                 pending_.clear();
@@ -126,38 +125,38 @@ private:
                     progress_->hide();
                     if (report.status() == UpdateReport::ACCESS_DENIED) {
                         accepted_ = false;
-                        status_->setText(tr("Administrator access required"));
+                        status_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Administrator access required"));
                         run_->setEnabled(false);
                     } else if (accepted_ && ++failures_ <= 30) {
-                        status_->setText(tr("Waiting for Host to reconnect…")); timer_.start(3000);
+                        status_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Waiting for Host to reconnect…")); timer_.start(3000);
                     } else { status_->setText(error); run_->setEnabled(false); }
                     return;
                 }
                 failures_ = 0;
-                version_->setText(tr("Installed: %1").arg(QString::fromStdString(report.current_version())));
+                version_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Installed: %1").arg(QString::fromStdString(report.current_version())));
                 if (!report.available_version().empty()) expected_ = QString::fromStdString(report.available_version());
                 if (accepted_ && !expected_.isEmpty() && expected_ == QString::fromStdString(report.current_version())) {
-                    status_->setText(tr("Host updated to %1").arg(expected_)); progress_->hide(); return;
+                    status_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Host updated to %1").arg(expected_)); progress_->hide(); return;
                 }
                 QString text;
                 switch (report.status()) {
-                case UpdateReport::IDLE: text = accepted_ ? tr("Host reconnected. Check the installed version.") : tr("Ready to check for an update"); break;
-                case UpdateReport::CHECKING: text = tr("Checking for updates…"); break;
-                case UpdateReport::DOWNLOADING: text = tr("Downloading %1 — %2%").arg(expected_).arg(report.progress()); break;
-                case UpdateReport::INSTALLING: text = tr("Installer started. Waiting for Host…"); break;
-                case UpdateReport::INSTALLER_FINISHED: text = tr("Installer finished. Check the installed version after Host restarts."); break;
-                case UpdateReport::UP_TO_DATE: text = tr("Latest version is already installed"); break;
-                case UpdateReport::ACCESS_DENIED: text = tr("Administrator access required"); break;
-                case UpdateReport::UNAVAILABLE: text = tr("Remote update is unavailable on this Host"); break;
+                case UpdateReport::IDLE: text = accepted_ ? QCoreApplication::translate("console::HostUpdateDialog", "Host reconnected. Check the installed version.") : QCoreApplication::translate("console::HostUpdateDialog", "Ready to check for an update"); break;
+                case UpdateReport::CHECKING: text = QCoreApplication::translate("console::HostUpdateDialog", "Checking for updates…"); break;
+                case UpdateReport::DOWNLOADING: text = QCoreApplication::translate("console::HostUpdateDialog", "Downloading %1 — %2%").arg(expected_).arg(report.progress()); break;
+                case UpdateReport::INSTALLING: text = QCoreApplication::translate("console::HostUpdateDialog", "Installer started. Waiting for Host…"); break;
+                case UpdateReport::INSTALLER_FINISHED: text = QCoreApplication::translate("console::HostUpdateDialog", "Installer finished. Check the installed version after Host restarts."); break;
+                case UpdateReport::UP_TO_DATE: text = QCoreApplication::translate("console::HostUpdateDialog", "Latest version is already installed"); break;
+                case UpdateReport::ACCESS_DENIED: text = QCoreApplication::translate("console::HostUpdateDialog", "Administrator access required"); break;
+                case UpdateReport::UNAVAILABLE: text = QCoreApplication::translate("console::HostUpdateDialog", "Remote update is unavailable on this Host"); break;
                 case UpdateReport::FAILED:
-                    if (report.error_code() == "check_failed") text = tr("Cannot retrieve update information");
-                    else if (report.error_code() == "invalid_manifest") text = tr("Invalid update information");
-                    else if (report.error_code() == "download_failed") text = tr("Update download failed");
-                    else if (report.error_code() == "disabled") text = tr("Automatic update was disabled during the operation");
-                    else text = tr("Cannot start or complete installation");
-                    if (report.native_error()) text += tr(" (code %1)").arg(report.native_error());
+                    if (report.error_code() == "check_failed") text = QCoreApplication::translate("console::HostUpdateDialog", "Cannot retrieve update information");
+                    else if (report.error_code() == "invalid_manifest") text = QCoreApplication::translate("console::HostUpdateDialog", "Invalid update information");
+                    else if (report.error_code() == "download_failed") text = QCoreApplication::translate("console::HostUpdateDialog", "Update download failed");
+                    else if (report.error_code() == "disabled") text = QCoreApplication::translate("console::HostUpdateDialog", "Automatic update was disabled during the operation");
+                    else text = QCoreApplication::translate("console::HostUpdateDialog", "Cannot start or complete installation");
+                    if (report.native_error()) text += QCoreApplication::translate("console::HostUpdateDialog", " (code %1)").arg(report.native_error());
                     break;
-                default: text = tr("Unknown update state"); break;
+                default: text = QCoreApplication::translate("console::HostUpdateDialog", "Unknown update state"); break;
                 }
                 status_->setText(text);
                 const bool active = report.status() == UpdateReport::CHECKING || report.status() == UpdateReport::DOWNLOADING || report.status() == UpdateReport::INSTALLING;

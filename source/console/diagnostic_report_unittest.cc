@@ -166,7 +166,7 @@ TEST(DiagnosticReport, PrettyXmlAndExportRemainSafeAndUnicodeCorrect) {
     QJsonObject page{{QStringLiteral("events"), QJsonArray{event}}};
     QJsonObject host{{QStringLiteral("name"), QStringLiteral("PC")}, {QStringLiteral("address"), QStringLiteral("1")}, {QStringLiteral("pages"), QJsonArray{page}}};
     const auto html = diagnosticHtml(QJsonObject{{QStringLiteral("computers"), QJsonArray{host}}});
-    EXPECT_TRUE(html.contains(QStringLiteral("PC \u2014 1")));
+    EXPECT_TRUE(html.contains(QString::fromUtf8("PC \xe2\x80\x94 1")));
     EXPECT_TRUE(html.contains(QStringLiteral("&lt;img")));
     EXPECT_FALSE(html.contains(QStringLiteral("<img")));
     EXPECT_TRUE(html.contains(QStringLiteral("<summary>XML</summary>")));

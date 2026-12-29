@@ -74,17 +74,17 @@ std::optional<double> networkTransferMbps(const Transfer& r){
     return double(r.bytes())*8./double(r.elapsed_ms())/1000.;
 }
 QString networkTransferText(const Transfer& r){const auto rate=networkTransferMbps(r);if(!rate)return networkTransferStatus(r.status());
-    auto s=QCoreApplication::translate("NetworkDiagnostics","%1 Mbit/s").arg(number(*rate));if(r.status()==Transfer::TOO_SHORT)s+=QStringLiteral(" \u00b7 ")+QCoreApplication::translate("NetworkDiagnostics","Short sample");return s;}
+    auto s=QCoreApplication::translate("NetworkDiagnostics","%1 Mbit/s").arg(number(*rate));if(r.status()==Transfer::TOO_SHORT)s+=QStringLiteral(" · ")+QCoreApplication::translate("NetworkDiagnostics","Short sample");return s;}
 QString networkPingText(const Ping& p){if(p.received()&&finitePing(p))return QCoreApplication::translate("NetworkDiagnostics","%1 ms").arg(number(p.average_ms()));
     if(p.sent())return QCoreApplication::translate("NetworkDiagnostics","No reply");return p.status()==Ping::UNAVAILABLE?QCoreApplication::translate("NetworkDiagnostics","Unavailable"):QCoreApplication::translate("NetworkDiagnostics","Not tested");}
 QString networkLossText(const Ping& p){if(!p.sent())return QCoreApplication::translate("NetworkDiagnostics","Not tested");return number(100.*(p.sent()-std::min(p.received(),p.sent()))/p.sent())+QLatin1Char('%');}
 QString networkLinkText(const Adapter* a){if(!a)return QCoreApplication::translate("NetworkDiagnostics","Unknown");const auto kind=a->kind()==Adapter::ETHERNET?QCoreApplication::translate("NetworkDiagnostics","Ethernet"):a->kind()==Adapter::WIFI?QCoreApplication::translate("NetworkDiagnostics","Wi-Fi"):QCoreApplication::translate("NetworkDiagnostics","Adapter");
     const auto rx=a->receive_link_bps(),tx=a->transmit_link_bps();
-    return kind+QStringLiteral(" \u00b7 ")+(rx&&tx&&rx!=tx?QCoreApplication::translate("NetworkDiagnostics","%1 / %2").arg(bpsText(rx),bpsText(tx)):bpsText(rx?rx:tx));}
+    return kind+QStringLiteral(" · ")+(rx&&tx&&rx!=tx?QCoreApplication::translate("NetworkDiagnostics","%1 / %2").arg(bpsText(rx),bpsText(tx)):bpsText(rx?rx:tx));}
 NetworkDiagnosticRow networkDiagnosticRow(const NetworkDiagnosticEntry& e){const auto& r=visibleReport(e.report);const auto* a=networkDiagnosticAdapter(r);
     QString state=!e.progress.isEmpty()?e.progress:!e.error.isEmpty()?e.error:networkDiagnosticStatus(r.status());
     if(!r.test_started_at()&&r.collected_at()>0&&e.error.isEmpty()&&e.progress.isEmpty()&&r.status()==Report::SUCCESS)state=QCoreApplication::translate("NetworkDiagnostics","Parameters read");
-    if(r.test_started_at()>0)state+=QStringLiteral(" \u00b7 ")+timestamp(r.test_started_at());
+    if(r.test_started_at()>0)state+=QStringLiteral(" · ")+timestamp(r.test_started_at());
     NetworkDiagnosticRow out;out.cells=QStringList{e.target.name,e.target.host_id?QString::number(e.target.host_id):e.target.address,
         e.target.online_state>0?QCoreApplication::translate("NetworkDiagnostics","Online"):e.target.online_state==0?QCoreApplication::translate("NetworkDiagnostics","Offline"):QCoreApplication::translate("NetworkDiagnostics","Unknown"),
         addresses(a).join(QStringLiteral(", ")),networkLinkText(a),networkPingText(r.server_ping()),networkLossText(r.server_ping()),
@@ -130,20 +130,20 @@ NetworkDiagnosticMap networkDiagnosticMap(const QVector<NetworkDiagnosticEntry>&
         if(e.target.config.router_config){const auto& router=*e.target.config.router_config;
             scope+=QChar(0x1f)+QString::fromStdU16String(router.address)+QLatin1Char(':')+QString::number(router.port);}
         const QString key=scope+QChar(0x1f)+group;
-        group_names[key]=e.target.group.isEmpty()?group:QString(e.target.group+QStringLiteral(" \u00b7 ")+group);
+        group_names[key]=e.target.group.isEmpty()?group:QString(e.target.group+QStringLiteral(" · ")+group);
         groups[key].push_back(&e);}
     double y=12;
     for(auto g=groups.cbegin();g!=groups.cend();++g){const double top=y;const double height=std::max(160.,g.value().size()*90.+60.);
         map.groups.push_back({group_names[g.key()],QRectF(8,top,1110,height)});QMap<QString,int> servers,gateways;
         for(int i=0;i<g.value().size();++i){const auto& e=*g.value()[i];const auto& r=visibleReport(e.report);const auto* a=networkDiagnosticAdapter(r);
             const QString computer=QStringLiteral("pc:")+e.target.key;
-            map.nodes.push_back({computer,e.target.key,e.target.name,addresses(a).join(QStringLiteral(", "))+QStringLiteral(" \u00b7 ")+networkLinkText(a),NetworkMapNode::Computer,e.target.online_state,QRectF(25,top+40+i*90,300,58)});
+            map.nodes.push_back({computer,e.target.key,e.target.name,addresses(a).join(QStringLiteral(", "))+QStringLiteral(" · ")+networkLinkText(a),NetworkMapNode::Computer,e.target.online_state,QRectF(25,top+40+i*90,300,58)});
             const QString server=str(r.target().server_ip());
             if(!server.isEmpty()&&!str(r.target().share()).isEmpty()){
                 const QString id=g.key()+QStringLiteral(":server:")+server;
                 if(!servers.contains(id)){const int index=servers.size();servers[id]=map.nodes.size();map.nodes.push_back({id,QString(),QCoreApplication::translate("NetworkDiagnostics","File server: %1").arg(str(r.target().server())),server,NetworkMapNode::Server,-1,QRectF(430,top+40+index*70,290,58)});}
                 const auto& p=r.server_ping();const int health=p.sent()?(p.received()==p.sent()?1:p.received()?0:2):-1;
-                map.edges.push_back({computer,id,networkPingText(p)+QStringLiteral(" \u00b7 ")+networkTransferText(r.download()),health});}
+                map.edges.push_back({computer,id,networkPingText(p)+QStringLiteral(" · ")+networkTransferText(r.download()),health});}
             if(a)for(const auto& gateway:a->gateways()){
                 const QString ip=str(gateway);if(ip.isEmpty())continue;const QString id=g.key()+QStringLiteral(":gw:")+ip;
                 if(!gateways.contains(id)){const int index=gateways.size();gateways[id]=map.nodes.size();map.nodes.push_back({id,QString(),QCoreApplication::translate("NetworkDiagnostics","Gateway"),ip,NetworkMapNode::Gateway,-1,QRectF(795,top+40+index*70,290,58)});}

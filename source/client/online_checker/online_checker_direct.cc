@@ -264,39 +264,35 @@ void OnlineCheckerDirect::onChecked(int computer_id, bool online)
         return;
     }
 
+    // Retire each completed probe, including those replaced from the queue.
+    // Defer destruction until the Instance callback returns.
+    for (auto it = work_queue_.begin(); it != work_queue_.end(); ++it)
+    {
+        if ((*it)->computerId() == computer_id)
+        {
+            task_runner_->deleteSoon(std::move(*it));
+            work_queue_.erase(it);
+            break;
+        }
+    }
+
     if (!pending_queue_.empty())
     {
         const Computer& computer = pending_queue_.front();
+        const uint16_t port = computer.port ? computer.port : DEFAULT_HOST_TCP_PORT;
         std::unique_ptr<Instance> instance = std::make_unique<Instance>(
-            computer.computer_id, computer.address, computer.port, task_runner_);
+            computer.computer_id, computer.address, port, task_runner_);
 
         LOG(LS_INFO) << "Instance for '" << computer.computer_id << "' is created (address: "
-                     << computer.address << " port: " << computer.port << ")";
+                     << computer.address << " port: " << port << ")";
 
         work_queue_.emplace_back(std::move(instance));
         work_queue_.back()->start(std::bind(&OnlineCheckerDirect::onChecked, this,
                                             std::placeholders::_1, std::placeholders::_2));
         pending_queue_.pop_front();
     }
-    else
-    {
-        for (auto it = work_queue_.begin(); it != work_queue_.end(); ++it)
-        {
-            if (it->get()->computerId() == computer_id)
-            {
-                task_runner_->deleteSoon(std::move(*it));
-                work_queue_.erase(it);
-                break;
-            }
-        }
-
-        if (work_queue_.empty())
-        {
-            LOG(LS_INFO) << "No more items in queue";
-            onFinished(FROM_HERE);
-            return;
-        }
-    }
+    else if (work_queue_.empty())
+        onFinished(FROM_HERE);
 }
 
 //--------------------------------------------------------------------------------------------------

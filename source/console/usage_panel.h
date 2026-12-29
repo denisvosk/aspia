@@ -48,7 +48,6 @@ class UsagePanel final : public QWidget {
         QString label,tip;
         std::array<quint64,Columns> value{};
     };
-    static QString txt(const char* label){return QCoreApplication::translate("UsagePanel",label);}
     std::vector<Row> rows_;
     std::optional<InventoryTarget> target_;
     MonitoringRequest* request_=nullptr;
@@ -67,17 +66,17 @@ public:
         layout->setContentsMargins(0,0,0,0);layout->setSpacing(2);
         auto* controls=new QHBoxLayout;
         days_=new QComboBox(this);
-        days_->addItem(txt("Last 5 minutes"),0);
-        days_->addItem(txt("Today"),1);days_->addItem(txt("7 days"),7);days_->addItem(txt("30 days"),30);
-        days_->setToolTip(txt("Calendar days including today, in the computer's local time."));
+        days_->addItem(QCoreApplication::translate("UsagePanel", "Last 5 minutes"),0);
+        days_->addItem(QCoreApplication::translate("UsagePanel", "Today"),1);days_->addItem(QCoreApplication::translate("UsagePanel", "7 days"),7);days_->addItem(QCoreApplication::translate("UsagePanel", "30 days"),30);
+        days_->setToolTip(QCoreApplication::translate("UsagePanel", "Calendar days including today, in the computer's local time."));
         controls->addWidget(days_);
-        refresh_=new QPushButton(txt("Refresh"),this);refresh_->setEnabled(false);
+        refresh_=new QPushButton(QCoreApplication::translate("UsagePanel", "Refresh"),this);refresh_->setEnabled(false);
         controls->addWidget(refresh_);
         search_=new QLineEdit(this);search_->setClearButtonEnabled(true);
-        search_->setPlaceholderText(txt("Find program"));search_->setMaximumWidth(195);
+        search_->setPlaceholderText(QCoreApplication::translate("UsagePanel", "Find program"));search_->setMaximumWidth(195);
         controls->addWidget(search_);
         for(bool receive:{true,false}){
-            auto* legend=new QLabel(receive?txt("\342\206\223 Received"):txt("\342\206\221 Sent"),this);
+            auto* legend=new QLabel(receive?QCoreApplication::translate("UsagePanel", "↓ Received"):QCoreApplication::translate("UsagePanel", "↑ Sent"),this);
             legend->setStyleSheet(receive?QStringLiteral("color:#2270ad"):QStringLiteral("color:#ad510b"));
             controls->addWidget(legend);
         }
@@ -87,9 +86,9 @@ public:
         table_=new QTreeWidget(this);table_->setRootIsDecorated(false);
         table_->setAlternatingRowColors(true);table_->setUniformRowHeights(true);
         table_->setMinimumHeight(124);table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-        table_->setHeaderLabels({txt("Program"),txt("Comparison"),txt("Total"),txt("Total \342\206\223"),txt("Total \342\206\221"),
-            QStringLiteral("WAN \u2193"),QStringLiteral("WAN \u2191"),QStringLiteral("LAN \u2193"),QStringLiteral("LAN \u2191"),
-            txt("Other \342\206\223"),txt("Other \342\206\221")});
+        table_->setHeaderLabels({QCoreApplication::translate("UsagePanel", "Program"),QCoreApplication::translate("UsagePanel", "Comparison"),QCoreApplication::translate("UsagePanel", "Total"),QCoreApplication::translate("UsagePanel", "Total ↓"),QCoreApplication::translate("UsagePanel", "Total ↑"),
+            QStringLiteral("WAN ↓"),QStringLiteral("WAN ↑"),QStringLiteral("LAN ↓"),QStringLiteral("LAN ↑"),
+            QCoreApplication::translate("UsagePanel", "Other ↓"),QCoreApplication::translate("UsagePanel", "Other ↑")});
         auto* header=table_->header();
         header->setStretchLastSection(false);header->setSectionsClickable(true);
         header->setSortIndicatorShown(true);header->setSortIndicator(sort_,Qt::DescendingOrder);
@@ -102,8 +101,8 @@ public:
                                          fm.horizontalAdvance(QStringLiteral("1 023.9 MB"))+16));
             table_->headerItem()->setTextAlignment(i,Qt::AlignRight|Qt::AlignVCenter);
             table_->headerItem()->setToolTip(i,i>=PrivateRx?
-                txt("Other private subnets. A locally terminated VPN may show only tunnel traffic."):
-                txt("Click to rank and compare programs by this column."));
+                QCoreApplication::translate("UsagePanel", "Other private subnets. A locally terminated VPN may show only tunnel traffic."):
+                QCoreApplication::translate("UsagePanel", "Click to rank and compare programs by this column."));
         }
         layout->addWidget(table_,1);
         connect(header,&QHeaderView::sectionClicked,this,[this](int col){
@@ -117,11 +116,11 @@ public:
         connect(days_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](){reload();});
         connect(refresh_,&QPushButton::clicked,this,[this](){reload();});
         connect(search_,&QLineEdit::textChanged,this,[this](){render();});
-        message(txt("Select a computer"));
+        message(QCoreApplication::translate("UsagePanel", "Select a computer"));
     }
     void denyAccess(){
         cancel();rows_.clear();table_->clear();refresh_->setEnabled(bool(target_));
-        message(txt("Access denied"));
+        message(QCoreApplication::translate("UsagePanel", "Access denied"));
     }
     void setTarget(const InventoryTarget* target) {
         if(!target && !target_)return;
@@ -143,8 +142,8 @@ private:
     }
     void reload(){
         cancel();rows_.clear();table_->clear();refresh_->setEnabled(false);
-        if(!target_){message(txt("Select a computer"));return;}
-        message(txt("Loading\342\200\246"));debounce_.start(180);
+        if(!target_){message(QCoreApplication::translate("UsagePanel", "Select a computer"));return;}
+        message(QCoreApplication::translate("UsagePanel", "Loading…"));debounce_.start(180);
     }
     void fetch(){
         if(!isVisible() || !target_){setTarget(nullptr);return;}
@@ -157,31 +156,31 @@ private:
                 if(token!=generation_)return;
                 cancel();refresh_->setEnabled(true);
                 if(!error.isEmpty()){message(error);return;}
-                if(report.status()==Report::ACCESS_DENIED){message(txt("Access denied"));return;}
-                if(report.status()!=Report::SUCCESS){message(txt("Report unavailable"));return;}
-                if(!report.has_program_usage()){message(txt("Host does not support this report."));return;}
+                if(report.status()==Report::ACCESS_DENIED){message(QCoreApplication::translate("UsagePanel", "Access denied"));return;}
+                if(report.status()!=Report::SUCCESS){message(QCoreApplication::translate("UsagePanel", "Report unavailable"));return;}
+                if(!report.has_program_usage()){message(QCoreApplication::translate("UsagePanel", "Host does not support this report."));return;}
                 const auto& usage=report.program_usage();
-                if(!usage.enabled()){message(txt("Application catalog disabled on Host."));return;}
+                if(!usage.enabled()){message(QCoreApplication::translate("UsagePanel", "Application catalog disabled on Host."));return;}
                 for(const auto& item:usage.apps()){
                     const auto name=safe(QString::fromStdString(item.exe()));
                     add(name,item,name==QStringLiteral("System")?
-                        txt("Windows system traffic, including possible SMB transfers."):
-                        txt("All instances with this executable name."));
+                        QCoreApplication::translate("UsagePanel", "Windows system traffic, including possible SMB transfers."):
+                        QCoreApplication::translate("UsagePanel", "All instances with this executable name."));
                 }
-                add(txt("Other programs"),usage.other(),txt("Programs outside the size limit of this report."));
-                add(txt("Unresolved"),usage.unknown(),txt("Traffic without a reliable program name."));
+                add(QCoreApplication::translate("UsagePanel", "Other programs"),usage.other(),QCoreApplication::translate("UsagePanel", "Programs outside the size limit of this report."));
+                add(QCoreApplication::translate("UsagePanel", "Unresolved"),usage.unknown(),QCoreApplication::translate("UsagePanel", "Traffic without a reliable program name."));
                 observed_ms_=usage.observed_ms();
                 const auto end=QDate::fromJulianDay(usage.through_day());
-                auto text=txt("%1 \342\200\223 %2  \302\267  Observed: %3 of %4 days (%5)  \302\267  Received at %6")
+                auto text=QCoreApplication::translate("UsagePanel", "%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6")
                     .arg(end.addDays(1-int(usage.days())).toString(QStringLiteral("dd.MM.yyyy")),
                          end.toString(QStringLiteral("dd.MM.yyyy")))
                     .arg(usage.observed_days()).arg(usage.days())
                     .arg(monitoringDuration(usage.observed_ms()/1000),QTime::currentTime().toString(QStringLiteral("HH:mm:ss")));
-                if(usage.recent())text=txt("Observed: %1 s \302\267 5 s samples \302\267 Received at %2")
+                if(usage.recent())text=QCoreApplication::translate("UsagePanel", "Observed: %1 s · 5 s samples · Received at %2")
                     .arg(observed_ms_/1000).arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")));
-                if(rows_.empty())text=txt("No traffic recorded. ")+text;
-                if(usage.partial())text=txt("Incomplete data. ")+text;
-                if(usage.storage_issue())text=txt("History storage error. ")+text;
+                if(rows_.empty())text=QCoreApplication::translate("UsagePanel", "No traffic recorded. ")+text;
+                if(usage.partial())text=QCoreApplication::translate("UsagePanel", "Incomplete data. ")+text;
+                if(usage.storage_issue())text=QCoreApplication::translate("UsagePanel", "History storage error. ")+text;
                 message(text);render();
             },this);
         request_->begin();
@@ -201,15 +200,15 @@ private:
         auto* header=table_->header();
         header->setSortIndicator(sort_,descending_?Qt::DescendingOrder:Qt::AscendingOrder);
         const auto title=table_->headerItem()->text(metric_);
-        table_->headerItem()->setToolTip(Bar,txt("Relative to the largest visible value. Click here for total traffic."));
-        table_->headerItem()->setText(Bar,txt("Comparison")+QStringLiteral(": ")+title);
+        table_->headerItem()->setToolTip(Bar,QCoreApplication::translate("UsagePanel", "Relative to the largest visible value. Click here for total traffic."));
+        table_->headerItem()->setText(Bar,QCoreApplication::translate("UsagePanel", "Comparison")+QStringLiteral(": ")+title);
         std::sort(rows_.begin(),rows_.end(),[this](const Row& a,const Row& b){
             if(sort_==Name)return descending_?a.label>b.label:a.label<b.label;
             if(a.value[sort_]==b.value[sort_])return a.label<b.label;
             return descending_?a.value[sort_]>b.value[sort_]:a.value[sort_]<b.value[sort_];
         });
         quint64 maximum=1;
-        Row totals{filter.isEmpty()?txt("All programs"):txt("Matching programs"),{},{}};
+        Row totals{filter.isEmpty()?QCoreApplication::translate("UsagePanel", "All programs"):QCoreApplication::translate("UsagePanel", "Matching programs"),{},{}};
         int visible=0;
         for(const auto& row:rows_)if(row.label.contains(filter,Qt::CaseInsensitive)){
             maximum=(std::max)(maximum,row.value[metric_]);++visible;
@@ -236,7 +235,7 @@ private:
                 item->setText(i,monitoringBytes(v[i]));
                 QString tip=table_->headerItem()->text(i)+QStringLiteral(": ")+
                     QLocale().toString(v[i])+QLatin1Char(' ')+QCoreApplication::translate("MonitoringWidget","B");
-                if(observed_ms_)tip+=QLatin1Char('\n')+txt("Average while observed: %1")
+                if(observed_ms_)tip+=QLatin1Char('\n')+QCoreApplication::translate("UsagePanel", "Average while observed: %1")
                     .arg(live::speed(v[i],observed_ms_));
                 item->setToolTip(i,tip);
                 if(!v[i])item->setForeground(i,QBrush(QColor(132,137,142)));
@@ -250,7 +249,7 @@ private:
         for(const auto& row:rows_)if(row.label.contains(filter,Qt::CaseInsensitive))insert(row,false);
         if(target_ && !rows_.empty() && !table_->topLevelItemCount()){
             auto* empty=new QTreeWidgetItem(table_);
-            empty->setText(Name,txt("Nothing found"));
+            empty->setText(Name,QCoreApplication::translate("UsagePanel", "Nothing found"));
             empty->setFirstColumnSpanned(true);
         }
         table_->setUpdatesEnabled(true);

@@ -32,7 +32,7 @@ inline QString trafficMeterDisplay(const proto::system_info::MonitoringSnapshot&
 {
     const auto& meter = sample.meter();
     const auto& traffic = sample.traffic();
-    const auto dash = QStringLiteral("\u2014");
+    const auto dash = QStringLiteral("—");
     const auto sep = QStringLiteral("  |  ");
     const auto cpu = [&](bool known, quint32 milli) {
         return known && milli <= 100000 ? QString::number(milli / 1000., 'f', 3) + QLatin1Char('%') : dash;

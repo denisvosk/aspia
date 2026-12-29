@@ -1247,6 +1247,10 @@
     <message><source>Threads</source><translation>Потоков</translation></message>
     <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
     <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message><source>Unconfirmed</source><translation>Не проверено</translation></message>
+    <message><source>Checked at %1</source><translation>Проверено: %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Последний результат: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Не удалось проверить состояние через маршрутизатор.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -4092,6 +4096,14 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
     <message><source>Ready</source><translation>Готово</translation></message>
     <message><source>Unavailable</source><translation>Недоступно</translation></message>
     <message><source>Update server</source><translation>Сервер обновлений</translation></message>
+    <message><source>Update server (local)</source><translation>Сервер обновлений (локальный)</translation></message>
+    <message><source>Mbit/s</source><translation>Мбит/с</translation></message>
+    <message><source>s</source><translation>с</translation></message>
+    <message><source>Run a network test to view speed samples</source><translation>Запустите сетевой тест для графика скорости</translation></message>
+    <message><source>%1: %2 Mbit/s · %3</source><translation>%1: %2 Мбит/с · %3</translation></message>
+    <message><source>%1/%2 replies · min %3 / max %4 ms</source><translation>Ответов %1/%2 · мин. %3 / макс. %4 мс</translation></message>
+    <message><source>%1 in %2 s</source><translation>%1 за %2 с</translation></message>
+    <message><source>Error %1</source><translation>Ошибка %1</translation></message>
 </context>
 <context>
     <name>console::HostUpdateRequest</name>
@@ -4454,6 +4466,16 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>Saved on Host</source><translation>Сохранено в Host</translation></message>
     <message><source>Not confirmed</source><translation>Не подтверждено</translation></message>
     <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Каталог: %1/%2 ПК   Выключен: %3   Неполные данные: %4   В очереди: %5   Сохранено: %6   Устарели: %7</translation></message>
+    <message><source>Address book</source><translation>Вся адресная книга</translation></message>
+    <message><source>Unsaved changes</source><translation>Изменения не применены</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Трафик: %1. Это не подтверждает сеанс.</translation></message>
+    <message><source>Confirmations</source><translation>Подтверждения</translation></message>
+    <message><source>Unconfirmed only</source><translation>Без подтверждения</translation></message>
+    <message><source>Computer</source><translation>Компьютер</translation></message>
+    <message><source>Group</source><translation>Группа</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Сохранено: %1/%2   В очереди: %3</translation></message>
+    <message><source>No list sent</source><translation>Список не отправлялся</translation></message>
 </context>
 <context>
     <name>LiveNetwork</name>

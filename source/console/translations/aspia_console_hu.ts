@@ -1125,6 +1125,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Nem ellenőrzött</translation></message>
+    <message><source>Checked at %1</source><translation>Ellenőrizve: %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Utolsó eredmény: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Az állapot nem ellenőrizhető az útválasztón át.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1603,5 +1607,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Teljes címjegyzék</translation></message>
+    <message><source>Unsaved changes</source><translation>Nem alkalmazott módosítások</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Forgalom: %1. Nem igazol munkamenetet.</translation></message>
+    <message><source>Confirmations</source><translation>Visszaigazolások</translation></message>
+    <message><source>Unconfirmed only</source><translation>Csak visszaigazolás nélkül</translation></message>
+    <message><source>Computer</source><translation>Gép</translation></message>
+    <message><source>Group</source><translation>Csoport</translation></message>
+    <message><source>Status</source><translation>Állapot</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Mentve: %1/%2   Vár: %3</translation></message>
+    <message><source>No list sent</source><translation>Nincs elküldött lista</translation></message>
+    <message><source>No SHA-256</source><translation>Nincs SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Kijelölve: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Ütköző nevek: </translation></message>
+    <message><source>All versions</source><translation>Minden verzió</translation></message>
+    <message><source>Applications</source><translation>Alkalmazások</translation></message>
+    <message><source>Remote tools</source><translation>Távoli elérés</translation></message>
+    <message><source>Windows / background</source><translation>Windows / háttér</translation></message>
+    <message><source>Selected</source><translation>Kijelöltek</translation></message>
+    <message><source>All</source><translation>Mind</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Gép, EXE, útvonal, PID vagy SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>SHA-256 másolása</translation></message>
+    <message><source>Refresh</source><translation>Frissítés</translation></message>
+    <message><source>Application / computer</source><translation>Alkalmazás / gép</translation></message>
+    <message><source>PCs / PID</source><translation>Gépek / PID</translation></message>
+    <message><source>Received</source><translation>Fogadott</translation></message>
+    <message><source>Sent</source><translation>Küldött</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Verzió / SHA-256 / programútvonal</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Válasszon SHA-256 értékkel rendelkező verziót.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Nincs rögzített alkalmazásforgalom ebben az időszakban.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Forgalom 5 mp-es bontásban. Nem bizonyít távoli munkamenetet. A tört percek becslések.</translation></message>
+    <message><source>   Partial data</source><translation>   Hiányos adatok</translation></message>
+    <message><source>Network applications</source><translation>Hálózati alkalmazások</translation></message>
+    <message><source>Application tracks</source><translation>Alkalmazássávok</translation></message>
+    <message><source>Record on all PCs</source><translation>Rögzítés minden gépen</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>A címjegyzék minden gépén, a leválasztottakon újracsatlakozáskor. Minden verzióhoz az alkalmazást, egyhez a SHA-256 értéket jelölje ki. A leállításhoz törölje a kijelölést.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>A szabály nem menthető.</translation></message>
+    <message><source>Earlier</source><translation>Korábban</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Korlát: 48 név és 48 verzió.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Összesen az indulástól. A nevek támpontok, nem ellenőrzött aláírások.</translation></message>
+    <message><source>No recent reply</source><translation>Nincs friss válasz</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Nincs megerősítés vagy régi Host</translation></message>
+    <message><source>Off on Host</source><translation>Kikapcsolva a Hoston</translation></message>
+    <message><source>Saved on Host</source><translation>Mentve a Hoston</translation></message>
+    <message><source>Not confirmed</source><translation>Nincs megerősítve</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Katalógus: %1/%2 gép   Ki: %3   Részleges: %4   Vár: %5   Mentve: %6   Elavult: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Alkalmazásforgalom</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Ismeretlen</translation></message>
+    <message><source>Average over %1 s</source><translation>Átlag %1 mp alatt</translation></message>
+    <message><source>Last %1 s</source><translation>Utolsó %1 mp</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Hiányos minta.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalógus kikapcsolva a Hoston.</translation></message>
+    <message><source>Most traffic: </source><translation>Legnagyobb forgalom: </translation></message>
+    <message><source>Top receiver: </source><translation>Legtöbbet fogadta: </translation></message>
+    <message><source>Top sender: </source><translation>Legtöbbet küldte: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>A forgalom egy részéhez nincs PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>A rendszerforgalom SMB-t is tartalmazhat. Ismeretlen alkalmazás.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>A Host nem bontja irányokra.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Más magánalhálózatok. Helyi VPN esetén csak az alagút látszódhat.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Minden program</translation></message>
+    <message><source>Matching programs</source><translation>Egyező programok</translation></message>
+    <message><source>Last 5 minutes</source><translation>Utolsó 5 perc</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Mérés: %1 mp · Minták 5 mp-enként · Érkezett: %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Mért átlag: %1</translation></message>
+    <message><source>Today</source><translation>Ma</translation></message>
+    <message><source>7 days</source><translation>7 nap</translation></message>
+    <message><source>30 days</source><translation>30 nap</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Naptári napok mával együtt, a gép helyi ideje szerint.</translation></message>
+    <message><source>Refresh</source><translation>Frissítés</translation></message>
+    <message><source>Find program</source><translation>Program keresése</translation></message>
+    <message><source>↓ Received</source><translation>↓ Fogadott</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Küldött</translation></message>
+    <message><source>Program</source><translation>Program</translation></message>
+    <message><source>Comparison</source><translation>Összevetés</translation></message>
+    <message><source>Total</source><translation>Összesen</translation></message>
+    <message><source>Total ↓</source><translation>Összesen ↓</translation></message>
+    <message><source>Total ↑</source><translation>Összesen ↑</translation></message>
+    <message><source>Other ↓</source><translation>Egyéb ↓</translation></message>
+    <message><source>Other ↑</source><translation>Egyéb ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Más magánalhálózatok. Helyi VPN esetén csak az alagút látszódhat.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Kattintson a sorba rendezéshez és összevetéshez.</translation></message>
+    <message><source>Select a computer</source><translation>Válasszon gépet</translation></message>
+    <message><source>Loading…</source><translation>Betöltés…</translation></message>
+    <message><source>Access denied</source><translation>Hozzáférés megtagadva</translation></message>
+    <message><source>Report unavailable</source><translation>Jelentés nem érhető el</translation></message>
+    <message><source>Host does not support this report.</source><translation>A Host nem támogatja a jelentést.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalógus kikapcsolva a Hoston.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows-forgalom, esetleg SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Minden ilyen nevű programpéldány.</translation></message>
+    <message><source>Other programs</source><translation>Egyéb programok</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>A jelentés mérethatárán túli programok.</translation></message>
+    <message><source>Unresolved</source><translation>Ismeretlen</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Bizonytalan nevű programok forgalma.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Mérés: %3/%4 nap (%5) · Érkezett: %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Nincs rögzített forgalom. </translation></message>
+    <message><source>Incomplete data. </source><translation>Hiányos adatok. </translation></message>
+    <message><source>History storage error. </source><translation>Előzménymentési hiba. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>A látható maximumhoz képest. Kattintson az összeshez.</translation></message>
+    <message><source>Nothing found</source><translation>Nincs találat</translation></message>
 </context>
 </TS>

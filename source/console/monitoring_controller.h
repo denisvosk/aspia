@@ -38,11 +38,14 @@ public:
     struct ProgramHost {
         QString key,name;
         bool applied=false,stale=false;
+        QString group,address;
+        bool denied=false;
     };
     QVector<ProgramHost> programHosts() const;
     int programsPending() const;
     bool setWatch(QStringList rules);
     QStringList watch() const {return rules_;}
+    bool hasWatch() const {return watch_configured_;}
     const proto::system_info::NetworkCatalog* catalog(const QString& key) const;
     void stop();
     proto::system_info::MonitoringReport latest(const QString& key) const;
@@ -95,7 +98,7 @@ private:
     struct ProgramEntry {
         InventoryTarget target;
         std::shared_ptr<proto::system_info::NetworkCatalog> snapshot;
-        bool applied=false,stale=false;
+        bool applied=false,stale=false,denied=false;
     };
     struct ProgramPoll {
         QPointer<MonitoringRequest> request;

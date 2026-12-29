@@ -1145,6 +1145,10 @@
         <source>Failed to save address book</source>
         <translation>保存通讯录失败</translation>
     </message>
+    <message><source>Unconfirmed</source><translation>未确认</translation></message>
+    <message><source>Checked at %1</source><translation>检查时间 %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>上次结果：%1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>无法通过路由器检查状态。</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1631,5 +1635,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>整个通讯录</translation></message>
+    <message><source>Unsaved changes</source><translation>更改未应用</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>流量：%1。不能证明确有会话。</translation></message>
+    <message><source>Confirmations</source><translation>确认情况</translation></message>
+    <message><source>Unconfirmed only</source><translation>仅未确认</translation></message>
+    <message><source>Computer</source><translation>计算机</translation></message>
+    <message><source>Group</source><translation>组</translation></message>
+    <message><source>Status</source><translation>状态</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>已保存：%1/%2   待处理：%3</translation></message>
+    <message><source>No list sent</source><translation>尚未发送列表</translation></message>
+    <message><source>No SHA-256</source><translation>无 SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   已选：%1</translation></message>
+    <message><source>Conflicting names: </source><translation>名称冲突： </translation></message>
+    <message><source>All versions</source><translation>所有版本</translation></message>
+    <message><source>Applications</source><translation>应用程序</translation></message>
+    <message><source>Remote tools</source><translation>远程工具</translation></message>
+    <message><source>Windows / background</source><translation>Windows / 后台</translation></message>
+    <message><source>Selected</source><translation>已选</translation></message>
+    <message><source>All</source><translation>全部</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>计算机、EXE、路径、PID 或 SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>复制 SHA-256</translation></message>
+    <message><source>Refresh</source><translation>刷新</translation></message>
+    <message><source>Application / computer</source><translation>应用程序 / 计算机</translation></message>
+    <message><source>PCs / PID</source><translation>计算机数 / PID</translation></message>
+    <message><source>Received</source><translation>接收</translation></message>
+    <message><source>Sent</source><translation>发送</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>版本 / SHA-256 / 可执行文件路径</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>请选择带有 SHA-256 的版本。</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>此时间段未记录应用流量。</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>流量按 5 秒分段，不能证明远程会话。部分分钟数据为估算值。</translation></message>
+    <message><source>   Partial data</source><translation>   数据不完整</translation></message>
+    <message><source>Network applications</source><translation>网络应用</translation></message>
+    <message><source>Application tracks</source><translation>应用轨迹</translation></message>
+    <message><source>Record on all PCs</source><translation>在所有计算机上记录</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>适用于通讯录中所有计算机，离线计算机重新连接后生效。选择应用记录所有版本，选择 SHA-256 仅记录特定版本。取消全选可停止记录。</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>无法保存记录规则。</translation></message>
+    <message><source>Earlier</source><translation>之前</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>限制：48 个应用名及 48 个特定版本。</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>自采集开始以来的总量。名称仅供参考，不代表已验证签名。</translation></message>
+    <message><source>No recent reply</source><translation>近期无响应</translation></message>
+    <message><source>No confirmation or older Host</source><translation>未确认或 Host 版本较旧</translation></message>
+    <message><source>Off on Host</source><translation>Host 已禁用</translation></message>
+    <message><source>Saved on Host</source><translation>Host 已保存</translation></message>
+    <message><source>Not confirmed</source><translation>未确认</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>目录：%1/%2 台   禁用：%3   部分：%4   待处理：%5   已保存：%6   过期：%7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>应用流量</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>未识别</translation></message>
+    <message><source>Average over %1 s</source><translation>%1 秒平均值</translation></message>
+    <message><source>Last %1 s</source><translation>最近 %1 秒</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* 流量样本不完整。</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Host 已禁用应用目录。</translation></message>
+    <message><source>Most traffic: </source><translation>流量最多： </translation></message>
+    <message><source>Top receiver: </source><translation>接收最多： </translation></message>
+    <message><source>Top sender: </source><translation>发送最多： </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>部分流量没有 PID。</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>系统流量可能包括 SMB，来源应用未知。</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host 没有分方向统计。</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>其他私有子网。本地 VPN 可能仅显示隧道流量。</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>所有程序</translation></message>
+    <message><source>Matching programs</source><translation>匹配程序</translation></message>
+    <message><source>Last 5 minutes</source><translation>最近 5 分钟</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>观测：%1 秒 · 每 5 秒采样 · 接收时间 %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>观测均值：%1</translation></message>
+    <message><source>Today</source><translation>今天</translation></message>
+    <message><source>7 days</source><translation>7 天</translation></message>
+    <message><source>30 days</source><translation>30 天</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>按计算机本地时间计算的日历天数，含今天。</translation></message>
+    <message><source>Refresh</source><translation>刷新</translation></message>
+    <message><source>Find program</source><translation>查找程序</translation></message>
+    <message><source>↓ Received</source><translation>↓ 接收</translation></message>
+    <message><source>↑ Sent</source><translation>↑ 发送</translation></message>
+    <message><source>Program</source><translation>程序</translation></message>
+    <message><source>Comparison</source><translation>比较</translation></message>
+    <message><source>Total</source><translation>总计</translation></message>
+    <message><source>Total ↓</source><translation>总计 ↓</translation></message>
+    <message><source>Total ↑</source><translation>总计 ↑</translation></message>
+    <message><source>Other ↓</source><translation>其他 ↓</translation></message>
+    <message><source>Other ↑</source><translation>其他 ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>其他私有子网。本地 VPN 可能仅显示隧道流量。</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>单击按此列排序并比较。</translation></message>
+    <message><source>Select a computer</source><translation>选择计算机</translation></message>
+    <message><source>Loading…</source><translation>加载中…</translation></message>
+    <message><source>Access denied</source><translation>拒绝访问</translation></message>
+    <message><source>Report unavailable</source><translation>报告不可用</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host 不支持此报告。</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Host 已禁用应用目录。</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows 系统流量，可能包含 SMB。</translation></message>
+    <message><source>All instances with this executable name.</source><translation>此可执行文件名的所有实例。</translation></message>
+    <message><source>Other programs</source><translation>其他程序</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>超出报告容量限制的程序。</translation></message>
+    <message><source>Unresolved</source><translation>未识别</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>程序名不可靠的流量。</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · 观测：%3/%4 天 (%5) · 接收时间 %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>未记录流量。 </translation></message>
+    <message><source>Incomplete data. </source><translation>数据不完整。 </translation></message>
+    <message><source>History storage error. </source><translation>历史记录存储出错。 </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>相对于可见最大值。单击查看总流量。</translation></message>
+    <message><source>Nothing found</source><translation>未找到</translation></message>
 </context>
 </TS>

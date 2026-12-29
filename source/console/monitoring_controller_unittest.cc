@@ -152,6 +152,31 @@ TEST_F(MonitoringControllerTest, WholeBookSelectionSurvivesGroupSwitchOfflineHos
     EXPECT_EQ(controller.programsPending(),0);
     for(const auto& host:controller.programHosts())EXPECT_TRUE(host.applied);
 }
+TEST_F(MonitoringControllerTest, ActiveUntilRestartDoesNotCountAsSaved) {
+    MonitoringController controller;
+    controller.setProgramDirectory({target()},QString());
+    ASSERT_TRUE(controller.setWatch({QStringLiteral("F1"),QStringLiteral("F4")}));
+    ASSERT_EQ(calls.size(),1);
+    auto good=response();
+    auto* cat=good.mutable_catalog();
+    cat->set_supports_name_keys(true);cat->set_enabled(true);
+    auto probe=calls.first().callback;
+    probe(good,{});
+    settle(210);
+    ASSERT_EQ(calls.size(),2);
+    EXPECT_EQ(calls.at(1).query.watch().families(),9u);
+    cat->set_watch_applied(true);cat->set_watch_saved(false);
+    auto ack=calls.at(1).callback;
+    ack(good,{});
+    EXPECT_FALSE(controller.programHosts().first().applied);
+    controller.refreshCatalog();
+    ASSERT_EQ(calls.size(),3);
+    ASSERT_TRUE(calls.at(2).query.has_watch());
+    cat->set_watch_saved(true);
+    auto retry=calls.at(2).callback;
+    retry(good,{});
+    EXPECT_TRUE(controller.programHosts().first().applied);
+}
 TEST_F(MonitoringControllerTest, OlderHostIsNeverSentPersistentRules) {
     MonitoringController controller;
     controller.setProgramDirectory({target()},QString());

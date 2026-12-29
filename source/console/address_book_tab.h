@@ -27,6 +27,8 @@
 #include "ui_address_book_tab.h"
 
 #include <optional>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QSet>
 #include <memory>
 
@@ -183,6 +185,24 @@ private:
 
     bool is_changed_ = false;
 
+    struct Presence {
+        QElapsedTimer age;
+        QString checked_at;
+        bool online = false;
+        QString name;
+        QString version;
+        QStringList addresses;
+        uint32_t desktop = 0;
+        bool fresh() const { return age.isValid() && age.elapsed() < 30000; }
+    };
+    QString presenceKey(ComputerItem* item) const;
+    void showPresence(ComputerItem* item, const Presence& presence);
+    void showUnconfirmed(ComputerItem* item);
+    void checkGroup(bool force);
+    QHash<QString, Presence> presence_;
+    QSet<int> awaiting_status_;
+    QTimer group_timer_;
+    quint64 check_generation_ = 0;
     std::unique_ptr<client::OnlineChecker> online_checker_;
 
     DISALLOW_COPY_AND_ASSIGN(AddressBookTab);

@@ -1155,6 +1155,10 @@
         <source>Failed to save address book</source>
         <translation>Неможливо зберегти адресну книгу</translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Не перевірено</translation></message>
+    <message><source>Checked at %1</source><translation>Перевірено: %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Останній результат: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Не вдалося перевірити стан через маршрутизатор.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1653,5 +1657,115 @@
         <source>Cancel</source>
         <translation>Відмінити</translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Уся адресна книга</translation></message>
+    <message><source>Unsaved changes</source><translation>Зміни не застосовано</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Трафік: %1. Не підтверджує сеанс.</translation></message>
+    <message><source>Confirmations</source><translation>Підтвердження</translation></message>
+    <message><source>Unconfirmed only</source><translation>Без підтвердження</translation></message>
+    <message><source>Computer</source><translation>Комп’ютер</translation></message>
+    <message><source>Group</source><translation>Група</translation></message>
+    <message><source>Status</source><translation>Стан</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Збережено: %1/%2   У черзі: %3</translation></message>
+    <message><source>No list sent</source><translation>Список не надіслано</translation></message>
+    <message><source>No SHA-256</source><translation>Без SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Вибрано: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Конфлікт назв: </translation></message>
+    <message><source>All versions</source><translation>Усі версії</translation></message>
+    <message><source>Applications</source><translation>Застосунки</translation></message>
+    <message><source>Remote tools</source><translation>Віддалений доступ</translation></message>
+    <message><source>Windows / background</source><translation>Windows / фонові</translation></message>
+    <message><source>Selected</source><translation>Вибрані</translation></message>
+    <message><source>All</source><translation>Усі</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Комп’ютер, EXE, шлях, PID або SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Копіювати SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Оновити</translation></message>
+    <message><source>Application / computer</source><translation>Застосунок / комп’ютер</translation></message>
+    <message><source>PCs / PID</source><translation>ПК / PID</translation></message>
+    <message><source>Received</source><translation>Отримано</translation></message>
+    <message><source>Sent</source><translation>Надіслано</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Версія / SHA-256 / шлях до програми</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Виберіть збірку з SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>За цей час трафіку застосунків не записано.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Трафік з інтервалом 5 с. Не підтверджує віддалений сеанс. Неповні хвилини оцінено приблизно.</translation></message>
+    <message><source>   Partial data</source><translation>   Неповні дані</translation></message>
+    <message><source>Network applications</source><translation>Мережеві застосунки</translation></message>
+    <message><source>Application tracks</source><translation>Доріжки застосунків</translation></message>
+    <message><source>Record on all PCs</source><translation>Записувати на всіх ПК</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Усі ПК адресної книги, включно з вимкненими після підключення. Застосунок для всіх версій, SHA-256 для однієї збірки. Зніміть усі позначки для зупинки.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Не вдалося зберегти правило запису.</translation></message>
+    <message><source>Earlier</source><translation>Раніше</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Обмеження: 48 назв та 48 збірок.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Підсумки від початку збору. Назви є підказками, а не перевіреними підписами.</translation></message>
+    <message><source>No recent reply</source><translation>Немає свіжої відповіді</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Немає підтвердження або застарілий Host</translation></message>
+    <message><source>Off on Host</source><translation>Вимкнено на Host</translation></message>
+    <message><source>Saved on Host</source><translation>Збережено на Host</translation></message>
+    <message><source>Not confirmed</source><translation>Не підтверджено</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Каталог: %1/%2 ПК   Вимкнено: %3   Частково: %4   У черзі: %5   Збережено: %6   Застаріли: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Трафік програм</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Не визначено</translation></message>
+    <message><source>Average over %1 s</source><translation>Середнє за %1 с</translation></message>
+    <message><source>Last %1 s</source><translation>Останні %1 с</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Неповний замір трафіку.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Каталог вимкнено на Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Найбільше трафіку: </translation></message>
+    <message><source>Top receiver: </source><translation>Найбільше отримано: </translation></message>
+    <message><source>Top sender: </source><translation>Найбільше надіслано: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Частина трафіку без PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Системний трафік може містити SMB. Застосунок невідомий.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host не розрізняє напрямки.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Інші приватні підмережі. Локальний VPN може показувати лише тунель.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Усі програми</translation></message>
+    <message><source>Matching programs</source><translation>Знайдені програми</translation></message>
+    <message><source>Last 5 minutes</source><translation>Останні 5 хвилин</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Спостереження: %1 с · Крок 5 с · Отримано о %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Середнє за час спостереження: %1</translation></message>
+    <message><source>Today</source><translation>Сьогодні</translation></message>
+    <message><source>7 days</source><translation>7 днів</translation></message>
+    <message><source>30 days</source><translation>30 днів</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Календарні дні включно з поточним за часом ПК.</translation></message>
+    <message><source>Refresh</source><translation>Оновити</translation></message>
+    <message><source>Find program</source><translation>Знайти програму</translation></message>
+    <message><source>↓ Received</source><translation>↓ Отримано</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Надіслано</translation></message>
+    <message><source>Program</source><translation>Програма</translation></message>
+    <message><source>Comparison</source><translation>Порівняння</translation></message>
+    <message><source>Total</source><translation>Разом</translation></message>
+    <message><source>Total ↓</source><translation>Разом ↓</translation></message>
+    <message><source>Total ↑</source><translation>Разом ↑</translation></message>
+    <message><source>Other ↓</source><translation>Інші ↓</translation></message>
+    <message><source>Other ↑</source><translation>Інші ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Інші приватні підмережі. Локальний VPN може показувати лише тунель.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Натисніть для сортування та порівняння за стовпцем.</translation></message>
+    <message><source>Select a computer</source><translation>Виберіть комп’ютер</translation></message>
+    <message><source>Loading…</source><translation>Завантаження…</translation></message>
+    <message><source>Access denied</source><translation>Доступ заборонено</translation></message>
+    <message><source>Report unavailable</source><translation>Звіт недоступний</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host не підтримує цей звіт.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Каталог вимкнено на Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Системний трафік Windows, зокрема можливий SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Усі екземпляри з цією назвою файлу.</translation></message>
+    <message><source>Other programs</source><translation>Інші програми</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Програми за межами ліміту звіту.</translation></message>
+    <message><source>Unresolved</source><translation>Не визначено</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Трафік без надійної назви програми.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Спостереження: %3 з %4 днів (%5) · Отримано о %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Трафіку не записано. </translation></message>
+    <message><source>Incomplete data. </source><translation>Неповні дані. </translation></message>
+    <message><source>History storage error. </source><translation>Помилка збереження історії. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Відносно найбільшого видимого значення. Натисніть для загального трафіку.</translation></message>
+    <message><source>Nothing found</source><translation>Нічого не знайдено</translation></message>
 </context>
 </TS>

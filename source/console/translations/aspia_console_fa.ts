@@ -1125,6 +1125,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>تأیید نشده</translation></message>
+    <message><source>Checked at %1</source><translation>بررسی در %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>آخرین نتیجه: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>بررسی وضعیت از طریق مسیریاب ممکن نیست.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1603,5 +1607,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>کل دفترچه نشانی</translation></message>
+    <message><source>Unsaved changes</source><translation>تغییرات اعمال نشده</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>ترافیک: %1. نشست را تأیید نمی‌کند.</translation></message>
+    <message><source>Confirmations</source><translation>تأییدها</translation></message>
+    <message><source>Unconfirmed only</source><translation>فقط تأییدنشده‌ها</translation></message>
+    <message><source>Computer</source><translation>رایانه</translation></message>
+    <message><source>Group</source><translation>گروه</translation></message>
+    <message><source>Status</source><translation>وضعیت</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>ذخیره: %1/%2   در انتظار: %3</translation></message>
+    <message><source>No list sent</source><translation>فهرستی ارسال نشده</translation></message>
+    <message><source>No SHA-256</source><translation>بدون SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   انتخاب‌شده: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>نام‌های متناقض: </translation></message>
+    <message><source>All versions</source><translation>همه نسخه‌ها</translation></message>
+    <message><source>Applications</source><translation>برنامه‌ها</translation></message>
+    <message><source>Remote tools</source><translation>ابزارهای راه دور</translation></message>
+    <message><source>Windows / background</source><translation>Windows / پس‌زمینه</translation></message>
+    <message><source>Selected</source><translation>انتخاب‌شده</translation></message>
+    <message><source>All</source><translation>همه</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>رایانه، EXE، مسیر، PID یا SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>کپی SHA-256</translation></message>
+    <message><source>Refresh</source><translation>تازه‌سازی</translation></message>
+    <message><source>Application / computer</source><translation>برنامه / رایانه</translation></message>
+    <message><source>PCs / PID</source><translation>رایانه‌ها / PID</translation></message>
+    <message><source>Received</source><translation>دریافت</translation></message>
+    <message><source>Sent</source><translation>ارسال</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>نسخه / SHA-256 / مسیر فایل اجرایی</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>نسخه‌ای با SHA-256 انتخاب کنید.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>در این بازه ترافیکی ثبت نشده است.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>ترافیک در بازه‌های ۵ ثانیه‌ای. اثبات نشست راه دور نیست. دقایق ناقص تخمینی است.</translation></message>
+    <message><source>   Partial data</source><translation>   داده ناقص</translation></message>
+    <message><source>Network applications</source><translation>برنامه‌های شبکه</translation></message>
+    <message><source>Application tracks</source><translation>نوارهای برنامه‌ها</translation></message>
+    <message><source>Record on all PCs</source><translation>ثبت در همه رایانه‌ها</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>همه رایانه‌های دفترچه، حتی رایانه‌های آفلاین پس از اتصال. برای همه نسخه‌ها برنامه و برای یک نسخه SHA-256 را برگزینید. برای توقف همه را لغو کنید.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>ذخیره قانون ثبت ناموفق بود.</translation></message>
+    <message><source>Earlier</source><translation>قبلی</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>حداکثر ۴۸ نام و ۴۸ نسخه.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>مجموع از شروع گردآوری. نام‌ها راهنما هستند نه امضای تأییدشده.</translation></message>
+    <message><source>No recent reply</source><translation>پاسخ جدیدی نیست</translation></message>
+    <message><source>No confirmation or older Host</source><translation>بدون تأیید یا Host قدیمی</translation></message>
+    <message><source>Off on Host</source><translation>در Host غیرفعال است</translation></message>
+    <message><source>Saved on Host</source><translation>در Host ذخیره شد</translation></message>
+    <message><source>Not confirmed</source><translation>تأیید نشده</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>فهرست: %1/%2 رایانه   خاموش: %3   ناقص: %4   در انتظار: %5   ذخیره: %6   قدیمی: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>ترافیک برنامه‌ها</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>ناشناخته</translation></message>
+    <message><source>Average over %1 s</source><translation>میانگین در %1 ثانیه</translation></message>
+    <message><source>Last %1 s</source><translation>%1 ثانیه اخیر</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* نمونه ناقص.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>فهرست در Host غیرفعال است.</translation></message>
+    <message><source>Most traffic: </source><translation>بیشترین ترافیک: </translation></message>
+    <message><source>Top receiver: </source><translation>بیشترین دریافت: </translation></message>
+    <message><source>Top sender: </source><translation>بیشترین ارسال: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>بخشی از ترافیک PID ندارد.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>ترافیک سیستم ممکن است شامل SMB باشد. برنامه نامشخص است.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host ترافیک را بر اساس جهت تفکیک نمی‌کند.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>زیرشبکه‌های خصوصی دیگر. VPN محلی ممکن است فقط تونل را نشان دهد.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>همه برنامه‌ها</translation></message>
+    <message><source>Matching programs</source><translation>برنامه‌های مطابق</translation></message>
+    <message><source>Last 5 minutes</source><translation>۵ دقیقه اخیر</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>مشاهده: %1 ثانیه · نمونه‌های ۵ ثانیه‌ای · دریافت در %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>میانگین مشاهده: %1</translation></message>
+    <message><source>Today</source><translation>امروز</translation></message>
+    <message><source>7 days</source><translation>۷ روز</translation></message>
+    <message><source>30 days</source><translation>۳۰ روز</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>روزهای تقویمی شامل امروز به وقت محلی رایانه.</translation></message>
+    <message><source>Refresh</source><translation>تازه‌سازی</translation></message>
+    <message><source>Find program</source><translation>جستجوی برنامه</translation></message>
+    <message><source>↓ Received</source><translation>↓ دریافت</translation></message>
+    <message><source>↑ Sent</source><translation>↑ ارسال</translation></message>
+    <message><source>Program</source><translation>برنامه</translation></message>
+    <message><source>Comparison</source><translation>مقایسه</translation></message>
+    <message><source>Total</source><translation>مجموع</translation></message>
+    <message><source>Total ↓</source><translation>مجموع ↓</translation></message>
+    <message><source>Total ↑</source><translation>مجموع ↑</translation></message>
+    <message><source>Other ↓</source><translation>سایر ↓</translation></message>
+    <message><source>Other ↑</source><translation>سایر ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>زیرشبکه‌های خصوصی دیگر. VPN محلی ممکن است فقط تونل را نشان دهد.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>برای مرتب‌سازی و مقایسه بر اساس ستون کلیک کنید.</translation></message>
+    <message><source>Select a computer</source><translation>انتخاب رایانه</translation></message>
+    <message><source>Loading…</source><translation>در حال بارگیری…</translation></message>
+    <message><source>Access denied</source><translation>دسترسی رد شد</translation></message>
+    <message><source>Report unavailable</source><translation>گزارش در دسترس نیست</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host از این گزارش پشتیبانی نمی‌کند.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>فهرست در Host غیرفعال است.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>ترافیک Windows با احتمال SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>همه نمونه‌ها با این نام فایل.</translation></message>
+    <message><source>Other programs</source><translation>برنامه‌های دیگر</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>برنامه‌های فراتر از حد گزارش.</translation></message>
+    <message><source>Unresolved</source><translation>ناشناخته</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>ترافیک بدون نام برنامه مطمئن.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · مشاهده: %3 از %4 روز (%5) · دریافت در %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>ترافیک ثبت نشد. </translation></message>
+    <message><source>Incomplete data. </source><translation>داده ناقص. </translation></message>
+    <message><source>History storage error. </source><translation>خطای ذخیره تاریخچه. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>نسبت به بیشینه نمایان. برای کل ترافیک کلیک کنید.</translation></message>
+    <message><source>Nothing found</source><translation>موردی پیدا نشد</translation></message>
 </context>
 </TS>

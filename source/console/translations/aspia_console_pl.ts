@@ -1135,6 +1135,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Niepotwierdzone</translation></message>
+    <message><source>Checked at %1</source><translation>Sprawdzono o %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Ostatni wynik: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Nie można sprawdzić stanu przez router.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1625,5 +1629,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Cała książka adresowa</translation></message>
+    <message><source>Unsaved changes</source><translation>Niezastosowane zmiany</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Ruch: %1. Nie potwierdza sesji.</translation></message>
+    <message><source>Confirmations</source><translation>Potwierdzenia</translation></message>
+    <message><source>Unconfirmed only</source><translation>Tylko bez potwierdzenia</translation></message>
+    <message><source>Computer</source><translation>Komputer</translation></message>
+    <message><source>Group</source><translation>Grupa</translation></message>
+    <message><source>Status</source><translation>Stan</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Zapisane: %1/%2   W kolejce: %3</translation></message>
+    <message><source>No list sent</source><translation>Nie wysłano listy</translation></message>
+    <message><source>No SHA-256</source><translation>Brak SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Wybrano: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Sprzeczne nazwy: </translation></message>
+    <message><source>All versions</source><translation>Wszystkie wersje</translation></message>
+    <message><source>Applications</source><translation>Aplikacje</translation></message>
+    <message><source>Remote tools</source><translation>Dostęp zdalny</translation></message>
+    <message><source>Windows / background</source><translation>Windows / tło</translation></message>
+    <message><source>Selected</source><translation>Wybrane</translation></message>
+    <message><source>All</source><translation>Wszystko</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Komputer, EXE, ścieżka, PID lub SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Kopiuj SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Odśwież</translation></message>
+    <message><source>Application / computer</source><translation>Aplikacja / komputer</translation></message>
+    <message><source>PCs / PID</source><translation>PC / PID</translation></message>
+    <message><source>Received</source><translation>Odebrano</translation></message>
+    <message><source>Sent</source><translation>Wysłano</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Wersja / SHA-256 / ścieżka programu</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Wybierz kompilację z SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Brak zarejestrowanego ruchu w tym okresie.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Ruch co 5 s. Nie dowodzi sesji zdalnej. Niepełne minuty szacowane.</translation></message>
+    <message><source>   Partial data</source><translation>   Dane częściowe</translation></message>
+    <message><source>Network applications</source><translation>Aplikacje sieciowe</translation></message>
+    <message><source>Application tracks</source><translation>Ścieżki aplikacji</translation></message>
+    <message><source>Record on all PCs</source><translation>Rejestruj na wszystkich PC</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Wszystkie PC z książki adresowej, również offline po połączeniu. Aplikacja dla wszystkich wersji lub SHA-256 dla jednej. Odznacz wszystko, aby zatrzymać.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Nie zapisano reguły.</translation></message>
+    <message><source>Earlier</source><translation>Wcześniej</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Limit: 48 nazw i 48 kompilacji.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Suma od początku. Nazwy to wskazówki, nie zweryfikowane podpisy.</translation></message>
+    <message><source>No recent reply</source><translation>Brak aktualnej odpowiedzi</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Brak potwierdzenia lub starszy Host</translation></message>
+    <message><source>Off on Host</source><translation>Wyłączono na Host</translation></message>
+    <message><source>Saved on Host</source><translation>Zapisano na Host</translation></message>
+    <message><source>Not confirmed</source><translation>Niepotwierdzone</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Katalog: %1/%2 PC   Wyłączone: %3   Częściowe: %4   Oczekujące: %5   Zapisane: %6   Nieaktualne: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Ruch aplikacji</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Nieznane</translation></message>
+    <message><source>Average over %1 s</source><translation>Średnia z %1 s</translation></message>
+    <message><source>Last %1 s</source><translation>Ostatnie %1 s</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Niepełna próbka.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog wyłączony na Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Największy ruch: </translation></message>
+    <message><source>Top receiver: </source><translation>Najwięcej odebrano: </translation></message>
+    <message><source>Top sender: </source><translation>Najwięcej wysłano: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Część ruchu bez PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Ruch systemowy może zawierać SMB. Aplikacja nieznana.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host nie rozdziela kierunków.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Inne podsieci prywatne. Lokalny VPN może pokazywać tylko tunel.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Wszystkie programy</translation></message>
+    <message><source>Matching programs</source><translation>Pasujące programy</translation></message>
+    <message><source>Last 5 minutes</source><translation>Ostatnie 5 minut</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Obserwacja: %1 s · Próbki co 5 s · Odebrano o %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Średnia: %1</translation></message>
+    <message><source>Today</source><translation>Dziś</translation></message>
+    <message><source>7 days</source><translation>7 dni</translation></message>
+    <message><source>30 days</source><translation>30 dni</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Dni kalendarzowe z dzisiejszym według czasu PC.</translation></message>
+    <message><source>Refresh</source><translation>Odśwież</translation></message>
+    <message><source>Find program</source><translation>Znajdź program</translation></message>
+    <message><source>↓ Received</source><translation>↓ Odebrano</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Wysłano</translation></message>
+    <message><source>Program</source><translation>Program</translation></message>
+    <message><source>Comparison</source><translation>Porównanie</translation></message>
+    <message><source>Total</source><translation>Suma</translation></message>
+    <message><source>Total ↓</source><translation>Suma ↓</translation></message>
+    <message><source>Total ↑</source><translation>Suma ↑</translation></message>
+    <message><source>Other ↓</source><translation>Inne ↓</translation></message>
+    <message><source>Other ↑</source><translation>Inne ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Inne podsieci prywatne. Lokalny VPN może pokazywać tylko tunel.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Kliknij, aby sortować i porównywać według kolumny.</translation></message>
+    <message><source>Select a computer</source><translation>Wybierz komputer</translation></message>
+    <message><source>Loading…</source><translation>Wczytywanie…</translation></message>
+    <message><source>Access denied</source><translation>Odmowa dostępu</translation></message>
+    <message><source>Report unavailable</source><translation>Raport niedostępny</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host nie obsługuje raportu.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog wyłączony na Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Ruch Windows, możliwy SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Wszystkie procesy o tej nazwie.</translation></message>
+    <message><source>Other programs</source><translation>Inne programy</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Programy poza limitem raportu.</translation></message>
+    <message><source>Unresolved</source><translation>Nieznane</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Ruch bez pewnej nazwy programu.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Obserwacja: %3 z %4 dni (%5) · Odebrano o %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Brak ruchu. </translation></message>
+    <message><source>Incomplete data. </source><translation>Dane niepełne. </translation></message>
+    <message><source>History storage error. </source><translation>Błąd zapisu historii. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Względem największej widocznej wartości. Kliknij, aby zobaczyć sumę.</translation></message>
+    <message><source>Nothing found</source><translation>Brak wyników</translation></message>
 </context>
 </TS>

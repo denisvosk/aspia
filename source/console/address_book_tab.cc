@@ -21,6 +21,7 @@
 #include <QStringList>
 
 #include "base/logging.h"
+#include "base/peer/host_id.h"
 #include "base/crypto/data_cryptor_chacha20_poly1305.h"
 #include "base/crypto/data_cryptor_fake.h"
 #include "base/crypto/password_hash.h"
@@ -191,6 +192,12 @@ AddressBookTab::AddressBookTab(const QString& file_path,
         if (item->computer()->operator_marked() == marked) return;
         item->computer()->set_operator_marked(marked);
         setChanged(true);
+    });
+
+    group_timer_.setSingleShot(true);
+    group_timer_.setInterval(500);
+    connect(&group_timer_, &QTimer::timeout, this, [this]() {
+        if (isVisible()) checkGroup(false);
     });
 
     reloadAll();
@@ -449,6 +456,10 @@ void AddressBookTab::reloadAll()
 {
     LOG(LS_INFO) << "Reload address book";
 
+    stopOnlineChecker();
+    presence_.clear();
+    endpoint_identity_.clear();
+    monitoring_offline_.clear();
     ui.tree_group->clear();
     ui.tree_computer->clear();
 
@@ -651,6 +662,12 @@ void AddressBookTab::modifyAddressBook()
     }
 
     LOG(LS_INFO) << "[ACTION] Address book modified";
+    // Router details belong to the previous account, even for the same host IDs.
+    presence_.clear();
+    endpoint_identity_.clear();
+    monitoring_offline_.clear();
+    if (auto* group = dynamic_cast<ComputerGroupItem*>(ui.tree_group->currentItem()))
+        updateComputerList(group);
 
     root_item->updateItem();
     setChanged(true);
@@ -734,8 +751,10 @@ void AddressBookTab::modifyComputer()
 
     LOG(LS_INFO) << "[ACTION] Computer modified";
 
+    presence_.remove(presenceKey(current_item));
     current_item->computer()->CopyFrom(dialog.computer());
     current_item->updateItem();
+    updateComputerList(current_item->parentComputerGroupItem());
     setChanged(true);
 }
 
@@ -832,8 +851,57 @@ void AddressBookTab::removeComputer()
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::startOnlineChecker()
 {
-    stopOnlineChecker();
+    checkGroup(true);
+}
 
+QString AddressBookTab::presenceKey(ComputerItem* item) const
+{
+    client::Config config;
+    config.router_config = routerConfig();
+    config.address_or_id = base::utf16FromUtf8(item->computer()->address());
+    config.port = static_cast<uint16_t>(item->computer()->port());
+    return inventoryEndpointKey(config);
+}
+
+void AddressBookTab::showPresence(ComputerItem* item, const Presence& sample)
+{
+    item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(sample.online ? 1 : 0));
+    item->setText(ComputerItem::COLUMN_INDEX_STATUS, sample.online ? tr("Online") : tr("Offline"));
+    item->setToolTip(ComputerItem::COLUMN_INDEX_STATUS, tr("Checked at %1").arg(sample.checked_at));
+    if (sample.online && !sample.name.isEmpty())
+        item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME, sample.name);
+    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP,
+        sample.addresses.isEmpty() ? tr("No data") : sample.addresses.join(QStringLiteral(", ")));
+    item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION,
+        sample.version.isEmpty() ? tr("No data") : sample.version);
+    item->setDesktopState(sample.desktop);
+}
+
+void AddressBookTab::showUnconfirmed(ComputerItem* item)
+{
+    const auto key = presenceKey(item);
+    auto previous = presence_.find(key);
+    QString hint = tr("Could not verify the status through the router.");
+    if (previous != presence_.end()) {
+        previous->age.invalidate();
+        hint += QLatin1Char('\n') + tr("Last result: %1 (%2)")
+            .arg(previous->online ? tr("Online") : tr("Offline"), previous->checked_at);
+    }
+    item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(-1));
+    item->setText(ComputerItem::COLUMN_INDEX_STATUS, tr("Unconfirmed"));
+    item->setToolTip(ComputerItem::COLUMN_INDEX_STATUS, hint);
+    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
+    item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, QString());
+    item->setDesktopState(0);
+    monitoring_offline_.remove(key);
+    updateEndpointIdentity(key, QString(), {}, -1);
+}
+
+void AddressBookTab::checkGroup(bool force)
+{
+    stopOnlineChecker();
+    const ScopedComputerSortPause sort_pause(ui.tree_computer);
+    const auto router = routerConfig();
     client::OnlineChecker::ComputerList computers;
 
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i)
@@ -852,6 +920,13 @@ void AddressBookTab::startOnlineChecker()
             continue;
         }
 
+        if (!force && presence_.value(presenceKey(computer_item)).fresh())
+            continue;
+        if (!router && base::isHostId(computer->address())) {
+            showUnconfirmed(computer_item);
+            continue;
+        }
+        awaiting_status_.insert(computer_item->computerId());
         client::OnlineChecker::Computer computer_to_check;
         computer_to_check.computer_id = computer_item->computerId();
         computer_to_check.address_or_id = base::utf16FromUtf8(computer->address());
@@ -869,33 +944,19 @@ void AddressBookTab::startOnlineChecker()
     emit sig_updateStateForComputers(true);
 
     online_checker_ = std::make_unique<client::OnlineChecker>(qt_base::Application::uiTaskRunner());
-    online_checker_->checkComputers(routerConfig(), computers, this);
+    online_checker_->checkComputers(router, computers, this);
 }
 
 //--------------------------------------------------------------------------------------------------
 void AddressBookTab::stopOnlineChecker()
 {
-    const ScopedComputerSortPause sort_pause(ui.tree_computer);
-    if (online_checker_)
-    {
-        LOG(LS_INFO) << "Destory online checker";
+    group_timer_.stop();
+    ++check_generation_;
+    awaiting_status_.clear();
+    if (online_checker_) {
         online_checker_.reset();
+        emit sig_updateStateForComputers(false);
     }
-
-    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i)
-    {
-        ComputerItem* computer_item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
-
-        computer_item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(-1));
-        computer_item->setText(ComputerItem::COLUMN_INDEX_STATUS, QString());
-        computer_item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, QString());
-        // Keep the last observed name when a poll ends or the peer goes offline.
-        computer_item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, QString());
-        computer_item->setDesktopState(0);
-    }
-
-    updateMonitoring();
-    emit sig_updateStateForComputers(false);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -912,7 +973,11 @@ void AddressBookTab::onGroupItemClicked(QTreeWidgetItem* item, int /* column */)
 
     bool is_root = !current_item->parent();
     emit sig_computerGroupActivated(true, is_root);
+    // Qt emits both selectionChanged and itemClicked for a single mouse click.
+    auto* first = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(0));
+    if (first && first->parentComputerGroupItem() == current_item) return;
     updateComputerList(current_item);
+    if (ui.tree_computer->topLevelItemCount()) group_timer_.start();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1161,16 +1226,17 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
         return;
     }
 
-    item->setIcon(ComputerItem::COLUMN_INDEX_NAME, computerPresenceIcon(online ? 1 : 0));
-    item->setText(ComputerItem::COLUMN_INDEX_STATUS, online ? tr("Online") : tr("Offline"));
-    client::Config endpoint_config; endpoint_config.router_config = routerConfig();
-    endpoint_config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
-    endpoint_config.port = static_cast<uint16_t>(item->computer()->port());
-    const auto endpoint = inventoryEndpointKey(endpoint_config);
+    if (!awaiting_status_.remove(computer_id)) return;
+    const auto endpoint = presenceKey(item);
+    auto& sample = presence_[endpoint];
+    sample = Presence();
+    sample.age.start();
+    sample.checked_at = QDateTime::currentDateTime().toString(Qt::ISODate);
+    sample.online = online;
+    showPresence(item, sample);
     updateEndpointIdentity(endpoint, QString(), {}, online ? 1 : 0);
     if (online) monitoring_offline_.remove(endpoint);
     else monitoring_offline_.insert(endpoint);
-    item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP, tr("No data"));
     const auto* computer = item->computer();
     const bool has_cached_name = !computer->last_known_computer_name().empty() &&
         computer->last_known_name_address() == computer->address();
@@ -1178,8 +1244,6 @@ void AddressBookTab::onOnlineCheckerResult(int computer_id, bool online)
         QString::fromStdString(computer->last_known_computer_name()) : tr("No data"));
     item->setToolTip(ComputerItem::COLUMN_INDEX_LOCAL_NAME, has_cached_name ?
         tr("Last received computer name") : QString());
-    item->setText(ComputerItem::COLUMN_INDEX_HOST_VERSION, tr("No data"));
-    item->setDesktopState(0);
     updateMonitoring();
 }
 
@@ -1192,6 +1256,11 @@ void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostSt
     {
         auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
         if (!item || item->computerId() != computer_id) continue;
+        const auto key = presenceKey(item);
+        auto cached = presence_.find(key);
+        if (cached == presence_.end() || !cached->online) return;
+        cached->version = QString::fromStdString(details.host_version());
+        cached->name = QString::fromStdString(details.computer_name());
         if (!details.computer_name().empty())
         {
             item->setText(ComputerItem::COLUMN_INDEX_LOCAL_NAME,
@@ -1222,10 +1291,9 @@ void AddressBookTab::onOnlineCheckerDetails(int computer_id, const proto::HostSt
         addresses.removeDuplicates();
         item->setText(ComputerItem::COLUMN_INDEX_LOCAL_IP,
                       addresses.isEmpty() ? tr("No data") : addresses.join(", "));
-        client::Config config; config.router_config = routerConfig();
-        config.address_or_id = QString::fromStdString(item->computer()->address()).toStdU16String();
-        config.port = static_cast<uint16_t>(item->computer()->port());
-        updateEndpointIdentity(inventoryEndpointKey(config), QString::fromStdString(details.computer_name()), addresses, 1);
+        cached->addresses = addresses;
+        cached->desktop = details.desktop_state();
+        updateEndpointIdentity(key, QString::fromStdString(details.computer_name()), addresses, 1);
         item->setDesktopState(details.desktop_state());
         item->setToolTip(ComputerItem::COLUMN_INDEX_DESKTOP,
             item->toolTip(ComputerItem::COLUMN_INDEX_DESKTOP) + QLatin1Char('\n') +
@@ -1241,15 +1309,17 @@ void AddressBookTab::onOnlineCheckerFinished()
 {
     LOG(LS_INFO) << "Online checked finished";
 
-    QTimer::singleShot(0, this, [this]()
+    const auto generation = check_generation_;
+    QTimer::singleShot(0, this, [this, generation]()
     {
-        if (online_checker_)
-        {
-            LOG(LS_INFO) << "Destory online checked";
-            online_checker_.reset();
+        if (generation != check_generation_) return;
+        const ScopedComputerSortPause sort_pause(ui.tree_computer);
+        for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+            auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+            if (awaiting_status_.contains(item->computerId())) showUnconfirmed(item);
         }
-
-        emit sig_updateStateForComputers(false);
+        stopOnlineChecker();
+        updateMonitoring();
     });
 }
 
@@ -1456,7 +1526,7 @@ void AddressBookTab::updateMonitoring(const QString& key)
         auto summary = tr("WAN, ~5 s | %1/%2 PCs").arg(measured).arg(endpoints.size());
         QStringList details;
         for (int dir = 0; dir < 2 && measured; ++dir) {
-            const QString arrow = dir ? QStringLiteral("  \u2191 ") : QStringLiteral("  \u2193 ");
+            const QString arrow = dir ? QStringLiteral("  ↑ ") : QStringLiteral("  ↓ ");
             const QString group = arrow + label(sum[dir]);
             summary += group;
             QString line = group + QLatin1Char(' ') + tr("Mbit/s");
@@ -1653,7 +1723,7 @@ void AddressBookTab::retranslateUi()
 
     QTreeWidgetItem* current = ui.tree_group->currentItem();
     if (current)
-        onGroupItemClicked(current, 0);
+        updateComputerList(static_cast<ComputerGroupItem*>(current));
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1786,16 +1856,17 @@ void AddressBookTab::updateComputerList(ComputerGroupItem* computer_group)
     const int horizontal = ui.tree_computer->horizontalScrollBar()->value();
     const QSignalBlocker blocker(ui.tree_computer);
     const ScopedComputerSortPause sort_pause(ui.tree_computer);
-    if (online_checker_)
-    {
-        LOG(LS_INFO) << "Destroy online checker";
-        online_checker_.reset();
-    }
+    stopOnlineChecker();
 
     for (int i = ui.tree_computer->topLevelItemCount() - 1; i >= 0; --i)
         std::unique_ptr<QTreeWidgetItem> item_deleter(ui.tree_computer->takeTopLevelItem(i));
 
     ui.tree_computer->addTopLevelItems(computer_group->ComputerList());
+    for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {
+        auto* item = static_cast<ComputerItem*>(ui.tree_computer->topLevelItem(i));
+        const auto cached = presence_.constFind(presenceKey(item));
+        if (cached != presence_.cend() && cached->fresh()) showPresence(item, cached.value());
+    }
     refreshToolTargets();
     updateDiagnosticIcons();
     for (int i = 0; i < ui.tree_computer->topLevelItemCount(); ++i) {

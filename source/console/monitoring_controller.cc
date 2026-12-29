@@ -400,7 +400,8 @@ int MonitoringController::programsPending()const{return program_queue_.size()+pr
 QVector<MonitoringController::ProgramHost> MonitoringController::programHosts()const{
     QVector<ProgramHost> out;
     for(const auto& entry:directory_)
-        out.append(ProgramHost{entry.target.key,entry.target.name,entry.applied,entry.stale});
+        out.append(ProgramHost{entry.target.key,entry.target.name,entry.applied,entry.stale,
+                               entry.target.group,entry.target.address,entry.denied});
     return out;
 }
 const proto::system_info::NetworkCatalog* MonitoringController::catalog(const QString& key)const{
@@ -474,7 +475,8 @@ void MonitoringController::pumpPrograms(){
                 if(!ok || !report.has_catalog() || !report.catalog().enabled() ||
                    !report.catalog().supports_name_keys())it->applied=false;
                 it->stale=!ok;
-                if(report.status()==Report::ACCESS_DENIED){
+                it->denied=report.status()==Report::ACCESS_DENIED;
+                if(it->denied){
                     it->snapshot.reset();
                     emit monitoringDenied(key);
                     // A denied catalog read also invalidates previously cached statistics.

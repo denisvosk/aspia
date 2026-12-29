@@ -941,7 +941,7 @@ void MainWindow::onCurrentTabChanged(int index)
 
     for (int i = 0; i < ui.tab_widget->count(); ++i)
     {
-        AddressBookTab* tab = dynamic_cast<AddressBookTab*>(ui.tab_widget->widget(index));
+        AddressBookTab* tab = dynamic_cast<AddressBookTab*>(ui.tab_widget->widget(i));
         if (tab)
         {
             if (index != i)

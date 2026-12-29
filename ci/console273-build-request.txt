@@ -4,3 +4,5 @@ linear network tracks with visual thresholds and resizable detailed graph.
 Build Console x86 and x64 only; keep current Host, Router and Client packages.
 
 Build Console x86 and x64 only: match network accounts by saved server login, Windows user and session. Keep current Host, Router and Client packages.
+
+Console only, x86 and x64: refresh group presence, show simultaneous tool traffic and book-wide rule acknowledgements, preserve Unicode in localized monitoring and reports.

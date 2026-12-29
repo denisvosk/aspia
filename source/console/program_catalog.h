@@ -2,6 +2,9 @@
 #ifndef CONSOLE_PROGRAM_CATALOG_H
 #define CONSOLE_PROGRAM_CATALOG_H
 #include "console/monitoring_model.h"
+#include "console/network_intervals.h"
+#include "console/timeline_view.h"
+#include <array>
 #include "common/program_name.h"
 #include <QCoreApplication>
 #include <QMap>
@@ -11,7 +14,35 @@
 #include <limits>
 
 namespace console::programs {
-inline QString tx(const char* text){return QCoreApplication::translate("ProgramPanel",text);}
+// The Host saves a bitmap of traffic, not a remote login or an open connection.
+template<class Emit>
+void visitBins(const MonitoringPoint& p, quint16 mask, double a, double b, Emit append) {
+    const auto origin=p.utc*1000-p.duration_ms;
+    for (int slot=0;slot<12;++slot) if (mask & (1u<<slot)) {
+        const auto lo=std::max<qint64>(qRound64(a*1000),origin+slot*5000);
+        const auto hi=std::min<qint64>(qRound64(b*1000),slot==11?p.utc*1000:origin+(slot+1)*5000);
+        if (hi>lo) append(lo,hi);
+    }
+}
+using ToolBands = std::array<timeline::Bands,6>;
+inline ToolBands toolBands(const QVector<MonitoringPoint>& points) {
+    ToolBands lanes;
+    const auto hasTool=[](const MonitoringPoint& p){
+        return std::any_of(p.programs.cbegin(),p.programs.cend(),[](const auto& t){return t.family!=0;});
+    };
+    if (std::none_of(points.cbegin(),points.cend(),hasTool)) return lanes;
+    visitNetworkIntervals(points,0,double(common::monitor_clock::kMaxUtc),[&](double a,double b,int i){
+        if(i<0)return;
+        const auto& p=points.at(i);
+        std::array<quint16,6> masks{};
+        for(const auto& t:p.programs)
+            if(t.family && t.family<=lanes.size()) masks[t.family-1]|=t.activity;
+        for(size_t j=0;j<masks.size();++j)
+            if(masks[j]) visitBins(p,masks[j],a,b,[&](auto lo,auto hi){lanes[j].add(lo,hi);});
+    });
+    for(auto& lane:lanes)lane.finish();
+    return lanes;
+}
 inline QString family(unsigned id) {
     static const char* const names[]={"","AnyDesk","RustDesk","TeamViewer","RuDesktop","Kontur","RuDesk"};
     return id<=6?QString::fromLatin1(names[id]):QString();
@@ -20,10 +51,20 @@ inline QString familyKey(unsigned id) {
     return QStringLiteral("F%1").arg(id);
 }
 inline QString shortId(const QString& key){
-    return key.size()==64?key.left(12):tx("No SHA-256");
+    return key.size()==64?key.left(12):QCoreApplication::translate("ProgramPanel", "No SHA-256");
 }
 inline quint64 sum(quint64 a,quint64 b){
     return a+(std::min)(b,(std::numeric_limits<quint64>::max)()-a);
+}
+struct ToolTotal { quint64 rx=0,tx=0; };
+inline std::array<ToolTotal,6> toolTotals(const proto::system_info::NetworkCatalog& catalog) {
+    std::array<ToolTotal,6> totals{};
+    if(catalog.enabled())for(const auto& image:catalog.images()){
+        if(!image.pid() || !image.tool() || image.tool()>totals.size() || image.kind()==3)continue;
+        auto& t=totals[image.tool()-1];
+        t.rx=sum(t.rx,image.rx());t.tx=sum(t.tx,image.tx());
+    }
+    return totals;
 }
 inline QString safe(QString s){
     // Render untrusted paths as plain text, including in single-line labels.

@@ -124,7 +124,11 @@ else()
 endif()
 
 if (MSVC)
-    # C++ compliller flags.
+    # Qt tr() expects UTF-8. Never interpret UI/report literals in the build
+    # machine's ANSI code page (also applies to the shared client widgets).
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8>")
+
+    # C++ compiler flags.
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /W3 /MP")
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /W3 /MP")
 
@@ -149,7 +153,7 @@ if (MSVC)
 endif()
 
 if (LINUX)
-    # C++ compliller flags.
+    # C++ compiler flags.
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -fPIC")
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fPIC")
 

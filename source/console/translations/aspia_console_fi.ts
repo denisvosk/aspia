@@ -1130,6 +1130,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Ei vahvistettu</translation></message>
+    <message><source>Checked at %1</source><translation>Tarkistettu %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Viimeisin tulos: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Tilan tarkistus reitittimen kautta epäonnistui.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1614,5 +1618,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Koko osoitekirja</translation></message>
+    <message><source>Unsaved changes</source><translation>Muutoksia ei otettu käyttöön</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Liikenne: %1. Ei vahvista istuntoa.</translation></message>
+    <message><source>Confirmations</source><translation>Vahvistukset</translation></message>
+    <message><source>Unconfirmed only</source><translation>Vain vahvistamattomat</translation></message>
+    <message><source>Computer</source><translation>Tietokone</translation></message>
+    <message><source>Group</source><translation>Ryhmä</translation></message>
+    <message><source>Status</source><translation>Tila</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Tallennettu: %1/%2   Jonossa: %3</translation></message>
+    <message><source>No list sent</source><translation>Luetteloa ei lähetetty</translation></message>
+    <message><source>No SHA-256</source><translation>Ei SHA-256:ta</translation></message>
+    <message><source>   Selected: %1</source><translation>   Valittu: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Ristiriitaiset nimet: </translation></message>
+    <message><source>All versions</source><translation>Kaikki versiot</translation></message>
+    <message><source>Applications</source><translation>Sovellukset</translation></message>
+    <message><source>Remote tools</source><translation>Etätyökalut</translation></message>
+    <message><source>Windows / background</source><translation>Windows / tausta</translation></message>
+    <message><source>Selected</source><translation>Valitut</translation></message>
+    <message><source>All</source><translation>Kaikki</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Tietokone, EXE, polku, PID tai SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Kopioi SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Päivitä</translation></message>
+    <message><source>Application / computer</source><translation>Sovellus / tietokone</translation></message>
+    <message><source>PCs / PID</source><translation>Koneet / PID</translation></message>
+    <message><source>Received</source><translation>Vastaanotettu</translation></message>
+    <message><source>Sent</source><translation>Lähetetty</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Versio / SHA-256 / ohjelmapolku</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Valitse koontiversio, jolla on SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Ajanjaksolla ei tallennettua sovellusliikennettä.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Liikenne 5 s jaksoissa. Ei todista etäistuntoa. Vajaat minuutit arvioitu.</translation></message>
+    <message><source>   Partial data</source><translation>   Osittaiset tiedot</translation></message>
+    <message><source>Network applications</source><translation>Verkkosovellukset</translation></message>
+    <message><source>Application tracks</source><translation>Sovellusraidat</translation></message>
+    <message><source>Record on all PCs</source><translation>Tallenna kaikilla koneilla</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Koko osoitekirja, myös offline-koneet yhteyden palattua. Valitse sovellus kaikille versioille tai SHA-256 yhdelle. Lopeta poistamalla valinnat.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Sääntöä ei tallennettu.</translation></message>
+    <message><source>Earlier</source><translation>Aiemmin</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Raja: 48 nimeä ja 48 koontiversiota.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Yhteensä alusta. Nimet ovat vihjeitä, eivät varmennettuja allekirjoituksia.</translation></message>
+    <message><source>No recent reply</source><translation>Ei tuoretta vastausta</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Ei vahvistusta tai vanha Host</translation></message>
+    <message><source>Off on Host</source><translation>Pois Hostissa</translation></message>
+    <message><source>Saved on Host</source><translation>Tallennettu Hostiin</translation></message>
+    <message><source>Not confirmed</source><translation>Ei vahvistettu</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Luettelo: %1/%2   Pois: %3   Osittain: %4   Jonossa: %5   Tallennettu: %6   Vanhentunut: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Sovellusliikenne</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Tuntematon</translation></message>
+    <message><source>Average over %1 s</source><translation>Keskiarvo %1 s</translation></message>
+    <message><source>Last %1 s</source><translation>Viimeiset %1 s</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Vajaa näyte.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Sovellusluettelo pois Hostissa.</translation></message>
+    <message><source>Most traffic: </source><translation>Eniten liikennettä: </translation></message>
+    <message><source>Top receiver: </source><translation>Vastaanotti eniten: </translation></message>
+    <message><source>Top sender: </source><translation>Lähetti eniten: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Osalta liikennettä puuttuu PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Järjestelmäliikenne voi sisältää SMB:tä. Sovellus tuntematon.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host ei erittele suuntia.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Muut yksityiset aliverkot. Paikallinen VPN voi näyttää vain tunnelin.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Kaikki ohjelmat</translation></message>
+    <message><source>Matching programs</source><translation>Vastaavat ohjelmat</translation></message>
+    <message><source>Last 5 minutes</source><translation>Viimeiset 5 minuuttia</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Seurattu: %1 s · 5 s näytteet · Vastaanotettu %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Seurannan keskiarvo: %1</translation></message>
+    <message><source>Today</source><translation>Tänään</translation></message>
+    <message><source>7 days</source><translation>7 päivää</translation></message>
+    <message><source>30 days</source><translation>30 päivää</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Kalenteripäivät tänään mukaan lukien koneen paikallisajassa.</translation></message>
+    <message><source>Refresh</source><translation>Päivitä</translation></message>
+    <message><source>Find program</source><translation>Etsi ohjelmaa</translation></message>
+    <message><source>↓ Received</source><translation>↓ Vastaanotettu</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Lähetetty</translation></message>
+    <message><source>Program</source><translation>Ohjelma</translation></message>
+    <message><source>Comparison</source><translation>Vertailu</translation></message>
+    <message><source>Total</source><translation>Yhteensä</translation></message>
+    <message><source>Total ↓</source><translation>Yhteensä ↓</translation></message>
+    <message><source>Total ↑</source><translation>Yhteensä ↑</translation></message>
+    <message><source>Other ↓</source><translation>Muu ↓</translation></message>
+    <message><source>Other ↑</source><translation>Muu ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Muut yksityiset aliverkot. Paikallinen VPN voi näyttää vain tunnelin.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Napsauta järjestääksesi ja vertaillaksesi sarakkeen mukaan.</translation></message>
+    <message><source>Select a computer</source><translation>Valitse kone</translation></message>
+    <message><source>Loading…</source><translation>Ladataan…</translation></message>
+    <message><source>Access denied</source><translation>Pääsy estetty</translation></message>
+    <message><source>Report unavailable</source><translation>Raportti ei saatavilla</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host ei tue raporttia.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Sovellusluettelo pois Hostissa.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows-liikenne, mahdollisesti SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Kaikki samannimiset ohjelmaesiintymät.</translation></message>
+    <message><source>Other programs</source><translation>Muut ohjelmat</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Raportin rajan ylittävät ohjelmat.</translation></message>
+    <message><source>Unresolved</source><translation>Tuntematon</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Liikenne ilman luotettavaa ohjelmanimeä.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Seurattu: %3/%4 päivää (%5) · Vastaanotettu %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Ei tallennettua liikennettä. </translation></message>
+    <message><source>Incomplete data. </source><translation>Vajaat tiedot. </translation></message>
+    <message><source>History storage error. </source><translation>Historiatietojen tallennusvirhe. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Suhteessa näkyvään maksimiin. Näytä kokonaisliikenne napsauttamalla.</translation></message>
+    <message><source>Nothing found</source><translation>Ei tuloksia</translation></message>
 </context>
 </TS>

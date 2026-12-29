@@ -1125,6 +1125,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Doğrulanmadı</translation></message>
+    <message><source>Checked at %1</source><translation>Kontrol: %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Son sonuç: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Durum yönlendirici üzerinden denetlenemedi.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1603,5 +1607,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Tüm adres defteri</translation></message>
+    <message><source>Unsaved changes</source><translation>Uygulanmamış değişiklikler</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Trafik: %1. Oturumu doğrulamaz.</translation></message>
+    <message><source>Confirmations</source><translation>Onaylar</translation></message>
+    <message><source>Unconfirmed only</source><translation>Yalnızca onaysızlar</translation></message>
+    <message><source>Computer</source><translation>Bilgisayar</translation></message>
+    <message><source>Group</source><translation>Grup</translation></message>
+    <message><source>Status</source><translation>Durum</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Kayıtlı: %1/%2   Bekleyen: %3</translation></message>
+    <message><source>No list sent</source><translation>Liste gönderilmedi</translation></message>
+    <message><source>No SHA-256</source><translation>SHA-256 yok</translation></message>
+    <message><source>   Selected: %1</source><translation>   Seçilen: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Çakışan adlar: </translation></message>
+    <message><source>All versions</source><translation>Tüm sürümler</translation></message>
+    <message><source>Applications</source><translation>Uygulamalar</translation></message>
+    <message><source>Remote tools</source><translation>Uzaktan erişim</translation></message>
+    <message><source>Windows / background</source><translation>Windows / arka plan</translation></message>
+    <message><source>Selected</source><translation>Seçilenler</translation></message>
+    <message><source>All</source><translation>Tümü</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Bilgisayar, EXE, yol, PID veya SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>SHA-256 kopyala</translation></message>
+    <message><source>Refresh</source><translation>Yenile</translation></message>
+    <message><source>Application / computer</source><translation>Uygulama / bilgisayar</translation></message>
+    <message><source>PCs / PID</source><translation>PC / PID</translation></message>
+    <message><source>Received</source><translation>Alınan</translation></message>
+    <message><source>Sent</source><translation>Gönderilen</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Sürüm / SHA-256 / uygulama yolu</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>SHA-256 içeren bir derleme seçin.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Bu aralıkta uygulama trafiği kaydedilmedi.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>5 sn aralıklı trafik. Uzak oturumu kanıtlamaz. Eksik dakikalar tahminidir.</translation></message>
+    <message><source>   Partial data</source><translation>   Kısmi veri</translation></message>
+    <message><source>Network applications</source><translation>Ağ uygulamaları</translation></message>
+    <message><source>Application tracks</source><translation>Uygulama izleri</translation></message>
+    <message><source>Record on all PCs</source><translation>Tüm PC’lerde kaydet</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Adres defterindeki tüm PC’ler; çevrimdışı olanlar bağlanınca. Tüm sürümler için uygulama, tek derleme için SHA-256 seçin. Durdurmak için tüm seçimleri kaldırın.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Kayıt kuralı kaydedilemedi.</translation></message>
+    <message><source>Earlier</source><translation>Önceki</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Sınır: 48 ad ve 48 derleme.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Başlangıçtan beri toplam. Adlar ipucudur, doğrulanmış imza değildir.</translation></message>
+    <message><source>No recent reply</source><translation>Yeni yanıt yok</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Onay yok veya eski Host</translation></message>
+    <message><source>Off on Host</source><translation>Host üzerinde kapalı</translation></message>
+    <message><source>Saved on Host</source><translation>Host üzerinde kayıtlı</translation></message>
+    <message><source>Not confirmed</source><translation>Onaylanmadı</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Katalog: %1/%2 PC   Kapalı: %3   Kısmi: %4   Bekleyen: %5   Kayıtlı: %6   Eski: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Uygulama trafiği</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Belirsiz</translation></message>
+    <message><source>Average over %1 s</source><translation>%1 sn ortalaması</translation></message>
+    <message><source>Last %1 s</source><translation>Son %1 sn</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Eksik örnek.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Host üzerinde katalog kapalı.</translation></message>
+    <message><source>Most traffic: </source><translation>En çok trafik: </translation></message>
+    <message><source>Top receiver: </source><translation>En çok alan: </translation></message>
+    <message><source>Top sender: </source><translation>En çok gönderen: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Trafiğin bir kısmında PID yok.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Sistem trafiği SMB içerebilir. Uygulama bilinmiyor.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host yönleri ayırmıyor.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Diğer özel alt ağlar. Yerel VPN yalnızca tüneli gösterebilir.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Tüm programlar</translation></message>
+    <message><source>Matching programs</source><translation>Eşleşen programlar</translation></message>
+    <message><source>Last 5 minutes</source><translation>Son 5 dakika</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Gözlem: %1 sn · 5 sn aralıklar · Alınma: %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Gözlem ortalaması: %1</translation></message>
+    <message><source>Today</source><translation>Bugün</translation></message>
+    <message><source>7 days</source><translation>7 gün</translation></message>
+    <message><source>30 days</source><translation>30 gün</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Bugün dahil, bilgisayarın yerel saatine göre takvim günleri.</translation></message>
+    <message><source>Refresh</source><translation>Yenile</translation></message>
+    <message><source>Find program</source><translation>Program ara</translation></message>
+    <message><source>↓ Received</source><translation>↓ Alınan</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Gönderilen</translation></message>
+    <message><source>Program</source><translation>Program</translation></message>
+    <message><source>Comparison</source><translation>Karşılaştırma</translation></message>
+    <message><source>Total</source><translation>Toplam</translation></message>
+    <message><source>Total ↓</source><translation>Toplam ↓</translation></message>
+    <message><source>Total ↑</source><translation>Toplam ↑</translation></message>
+    <message><source>Other ↓</source><translation>Diğer ↓</translation></message>
+    <message><source>Other ↑</source><translation>Diğer ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Diğer özel alt ağlar. Yerel VPN yalnızca tüneli gösterebilir.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Bu sütuna göre sıralamak ve karşılaştırmak için tıklayın.</translation></message>
+    <message><source>Select a computer</source><translation>Bilgisayar seçin</translation></message>
+    <message><source>Loading…</source><translation>Yükleniyor…</translation></message>
+    <message><source>Access denied</source><translation>Erişim reddedildi</translation></message>
+    <message><source>Report unavailable</source><translation>Rapor yok</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host bu raporu desteklemiyor.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Host üzerinde katalog kapalı.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows trafiği, olası SMB dahil.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Bu dosya adına sahip tüm örnekler.</translation></message>
+    <message><source>Other programs</source><translation>Diğer programlar</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Rapor sınırını aşan programlar.</translation></message>
+    <message><source>Unresolved</source><translation>Belirsiz</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Güvenilir program adı olmayan trafik.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Gözlem: %3/%4 gün (%5) · Alınma: %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Trafik kaydedilmedi. </translation></message>
+    <message><source>Incomplete data. </source><translation>Veri eksik. </translation></message>
+    <message><source>History storage error. </source><translation>Geçmiş kaydı hatası. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Görünen en yüksek değere göre. Toplam için tıklayın.</translation></message>
+    <message><source>Nothing found</source><translation>Sonuç yok</translation></message>
 </context>
 </TS>

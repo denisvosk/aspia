@@ -14,7 +14,7 @@ class Dialog final : public QDialog {
     Q_DECLARE_TR_FUNCTIONS(console::ShadowCopiesDialog)
 public:
     Dialog(const InventoryTarget& target, QWidget* parent) : QDialog(parent) {
-        setAttribute(Qt::WA_DeleteOnClose); setWindowTitle(tr("Shadow copies \342\200\224 %1").arg(target.name)); resize(1100, 650);
+        setAttribute(Qt::WA_DeleteOnClose); setWindowTitle(tr("Shadow copies — %1").arg(target.name)); resize(1100, 650);
         auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0);
         widget_ = new qt_base::ShadowCopiesWidget(false, [this, config = target.config](const auto& request, auto callback) {
             auto* work = new ShadowCopiesRequest(config, request, std::move(callback), this); work->begin();

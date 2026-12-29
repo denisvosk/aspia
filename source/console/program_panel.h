@@ -7,6 +7,9 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -27,12 +30,17 @@
 #include "console/program_catalog.h"
 
 namespace console::programs {
+inline QColor toolColor(unsigned id) {
+    // Keep family colours stable across PCs, builds, zoom levels and detail views.
+    static const QRgb colors[]={0xD33B33,0x2176C1,0x7751B8,0x00857D,0xC47700,0xBC367E};
+    return QColor::fromRgb(colors[(id-1)%6]);
+}
 class Panel final : public QWidget {
     MonitoringController* controller_;
     QComboBox* filter_;
     QLineEdit* search_;
     QTreeWidget* list_;
-    QLabel* status_;
+    QPushButton* status_;
     QPushButton* apply_;
     QTimer refresh_;
     QStringList chosen_;
@@ -45,13 +53,133 @@ class Panel final : public QWidget {
     QString detail_;
     QString lane_host_;
     QString summary_;
+    QString current_host_;
+    QMap<QString, QString> confirmations_;
+    QString delivery(const MonitoringController::ProgramHost& t) const {
+        const auto* catalog=controller_->catalog(t.key);
+        if(t.denied)return QCoreApplication::translate("UsagePanel","Access denied");
+        if(t.stale)return QCoreApplication::translate("ProgramPanel","No recent reply");
+        if(!catalog || !catalog->supports_name_keys())
+            return QCoreApplication::translate("ProgramPanel","No confirmation or older Host");
+        if(!catalog->enabled())return QCoreApplication::translate("ProgramPanel","Off on Host");
+        if(!controller_->hasWatch())return QCoreApplication::translate("ProgramPanel","No list sent");
+        if(t.applied)return QCoreApplication::translate("ProgramPanel","Saved on Host");
+        return QCoreApplication::translate("ProgramPanel","Not confirmed");
+    }
+    void showDelivery() {
+        auto* dialog=new QDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->resize(990,490);
+        dialog->setWindowTitle(QCoreApplication::translate("ProgramPanel","Confirmations"));
+        auto* layout=new QVBoxLayout(dialog);
+        auto* info=new QLabel(dialog);
+        info->setWordWrap(true);
+        info->setTextFormat(Qt::PlainText);
+        layout->addWidget(info);
+        auto* controls=new QHBoxLayout;
+        auto* mode=new QComboBox(dialog);
+        mode->addItem(QCoreApplication::translate("ProgramPanel","Confirmations"));
+        mode->addItem(QCoreApplication::translate("ProgramPanel","Remote tools"));
+        for(unsigned id=1;id<=6;++id)mode->addItem(family(id));
+        controls->addWidget(mode);
+        auto* search=new QLineEdit(dialog);
+        search->setClearButtonEnabled(true);
+        search->setPlaceholderText(QCoreApplication::translate("ProgramPanel","Computer")+
+            QStringLiteral(" / ")+QCoreApplication::translate("ProgramPanel","Group")+QStringLiteral(" / ID / IP"));
+        controls->addWidget(search);
+        auto* missing=new QCheckBox(QCoreApplication::translate("ProgramPanel","Unconfirmed only"),dialog);
+        controls->addWidget(missing);layout->addLayout(controls);
+        struct Row final : QTreeWidgetItem {
+            using QTreeWidgetItem::QTreeWidgetItem;
+            bool operator<(const QTreeWidgetItem& other)const override {
+                const int col=treeWidget()->sortColumn();
+                if(col==4 || col==5)return data(col,Qt::UserRole).toULongLong()<other.data(col,Qt::UserRole).toULongLong();
+                return QTreeWidgetItem::operator<(other);
+            }
+        };
+        auto* view=new QTreeWidget(dialog);
+        view->setRootIsDecorated(false);
+        view->setAlternatingRowColors(true);
+        view->setHeaderLabels({QCoreApplication::translate("ProgramPanel","Computer"),
+            QCoreApplication::translate("ProgramPanel","Group"),QStringLiteral("ID / IP"),
+            QCoreApplication::translate("UsagePanel","Program"),
+            QCoreApplication::translate("ProgramPanel","Received"),
+            QCoreApplication::translate("ProgramPanel","Sent"),
+            QCoreApplication::translate("ProgramPanel","Status")});
+        view->setColumnWidth(0,190);view->setColumnWidth(1,145);view->setColumnWidth(2,105);
+        view->setColumnWidth(3,110);view->setColumnWidth(4,86);view->setColumnWidth(5,86);
+        view->setUniformRowHeights(true);
+        view->setSortingEnabled(true);
+        view->sortByColumn(0,Qt::AscendingOrder);
+        layout->addWidget(view);
+        auto* buttons=new QDialogButtonBox(QDialogButtonBox::Close,dialog);
+        auto* retry=buttons->addButton(QCoreApplication::translate("ProgramPanel","Refresh"),QDialogButtonBox::ActionRole);
+        connect(retry,&QPushButton::clicked,controller_,&MonitoringController::refreshCatalog);
+        connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
+        layout->addWidget(buttons);
+        auto fill=[this,info,missing,view,retry,mode,search]{
+            const auto directory=controller_->programHosts();
+            const int filter=mode->currentIndex();
+            const auto term=search->text().trimmed();
+            const int scroll=view->verticalScrollBar()->value();
+            view->setUpdatesEnabled(false);
+            view->setSortingEnabled(false);
+            view->clear();
+            for(int col=3;col<=5;++col)view->setColumnHidden(col,!filter);
+            int saved=0;
+            for(const auto& t:directory){
+                if(t.applied)++saved;
+                if(t.applied && missing->isChecked())continue;
+                if(!term.isEmpty() && !t.name.contains(term,Qt::CaseInsensitive) &&
+                   !t.group.contains(term,Qt::CaseInsensitive) && !t.address.contains(term,Qt::CaseInsensitive))continue;
+                auto add=[&](unsigned id,ToolTotal total){
+                    auto* item=new Row(view,QStringList{safe(t.name),safe(t.group),safe(t.address),
+                        family(id),monitoringBytes(total.rx),monitoringBytes(total.tx),delivery(t)});
+                    item->setData(4,Qt::UserRole,total.rx);
+                    item->setData(5,Qt::UserRole,total.tx);
+                    if(id)item->setForeground(3,QBrush(toolColor(id)));
+                    if(t.key==current_host_)view->setCurrentItem(item);
+                };
+                if(!filter){add(0,{});continue;}
+                const auto* snapshot=controller_->catalog(t.key);
+                if(!snapshot || t.denied)continue;
+                const auto totals=toolTotals(*snapshot);
+                for(int j=0;j<6;++j)
+                    if((filter==1 || filter==j+2) && (totals[j].rx || totals[j].tx))add(j+1,totals[j]);
+            }
+            view->setSortingEnabled(true);
+            view->verticalScrollBar()->setValue(scroll);
+            view->setUpdatesEnabled(true);
+            const int pending=controller_->programsPending();
+            retry->setEnabled(!pending);
+            QString note=QCoreApplication::translate("ProgramPanel","Saved: %1/%2   Pending: %3").arg(saved).arg(directory.size()).arg(pending);
+            if(dirty_)note+=QStringLiteral("   |   ")+QCoreApplication::translate("ProgramPanel","Unsaved changes");
+            if(filter)note+=QLatin1Char('\n')+detail_;
+            info->setText(note);
+        };
+        auto* timer=new QTimer(dialog);
+        timer->setSingleShot(true);
+        connect(timer,&QTimer::timeout,dialog,fill);
+        connect(missing,&QCheckBox::toggled,dialog,fill);
+        connect(mode,QOverload<int>::of(&QComboBox::currentIndexChanged),dialog,fill);
+        connect(search,&QLineEdit::textChanged,dialog,fill);
+        connect(controller_,&MonitoringController::catalogChanged,dialog,[timer]{if(!timer->isActive())timer->start(350);});
+        fill();
+        dialog->open();
+    }
     int countLength(int size)const{
         return int(std::count_if(chosen_.cbegin(),chosen_.cend(),[size](const QString& s){return s.size()==size;}));
     }
     void state(){
-        status_->setText(summary_+tx("   Selected: %1").arg(chosen_.size()));
+        const QString current = dirty_ ? QCoreApplication::translate("ProgramPanel", "Unsaved changes")
+                                       : confirmations_.value(current_host_);
+        const QString scope = QCoreApplication::translate("ProgramPanel", "Address book");
+        QString prefix;
+        if (!current.isEmpty()) prefix = current + QStringLiteral("   |   ");
+        status_->setText(prefix + scope + QStringLiteral("   |   ") + summary_ +
+                         QCoreApplication::translate("ProgramPanel", "   Selected: %1").arg(chosen_.size()));
         apply_->setEnabled(dirty_ && !controller_->programHosts().isEmpty());
-        status_->setToolTip(detail_.toHtmlEscaped().replace(QLatin1Char('\n'),QStringLiteral("<br>")));
+        status_->setToolTip(detail_);
     }
     void children(QTreeWidgetItem* parent) {
         const auto id=parent->data(0,Qt::UserRole).toString();
@@ -59,7 +187,7 @@ class Panel final : public QWidget {
         if(it==builds_.cend() || parent->childCount())return;
         for(const auto& p:it->instances){
             if(!p.pid){
-                new QTreeWidgetItem(parent,QStringList{p.machine,tx("Earlier")});
+                new QTreeWidgetItem(parent,QStringList{p.machine,QCoreApplication::translate("ProgramPanel", "Earlier")});
                 continue;
             }
             auto* child=new QTreeWidgetItem(parent,QStringList{p.machine,QString::number(p.pid),
@@ -99,7 +227,7 @@ class Panel final : public QWidget {
             }
             if(g.selectable){
                 root->setCheckState(0,chosen_.contains(g.key)?Qt::Checked:Qt::Unchecked);
-                root->setText(4,tx("All versions"));
+                root->setText(4,QCoreApplication::translate("ProgramPanel", "All versions"));
             }
             return root;
         };
@@ -127,7 +255,7 @@ class Panel final : public QWidget {
             hosts[g.key].unite(b.hosts);
             rx[g.key]=sum(rx[g.key],b.received);up[g.key]=sum(up[g.key],b.sent);
             QString caption=b.aliases.join(QStringLiteral(", "));
-            if(b.conflict)caption.prepend(tx("Conflicting names: "));
+            if(b.conflict)caption.prepend(QCoreApplication::translate("ProgramPanel", "Conflicting names: "));
             auto* item=new QTreeWidgetItem(root,QStringList{caption,QString::number(b.hosts.size()),
                 monitoringBytes(b.received),monitoringBytes(b.sent),
                 b.instances.first().version+QStringLiteral("   ")+shortId(id)});
@@ -158,35 +286,46 @@ public:
         auto* box=new QVBoxLayout(this);box->setContentsMargins(4,1,4,1);box->setSpacing(2);
         auto* row=new QHBoxLayout;box->addLayout(row);
         filter_=new QComboBox(this);
-        filter_->addItems({tx("Applications"),tx("Remote tools"),tx("Windows / background"),tx("Selected"),tx("All")});
+        filter_->addItems({QCoreApplication::translate("ProgramPanel", "Applications"),QCoreApplication::translate("ProgramPanel", "Remote tools"),QCoreApplication::translate("ProgramPanel", "Windows / background"),QCoreApplication::translate("ProgramPanel", "Selected"),QCoreApplication::translate("ProgramPanel", "All")});
         row->addWidget(filter_);
         search_=new QLineEdit(this);
-        search_->setPlaceholderText(tx("Computer, EXE, path, PID or SHA-256"));
+        search_->setPlaceholderText(QCoreApplication::translate("ProgramPanel", "Computer, EXE, path, PID or SHA-256"));
         search_->setClearButtonEnabled(true);row->addWidget(search_,1);
-        auto* copy=new QPushButton(tx("Copy SHA-256"),this);row->addWidget(copy);
-        auto* reload=new QPushButton(tx("Refresh"),this);row->addWidget(reload);
-        apply_=new QPushButton(tx("Record on all PCs"),this);row->addWidget(apply_);
-        apply_->setToolTip(tx("All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording."));
+        auto* copy=new QPushButton(QCoreApplication::translate("ProgramPanel", "Copy SHA-256"),this);row->addWidget(copy);
+        auto* reload=new QPushButton(QCoreApplication::translate("ProgramPanel", "Refresh"),this);row->addWidget(reload);
+        apply_=new QPushButton(QCoreApplication::translate("ProgramPanel", "Record on all PCs"),this);row->addWidget(apply_);
+        apply_->setToolTip(QCoreApplication::translate("ProgramPanel", "All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording."));
         list_=new QTreeWidget(this);
         list_->setColumnCount(5);
-        list_->setHeaderLabels({tx("Application / computer"),tx("PCs / PID"),tx("Received"),tx("Sent"),tx("Version / SHA-256 / executable path")});
+        list_->setHeaderLabels({QCoreApplication::translate("ProgramPanel", "Application / computer"),QCoreApplication::translate("ProgramPanel", "PCs / PID"),QCoreApplication::translate("ProgramPanel", "Received"),QCoreApplication::translate("ProgramPanel", "Sent"),QCoreApplication::translate("ProgramPanel", "Version / SHA-256 / executable path")});
         list_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
         list_->setUniformRowHeights(true);list_->setAlternatingRowColors(true);list_->setTextElideMode(Qt::ElideMiddle);
         list_->setColumnWidth(0,265);list_->setColumnWidth(1,90);list_->setColumnWidth(2,110);list_->setColumnWidth(3,110);
         list_->header()->setMinimumSectionSize(70);
         list_->header()->setStretchLastSection(false);list_->setColumnWidth(4,620);
         list_->setMinimumHeight(fontMetrics().height()*5);box->addWidget(list_,1);
-        status_=new QLabel(this);status_->setTextFormat(Qt::PlainText);box->addWidget(status_);
+        status_=new QPushButton(this);
+        status_->setFlat(true);
+        status_->setStyleSheet(QStringLiteral("text-align: left;"));
+        status_->setCursor(Qt::PointingHandCursor);
+        connect(status_,&QPushButton::clicked,this,[this]{showDelivery();});
+        status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto* bottom=new QHBoxLayout;
+        auto* deliveryButton=new QPushButton(QCoreApplication::translate("ProgramPanel","Confirmations"),this);
+        bottom->addWidget(deliveryButton);
+        bottom->addWidget(status_,1);
+        box->addLayout(bottom);
+        connect(deliveryButton,&QPushButton::clicked,this,[this]{showDelivery();});
         connect(copy,&QPushButton::clicked,this,[this]{
             auto* item=list_->currentItem();if(!item)return;
             auto id=item->data(0,Qt::UserRole).toString();
             if(id.isEmpty())id=item->data(0,Qt::UserRole+1).toString();
             if(id.size()==64)QApplication::clipboard()->setText(id);
-            else status_->setText(tx("Select a build with a SHA-256 hash."));
+            else status_->setText(QCoreApplication::translate("ProgramPanel", "Select a build with a SHA-256 hash."));
         });
         connect(reload,&QPushButton::clicked,this,[this]{controller_->refreshCatalog();});
         connect(apply_,&QPushButton::clicked,this,[this]{
-            if(!controller_->setWatch(chosen_))status_->setText(tx("Could not save the recording rule."));
+            if(!controller_->setWatch(chosen_))status_->setText(QCoreApplication::translate("ProgramPanel", "Could not save the recording rule."));
         });
         connect(filter_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int n){mode_=n;render();});
         connect(search_,&QLineEdit::textChanged,this,[this]{render();});
@@ -206,7 +345,7 @@ public:
             if(checked && !chosen_.contains(id)){
                 if(id.size()>=64 && countLength(id.size())>=48){
                     filling_=true;item->setCheckState(0,Qt::Unchecked);filling_=false;
-                    status_->setText(tx("Limit: 48 application names and 48 individual builds."));return;
+                    status_->setText(QCoreApplication::translate("ProgramPanel", "Limit: 48 application names and 48 individual builds."));return;
                 }
                 if(id.size()!=64){
                     for(int i=chosen_.size()-1;i>=0;--i)
@@ -231,25 +370,29 @@ public:
         });
         state();
     }
+    void setSelectedHost(const QString& key) {
+        if (key == current_host_) return;
+        current_host_ = key;
+        if (isVisible()) state();
+    }
     void reloadList(){
+        confirmations_.clear();
         lane_host_.clear();builds_.clear();int enabled=0,off=0,partial=0,applied=0,stale=0;
         const auto directory=controller_->programHosts();
-        detail_=tx("Totals since collection started. Names are hints, not verified signatures.");
+        detail_=QCoreApplication::translate("ProgramPanel", "Totals since collection started. Names are hints, not verified signatures.");
         for(const auto& t:directory){
             auto* catalog=controller_->catalog(t.key);
-            QString message;
-            if(t.stale){++stale;message=tx("No recent reply");}
-            else if(!catalog || !catalog->supports_name_keys())message=tx("No confirmation or older Host");
-            else if(!catalog->enabled())message=tx("Off on Host");
-            else if(t.applied){++applied;message=tx("Saved on Host");}
-            else message=tx("Not confirmed");
-            detail_+=QLatin1Char('\n')+safe(t.name)+QStringLiteral(": ")+message;
+            const QString message=delivery(t);
+            if(t.stale)++stale;
+            if(t.applied)++applied;
+            const QString line = safe(t.name)+QStringLiteral(": ")+message;
+            confirmations_.insert(t.key, QString(line).replace(QLatin1Char('&'),QStringLiteral("&&")));
             if(!catalog)continue;
             if(!catalog->enabled()){++off;continue;}
             ++enabled;partial+=int(catalog->partial()||catalog->unresolved()!=0||catalog->pending()!=0);
             merge(builds_,t.key,t.name,*catalog);
         }
-        summary_=tx("Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7")
+        summary_=QCoreApplication::translate("ProgramPanel", "Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7")
             .arg(enabled).arg(directory.size()).arg(off).arg(partial).arg(controller_->programsPending()).arg(applied).arg(stale);
         render();
     }
@@ -314,7 +457,7 @@ public:
                     Lane lane;
                     lane.label=t.family?family(t.family):panel.label(key);
                     if(lane.label.isEmpty())lane.label=shortId(id);
-                    lane.color=QColor::fromHsv(int((t.family?t.family*47u:qHash(key))%360u),168,175);
+                    lane.color=t.family?toolColor(t.family):QColor::fromHsv(int(qHash(key)%360u),168,175);
                     lanes_.append(lane);
                 }
                 auto& lane=lanes_[j];
@@ -323,11 +466,7 @@ public:
                            networkQuota(bytes,networkOffsetMs(a,p),p.duration_ms);
                 };
                 lane.received=sum(lane.received,part(t.rx));lane.sent=sum(lane.sent,part(t.tx));
-                const auto origin=p.utc*1000-p.duration_ms;
-                for(int slot=0;slot<12;++slot)if(t.activity&(1u<<slot)){
-                    const auto lo=std::max<qint64>(qRound64(a*1000),origin+slot*5000);
-                    const auto hi=std::min<qint64>(qRound64(b*1000),slot==11?p.utc*1000:origin+(slot+1)*5000);
-                    if(hi<=lo)continue;
+                visitBins(p,t.activity,a,b,[&](qint64 lo,qint64 hi){
                     // Two versions may have overlapping bins in the same minute.
                     // Merge in time order even when the second build starts earlier.
                     qint64 left=lo,right=hi;
@@ -338,7 +477,7 @@ public:
                         left=std::min(left,partSpan.left);right=std::max(right,partSpan.right);
                     }
                     lane.spans.insert(at,Interval{left,right});
-                }
+                });
             }
         });
         setMinimumHeight((1+lanes_.size())*step_);
@@ -347,9 +486,9 @@ public:
 protected:
     void paintEvent(QPaintEvent*)override {
         QPainter p(this);p.fillRect(rect(),QColor(249,250,252));p.setPen(QColor(64,79,93));
-        QString caption=lanes_.isEmpty()?tx("No application traffic recorded in this range."):
-            tx("Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.");
-        if(partial_)caption+=tx("   Partial data");
+        QString caption=lanes_.isEmpty()?QCoreApplication::translate("ProgramPanel", "No application traffic recorded in this range."):
+            QCoreApplication::translate("ProgramPanel", "Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.");
+        if(partial_)caption+=QCoreApplication::translate("ProgramPanel", "   Partial data");
         p.drawText(QRect(6,0,width()-12,step_),Qt::AlignVCenter,caption);
         if(to_<=from_)return;
         for(int i=0;i<lanes_.size();++i){
@@ -362,7 +501,7 @@ protected:
             p.drawText(QRect(16,y,left_-232,step_),Qt::AlignVCenter,
                        fontMetrics().elidedText(lane.label,Qt::ElideMiddle,left_-234));
             p.drawText(QRect(left_-220,y,214,step_),Qt::AlignVCenter|Qt::AlignRight,
-                       QStringLiteral("\u2193 %1   \u2191 %2").arg(monitoringBytes(lane.received),monitoringBytes(lane.sent)));
+                       QStringLiteral("↓ %1   ↑ %2").arg(monitoringBytes(lane.received),monitoringBytes(lane.sent)));
             if(width()<=left_)continue;
             for(const auto& span:lane.spans){
                 const int a=x(span.left);
@@ -380,7 +519,7 @@ protected:
             });
             if(it!=spans.cend() && x(it->left)<=px){
                 auto stamp=[](qint64 t){return QDateTime::fromMSecsSinceEpoch(t).toString(QStringLiteral("dd.MM hh:mm:ss"));};
-                QToolTip::showText(e->globalPos(),QStringLiteral("%1   \u2014   %2").arg(stamp(it->left),stamp(it->right)),this);
+                QToolTip::showText(e->globalPos(),QStringLiteral("%1   —   %2").arg(stamp(it->left),stamp(it->right)),this);
                 return;
             }
         }

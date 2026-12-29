@@ -121,7 +121,8 @@ void OnlineCheckerRouter::onTcpConnected()
         }
 
         // Authenticator is no longer needed.
-        task_runner_->deleteSoon(std::move(authenticator_));
+        if (authenticator_)
+            task_runner_->deleteSoon(std::move(authenticator_));
     });
 }
 
@@ -155,11 +156,17 @@ void OnlineCheckerRouter::onTcpMessageReceived(
         return;
     }
 
-    bool online = message.host_status().status() == proto::HostStatus::STATUS_ONLINE;
-    const Computer& computer = computers_.front();
-
-    delegate_->onRouterCheckerResult(computer.computer_id, online);
-    delegate_->onRouterCheckerDetails(computer.computer_id, message.host_status());
+    const auto& status = message.host_status();
+    const int id = computers_.front().computer_id;
+    if (status.status() == proto::HostStatus::STATUS_ONLINE)
+    {
+        delegate_->onRouterCheckerResult(id, true);
+        delegate_->onRouterCheckerDetails(id, status);
+    }
+    else if (status.status() == proto::HostStatus::STATUS_OFFLINE)
+    {
+        delegate_->onRouterCheckerResult(id, false);
+    }
 
     computers_.pop_front();
     checkNextComputer();
@@ -209,9 +216,8 @@ void OnlineCheckerRouter::onFinished(const base::Location& location)
     if (authenticator_)
         task_runner_->deleteSoon(std::move(authenticator_));
 
-    for (const auto& computer : computers_)
-        delegate_->onRouterCheckerResult(computer.computer_id, false);
-
+    // A timeout, authentication failure or dropped router connection says
+    // nothing about hosts for which we haven't received a reply.
     delegate_->onRouterCheckerFinished();
     delegate_ = nullptr;
 }

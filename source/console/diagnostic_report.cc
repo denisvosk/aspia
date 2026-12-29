@@ -576,7 +576,7 @@ QString diagnosticDetails(const QJsonObject& r) {
     }
     for (const auto& p : r.value(QStringLiteral("pages")).toArray()) {
         const auto page = p.toObject();
-        text += QStringLiteral("\n%1 \u2014 %2 \u2014 %3\n%4\n").arg(diagnosticChannel(page.value(QStringLiteral("channel")).toInt()),
+        text += QStringLiteral("\n%1 — %2 — %3\n%4\n").arg(diagnosticChannel(page.value(QStringLiteral("channel")).toInt()),
             diagnosticStatus(page.value(QStringLiteral("status")).toInt()), date(page.value(QStringLiteral("collected_at_utc"))), diagnosticNote(page.value(QStringLiteral("note")).toString()));
         if (page.value(QStringLiteral("more")).toBool()) text += QCoreApplication::translate("Diagnostics", "More matching events exist; this page is not the complete history.\n");
     }
@@ -588,7 +588,7 @@ QString diagnosticHtml(const QJsonObject& report) {
         QCoreApplication::translate("Diagnostics", "Read-only observations. Missing or old data are not a clean bill of health. All timestamps below are UTC.").toHtmlEscaped());
     for (const auto& value : report.value(QStringLiteral("computers")).toArray()) {
         const auto r = value.toObject();
-        html += QStringLiteral("<h2>%1 \u2014 %2</h2><p>%3</p>")
+        html += QStringLiteral("<h2>%1 — %2</h2><p>%3</p>")
             .arg(r.value(QStringLiteral("name")).toString().toHtmlEscaped(), r.value(QStringLiteral("address")).toString().toHtmlEscaped(),
                  r.value(QStringLiteral("result")).toString().toHtmlEscaped());
         const auto inventory = diagnosticInventory(r);
@@ -634,13 +634,13 @@ QString diagnosticHtml(const QJsonObject& report) {
         html += QStringLiteral("<h3>%1</h3>").arg(QCoreApplication::translate("Diagnostics", "Event groups: %1; received events: %2").arg(groups.size()).arg(diagnosticEvents(r).size()).toHtmlEscaped());
         for (const auto& group : groups) {
             const auto& first = group.front();
-            html += QStringLiteral("<details><summary>%1 \u00b7 %2 \u00b7 %3 \u00b7 %4</summary><p>%5</p>")
+            html += QStringLiteral("<details><summary>%1 · %2 · %3 · %4</summary><p>%5</p>")
                 .arg(diagnosticEventTitle(first).toHtmlEscaped(), first.value(QStringLiteral("provider")).toString().toHtmlEscaped(),
                      QString::number(first.value(QStringLiteral("event_id")).toInt()), QCoreApplication::translate("Diagnostics", "%1 occurrences").arg(group.size()).toHtmlEscaped(), diagnosticAdvice(first).toHtmlEscaped());
             const auto source = diagnosticAdviceSource(first);
             if (!source.isEmpty()) html += QStringLiteral("<p><a href=\"%1\">%2</a></p>").arg(source.toHtmlEscaped(), QCoreApplication::translate("Diagnostics", "Explanation source").toHtmlEscaped());
             for (const auto& event : group) {
-                html += QStringLiteral("<details><summary>%1 \u00b7 %2</summary><pre>%3</pre><details><summary>XML</summary><pre>%4</pre></details></details>")
+                html += QStringLiteral("<details><summary>%1 · %2</summary><pre>%3</pre><details><summary>XML</summary><pre>%4</pre></details></details>")
                     .arg(date(event.value(QStringLiteral("time_utc"))), diagnosticEventLevel(event.value(QStringLiteral("level")).toInt()).toHtmlEscaped(),
                          event.value(QStringLiteral("message")).toString().toHtmlEscaped(), diagnosticPrettyXml(event.value(QStringLiteral("xml")).toString()).toHtmlEscaped());
             }

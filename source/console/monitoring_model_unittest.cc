@@ -2,6 +2,7 @@
 #include "console/monitoring_model.h"
 #include "console/traffic_log.h"
 #include "console/program_catalog.h"
+#include "console/live_network.h"
 #include "host/meter_history.h"
 #include "host/traffic_processes.h"
 #include <gtest/gtest.h>
@@ -51,6 +52,48 @@ TEST(MonitoringModel, DifferentBuildsAndRenamesStillHaveOneApplicationRule) {
     EXPECT_EQ(programs::group(builds.last(),builds.lastKey()).key,QStringLiteral("F1"));
     builds.first().conflict=true;
     EXPECT_FALSE(programs::group(builds.first(),builds.firstKey()).selectable);
+}
+TEST(MonitoringModel, RemoteSummaryCombinesProcessesPerComputerAndExcludesOldNames) {
+    proto::system_info::NetworkCatalog c;
+    c.set_enabled(true);
+    auto add=[&](unsigned pid,unsigned tool,unsigned bytes){
+        auto* e=c.add_images();e->set_pid(pid);e->set_tool(tool);e->set_rx(bytes);e->set_tx(7);
+        return e;
+    };
+    add(20,1,4);add(21,1,9);add(0,1,123);add(50,4,36);
+    add(22,0,44);add(23,1,80)->set_kind(3);
+    const auto totals=programs::toolTotals(c);
+    EXPECT_EQ(totals[0].rx,13u);EXPECT_EQ(totals[0].tx,14u);
+    EXPECT_EQ(totals[3].rx,36u);
+    c.set_enabled(false);
+    EXPECT_EQ(programs::toolTotals(c)[0].rx,0u);
+}
+TEST(MonitoringModel, ToolTrafficKeepsSimultaneousProgramsAndGapsButNotDuplicateBuilds) {
+    MonitoringPoint a;
+    a.utc=120; a.seq=1; a.duration_ms=60000;
+    a.programs.append(ProgramPoint{QByteArray(32,'a'),20,10,5,1});
+    a.programs.append(ProgramPoint{QByteArray(32,'b'),10,5,4,1});
+    a.programs.append(ProgramPoint{QByteArray(32,'c'),25,22,4,4});
+    a.programs.append(ProgramPoint{QByteArray(32,'d'),12,22,2,0});
+    const auto lanes=programs::toolBands({a});
+    EXPECT_EQ(lanes[0].duration(60000,120000),10000);
+    EXPECT_EQ(lanes[0].duration(65000,70000),0);
+    EXPECT_EQ(lanes[0].duration(70000,75000),5000);
+    EXPECT_EQ(lanes[3].duration(70000,75000),5000);
+    EXPECT_EQ(lanes[2].duration(60000,120000),0);
+    MonitoringPoint newer;
+    newer.utc=75; newer.seq=2; newer.duration_ms=5000;
+    const auto replaced=programs::toolBands({a,newer});
+    EXPECT_EQ(replaced[0].duration(60000,120000),5000);
+    EXPECT_EQ(replaced[3].duration(60000,120000),0);
+}
+TEST(MonitoringModel, UnicodeInNetworkDescriptionsSurvivesTheBuildCodePage) {
+    proto::system_info::LiveNetwork net;
+    net.set_mean_ms(5000);
+    const auto label=live::details(net.lan(),net,5000,false);
+    EXPECT_EQ(label.count(QChar(0x2193)),2);
+    EXPECT_EQ(label.count(QChar(0x2191)),2);
+    EXPECT_FALSE(label.contains(QChar(0xfffd)));
 }
 TEST(MonitoringModel, PidReuseAndSelectedTracksAreBounded) {
     host::traffic::PidWindow batch;

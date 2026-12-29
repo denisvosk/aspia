@@ -1130,6 +1130,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Ikke bekreftet</translation></message>
+    <message><source>Checked at %1</source><translation>Kontrollert %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Siste resultat: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Kunne ikke sjekke status via ruteren.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1614,5 +1618,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Hele adresseboken</translation></message>
+    <message><source>Unsaved changes</source><translation>Endringer ikke brukt</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Trafikk: %1. Bekrefter ikke en økt.</translation></message>
+    <message><source>Confirmations</source><translation>Bekreftelser</translation></message>
+    <message><source>Unconfirmed only</source><translation>Kun ubekreftede</translation></message>
+    <message><source>Computer</source><translation>Datamaskin</translation></message>
+    <message><source>Group</source><translation>Gruppe</translation></message>
+    <message><source>Status</source><translation>Status</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Lagret: %1/%2   Venter: %3</translation></message>
+    <message><source>No list sent</source><translation>Ingen liste sendt</translation></message>
+    <message><source>No SHA-256</source><translation>Ingen SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Valgt: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Motstridende navn: </translation></message>
+    <message><source>All versions</source><translation>Alle versjoner</translation></message>
+    <message><source>Applications</source><translation>Programmer</translation></message>
+    <message><source>Remote tools</source><translation>Fjerntilgang</translation></message>
+    <message><source>Windows / background</source><translation>Windows / bakgrunn</translation></message>
+    <message><source>Selected</source><translation>Valgte</translation></message>
+    <message><source>All</source><translation>Alle</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Datamaskin, EXE, sti, PID eller SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Kopier SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Oppdater</translation></message>
+    <message><source>Application / computer</source><translation>Program / datamaskin</translation></message>
+    <message><source>PCs / PID</source><translation>PC-er / PID</translation></message>
+    <message><source>Received</source><translation>Mottatt</translation></message>
+    <message><source>Sent</source><translation>Sendt</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Versjon / SHA-256 / programsti</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Velg en utgave med SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Ingen programtrafikk registrert i perioden.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Trafikk per 5 s. Beviser ikke en fjernøkt. Delminutter anslås.</translation></message>
+    <message><source>   Partial data</source><translation>   Delvise data</translation></message>
+    <message><source>Network applications</source><translation>Nettverksprogrammer</translation></message>
+    <message><source>Application tracks</source><translation>Programspor</translation></message>
+    <message><source>Record on all PCs</source><translation>Registrer på alle PC-er</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Alle PC-er i adresseboken, også frakoblede når de kobles til igjen. Velg program for alle versjoner eller SHA-256 for én utgave. Fjern alle valg for å stoppe.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Kunne ikke lagre regelen.</translation></message>
+    <message><source>Earlier</source><translation>Tidligere</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Grense: 48 navn og 48 utgaver.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Totalt siden start. Navn er hint, ikke bekreftede signaturer.</translation></message>
+    <message><source>No recent reply</source><translation>Ingen nylige svar</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Ingen bekreftelse eller eldre Host</translation></message>
+    <message><source>Off on Host</source><translation>Av på Host</translation></message>
+    <message><source>Saved on Host</source><translation>Lagret på Host</translation></message>
+    <message><source>Not confirmed</source><translation>Ikke bekreftet</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Katalog: %1/%2 PC-er   Av: %3   Delvis: %4   Venter: %5   Lagret: %6   Foreldet: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Programtrafikk</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Ukjent</translation></message>
+    <message><source>Average over %1 s</source><translation>Snitt over %1 s</translation></message>
+    <message><source>Last %1 s</source><translation>Siste %1 s</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Ufullstendig måling.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog deaktivert på Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Mest trafikk: </translation></message>
+    <message><source>Top receiver: </source><translation>Største mottaker: </translation></message>
+    <message><source>Top sender: </source><translation>Største avsender: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Noe trafikk mangler PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Systemtrafikk kan omfatte SMB. Ukjent program.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host deler ikke etter retning.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andre private delnett. Lokalt VPN viser kanskje bare tunnelen.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Alle programmer</translation></message>
+    <message><source>Matching programs</source><translation>Matchende programmer</translation></message>
+    <message><source>Last 5 minutes</source><translation>Siste 5 minutter</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Målt: %1 s · Intervall 5 s · Mottatt %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Gjennomsnitt: %1</translation></message>
+    <message><source>Today</source><translation>I dag</translation></message>
+    <message><source>7 days</source><translation>7 dager</translation></message>
+    <message><source>30 days</source><translation>30 dager</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Kalenderdager inkl. i dag, lokal PC-tid.</translation></message>
+    <message><source>Refresh</source><translation>Oppdater</translation></message>
+    <message><source>Find program</source><translation>Søk etter program</translation></message>
+    <message><source>↓ Received</source><translation>↓ Mottatt</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Sendt</translation></message>
+    <message><source>Program</source><translation>Program</translation></message>
+    <message><source>Comparison</source><translation>Sammenligning</translation></message>
+    <message><source>Total</source><translation>Totalt</translation></message>
+    <message><source>Total ↓</source><translation>Totalt ↓</translation></message>
+    <message><source>Total ↑</source><translation>Totalt ↑</translation></message>
+    <message><source>Other ↓</source><translation>Annet ↓</translation></message>
+    <message><source>Other ↑</source><translation>Annet ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andre private delnett. Lokalt VPN viser kanskje bare tunnelen.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Klikk for å sortere og sammenligne etter kolonne.</translation></message>
+    <message><source>Select a computer</source><translation>Velg datamaskin</translation></message>
+    <message><source>Loading…</source><translation>Laster…</translation></message>
+    <message><source>Access denied</source><translation>Ingen tilgang</translation></message>
+    <message><source>Report unavailable</source><translation>Rapport utilgjengelig</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host støtter ikke rapporten.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog deaktivert på Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows-trafikk, ev. SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Alle forekomster med dette filnavnet.</translation></message>
+    <message><source>Other programs</source><translation>Andre programmer</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Programmer utenfor rapportgrensen.</translation></message>
+    <message><source>Unresolved</source><translation>Ukjent</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Trafikk uten sikkert programnavn.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Målt: %3 av %4 dager (%5) · Mottatt %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Ingen trafikk registrert. </translation></message>
+    <message><source>Incomplete data. </source><translation>Ufullstendige data. </translation></message>
+    <message><source>History storage error. </source><translation>Feil ved lagring av logg. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>I forhold til høyeste synlige verdi. Klikk for totaltrafikk.</translation></message>
+    <message><source>Nothing found</source><translation>Ingen treff</translation></message>
 </context>
 </TS>

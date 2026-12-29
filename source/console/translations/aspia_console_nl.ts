@@ -1152,6 +1152,10 @@
         <source>Failed to save address book</source>
         <translation>Kon adresboek niet opslaan</translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Niet bevestigd</translation></message>
+    <message><source>Checked at %1</source><translation>Gecontroleerd om %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Laatste resultaat: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Status niet te controleren via router.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1658,5 +1662,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Hele adresboek</translation></message>
+    <message><source>Unsaved changes</source><translation>Niet-toegepaste wijzigingen</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Verkeer: %1. Geen bewijs van een sessie.</translation></message>
+    <message><source>Confirmations</source><translation>Bevestigingen</translation></message>
+    <message><source>Unconfirmed only</source><translation>Alleen onbevestigd</translation></message>
+    <message><source>Computer</source><translation>Computer</translation></message>
+    <message><source>Group</source><translation>Groep</translation></message>
+    <message><source>Status</source><translation>Status</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Opgeslagen: %1/%2   In wachtrij: %3</translation></message>
+    <message><source>No list sent</source><translation>Geen lijst verzonden</translation></message>
+    <message><source>No SHA-256</source><translation>Geen SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Geselecteerd: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Tegenstrijdige namen: </translation></message>
+    <message><source>All versions</source><translation>Alle versies</translation></message>
+    <message><source>Applications</source><translation>Toepassingen</translation></message>
+    <message><source>Remote tools</source><translation>Externe toegang</translation></message>
+    <message><source>Windows / background</source><translation>Windows / achtergrond</translation></message>
+    <message><source>Selected</source><translation>Geselecteerd</translation></message>
+    <message><source>All</source><translation>Alles</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Computer, EXE, pad, PID of SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>SHA-256 kopiëren</translation></message>
+    <message><source>Refresh</source><translation>Vernieuwen</translation></message>
+    <message><source>Application / computer</source><translation>Toepassing / computer</translation></message>
+    <message><source>PCs / PID</source><translation>Pc’s / PID</translation></message>
+    <message><source>Received</source><translation>Ontvangen</translation></message>
+    <message><source>Sent</source><translation>Verzonden</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Versie / SHA-256 / programmapad</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Kies een build met SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Geen verkeer opgenomen in dit tijdvak.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Verkeer per 5 s. Geen bewijs van een externe sessie. Deelminuten zijn schattingen.</translation></message>
+    <message><source>   Partial data</source><translation>   Deelgegevens</translation></message>
+    <message><source>Network applications</source><translation>Netwerktoepassingen</translation></message>
+    <message><source>Application tracks</source><translation>Programmasporen</translation></message>
+    <message><source>Record on all PCs</source><translation>Op alle pc’s opnemen</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Alle pc’s in dit adresboek, ook offline pc’s zodra ze weer verbinden. Kies de app voor alle versies of SHA-256 voor één build. Vink alles uit om te stoppen.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Opnameregel niet opgeslagen.</translation></message>
+    <message><source>Earlier</source><translation>Eerder</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Maximaal 48 namen en 48 builds.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Totalen vanaf het begin. Namen zijn aanwijzingen, geen geverifieerde handtekeningen.</translation></message>
+    <message><source>No recent reply</source><translation>Geen recent antwoord</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Geen bevestiging of oude Host</translation></message>
+    <message><source>Off on Host</source><translation>Uit op Host</translation></message>
+    <message><source>Saved on Host</source><translation>Opgeslagen op Host</translation></message>
+    <message><source>Not confirmed</source><translation>Niet bevestigd</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Catalogus: %1/%2 pc’s   Uit: %3   Deels: %4   Wachtend: %5   Opgeslagen: %6   Verouderd: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Programmaverkeer</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Onbekend</translation></message>
+    <message><source>Average over %1 s</source><translation>Gemiddeld over %1 s</translation></message>
+    <message><source>Last %1 s</source><translation>Laatste %1 s</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Onvolledige meting.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Catalogus uit op Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Meeste verkeer: </translation></message>
+    <message><source>Top receiver: </source><translation>Meeste ontvangen: </translation></message>
+    <message><source>Top sender: </source><translation>Meeste verzonden: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Deels zonder PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Systeemverkeer kan SMB omvatten. Toepassing onbekend.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host splitst niet per richting.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andere privénetwerken. Een lokale VPN toont mogelijk alleen de tunnel.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Alle programma’s</translation></message>
+    <message><source>Matching programs</source><translation>Gevonden programma’s</translation></message>
+    <message><source>Last 5 minutes</source><translation>Laatste 5 minuten</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Gemeten: %1 s · Per 5 s · Ontvangen om %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Gemiddeld: %1</translation></message>
+    <message><source>Today</source><translation>Vandaag</translation></message>
+    <message><source>7 days</source><translation>7 dagen</translation></message>
+    <message><source>30 days</source><translation>30 dagen</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Kalenderdagen incl. vandaag in lokale pc-tijd.</translation></message>
+    <message><source>Refresh</source><translation>Vernieuwen</translation></message>
+    <message><source>Find program</source><translation>Programma zoeken</translation></message>
+    <message><source>↓ Received</source><translation>↓ Ontvangen</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Verzonden</translation></message>
+    <message><source>Program</source><translation>Programma</translation></message>
+    <message><source>Comparison</source><translation>Vergelijking</translation></message>
+    <message><source>Total</source><translation>Totaal</translation></message>
+    <message><source>Total ↓</source><translation>Totaal ↓</translation></message>
+    <message><source>Total ↑</source><translation>Totaal ↑</translation></message>
+    <message><source>Other ↓</source><translation>Overig ↓</translation></message>
+    <message><source>Other ↑</source><translation>Overig ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andere privénetwerken. Een lokale VPN toont mogelijk alleen de tunnel.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Klik om op deze kolom te sorteren en te vergelijken.</translation></message>
+    <message><source>Select a computer</source><translation>Kies een computer</translation></message>
+    <message><source>Loading…</source><translation>Laden…</translation></message>
+    <message><source>Access denied</source><translation>Toegang geweigerd</translation></message>
+    <message><source>Report unavailable</source><translation>Rapport niet beschikbaar</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host ondersteunt dit rapport niet.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Catalogus uit op Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows-verkeer, mogelijk SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Alle processen met deze bestandsnaam.</translation></message>
+    <message><source>Other programs</source><translation>Andere programma’s</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Programma’s buiten de rapportlimiet.</translation></message>
+    <message><source>Unresolved</source><translation>Onbekend</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Verkeer zonder betrouwbare programmanaam.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Gemeten: %3 van %4 dagen (%5) · Ontvangen om %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Geen verkeer opgenomen. </translation></message>
+    <message><source>Incomplete data. </source><translation>Onvolledige gegevens. </translation></message>
+    <message><source>History storage error. </source><translation>Opslagfout in geschiedenis. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>T.o.v. het zichtbare maximum. Klik voor totaal verkeer.</translation></message>
+    <message><source>Nothing found</source><translation>Niets gevonden</translation></message>
 </context>
 </TS>

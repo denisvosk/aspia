@@ -168,16 +168,16 @@ QStringList csvFields(const MonitoringComputerReport& computer, const Monitoring
 }
 QString cell(QString text) { return QStringLiteral("<td>") + text.toHtmlEscaped() + QStringLiteral("</td>"); }
 QString elapsed(quint64 value, bool available = true) {
-    return available ? monitoringDuration(value / 1000) : QStringLiteral("\u2014");
+    return available ? monitoringDuration(value / 1000) : QStringLiteral("—");
 }
 QString htmlMetrics(const MonitoringReportRow& row) {
     const auto events = row.events_available ? QStringLiteral("%1 / %2 / %3 / %4 / %5 / %6")
-        .arg(row.boots).arg(row.shutdowns).arg(row.logons).arg(row.logoffs).arg(row.locks).arg(row.unlocks) : QStringLiteral("\u2014");
+        .arg(row.boots).arg(row.shutdowns).arg(row.logons).arg(row.logoffs).arg(row.locks).arg(row.unlocks) : QStringLiteral("—");
     return cell(elapsed(row.observed_ms)) + cell(elapsed(row.input_ms, row.observed_ms)) +
         cell(elapsed(row.observed_ms - row.input_ms, row.observed_ms)) +
         cell(elapsed(quint64(row.to - row.from) * 1000 - row.observed_ms)) +
-        cell(row.network_ms ? monitoringBytes(row.rx_bytes) : QStringLiteral("\u2014")) +
-        cell(row.network_ms ? monitoringBytes(row.tx_bytes) : QStringLiteral("\u2014")) +
+        cell(row.network_ms ? monitoringBytes(row.rx_bytes) : QStringLiteral("—")) +
+        cell(row.network_ms ? monitoringBytes(row.tx_bytes) : QStringLiteral("—")) +
         cell(elapsed(row.network_ms)) + cell(events) + cell(count(row.remote_starts, row.events_available)) +
         cell(elapsed(row.remote_ms, row.events_available)) + cell(count(row.clock_changes, row.events_available));
 }
@@ -252,7 +252,7 @@ QByteArray monitoringReportHtml(const MonitoringExportReport& report) {
     const auto title = QCoreApplication::translate("MonitoringReport", "Computer activity report").toHtmlEscaped();
     QString html = QStringLiteral("<!doctype html><html><head><meta charset=\"utf-8\"><title>") + title +
         QStringLiteral("</title><style>body{font:16px 'Segoe UI',Arial,sans-serif;color:#243447;background:#f6f8fa;margin:28px}h1{font-size:26px}h2{font-size:21px;margin-top:32px}.note{line-height:1.5;color:#526170}.table{overflow:auto;margin:16px 0}table{border-collapse:collapse;background:white;width:100%}th,td{padding:11px 12px;text-align:left;border-bottom:1px solid #dce3ea;white-space:nowrap}th{background:#e9eff5;font-weight:600}tbody tr:nth-child(even){background:#f7f9fb}.status{white-space:normal;min-width:220px}.total td{font-weight:600}a{color:#1d557b}@media print{body{margin:0;background:white}.table{overflow:visible}th,td{white-space:normal;padding:6px}}</style></head><body><h1>") + title + QStringLiteral("</h1><p>") +
-        dateTime(report.from, report.timezone).toHtmlEscaped() + QStringLiteral(" \u2014 ") +
+        dateTime(report.from, report.timezone).toHtmlEscaped() + QStringLiteral(" — ") +
         dateTime(report.to, report.timezone).toHtmlEscaped() + QStringLiteral(" &middot; ") +
         QString::fromUtf8(report.timezone.id()).toHtmlEscaped() + QStringLiteral("</p><p class=\"note\">") +
         QCoreApplication::translate("MonitoringReport", "The selected group and full selected period are exported. Daily rows use local calendar days; the end of the range is excluded.").toHtmlEscaped() + QStringLiteral("<br>") +

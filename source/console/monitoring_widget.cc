@@ -59,7 +59,7 @@ constexpr int kMinRow=26,kDefaultRow=32,kMaxRow=112;
 const QColor kClockColor(186,19,104);
 
 QString activityText(qint64 ms) {
-    if (ms<0) return QStringLiteral("\u2014");
+    if (ms<0) return QStringLiteral("—");
     const auto seconds=ms/1000;
     return QStringLiteral("%1:%2:%3").arg(seconds/3600,2,10,QLatin1Char('0'))
         .arg(seconds/60%60,2,10,QLatin1Char('0')).arg(seconds%60,2,10,QLatin1Char('0'));
@@ -67,6 +67,7 @@ QString activityText(qint64 ms) {
 
 struct TimelineRow {
     timeline::Activity activity;
+    programs::ToolBands tools;
     timeline::Traffic traffic;
     QVector<NetworkPlotSegment> network;
     std::vector<timeline::ClockBand> offsets;
@@ -77,7 +78,7 @@ struct TimelineRow {
     int count=0;
 
     TimelineRow(const QVector<MonitoringPoint>& points,const QVector<MonitoringMarker>& markers)
-        : activity(points),count(points.size()) {
+        : activity(points),tools(programs::toolBands(points)),count(points.size()) {
         // Keep the expensive event sweep outside wheel/drag frames.
         network=networkPlotSegments(points,0,double(common::monitor_clock::kMaxUtc));
         std::vector<timeline::ClockStep> steps;
@@ -303,7 +304,7 @@ protected:
             for(int i=3;i<=4;++i){
                 const auto& traffic=data.traffic;
                 const auto value=i==3?traffic.lan:traffic.wan;
-                QString label=traffic.observed_ms?monitoringBytes(value):QStringLiteral("\u2014");
+                QString label=traffic.observed_ms?monitoringBytes(value):QStringLiteral("—");
                 if(traffic.observed_ms && traffic.incomplete)label+=QLatin1Char('*');
                 const QRect area(edges[i]+2,y,edges[i+1]-edges[i]-9,row_height_);
                 painter.setPen(!traffic.observed_ms?QColor(110,120,130):
@@ -335,7 +336,26 @@ protected:
             };
             bands(data.activity.observed,QColor(224,239,226));
             bands(data.activity.input,QColor(35,137,68));
-            const QRectF network_plot(edges_[5],y+strip+4,graph,row_height_-strip-bottom-9);
+            // One strip per recorded tool. Keep input and confirmed Aspia sessions separate.
+            int toolTop=y+strip+4;
+            int visibleTools=0;
+            for(const auto& lane:data.tools)
+                if(lane.duration(start()*1000,end()*1000)) ++visibleTools;
+            if(visibleTools){
+                const int h=std::clamp((row_height_-strip-bottom-13)/visibleTools,1,3);
+                for(unsigned j=0;j<data.tools.size();++j){
+                    const auto& lane=data.tools[j];
+                    if(!lane.duration(start()*1000,end()*1000))continue;
+                    const QColor color=programs::toolColor(j+1);
+                    lane.visible(start()*1000,end()*1000,[&](auto a,auto b){
+                        const int l=x(a/1000.);
+                        painter.fillRect(l,toolTop,std::max(1,x(b/1000.)-l),h,color);
+                    });
+                    toolTop+=h;
+                }
+                ++toolTop;
+            }
+            const QRectF network_plot(edges_[5],toolTop,graph,y+row_height_-bottom-5-toolTop);
             drawNetworkPlot(painter,network_plot,networkPlotProfile(data.network,network_plot,start_,start_+span_,max_rate_,threshold_));
             const auto markers=controller_->markers(target.key);
             auto remote=[&](qint64 from,qint64 to,unsigned role,bool exact) {
@@ -516,6 +536,15 @@ protected:
         }
         const double t=start_+(pos.x()-edges_[5])*span_/graphWidth();
         QString tip=MonitoringWidget::tr("Timeline: %1").arg(clockStamp(qint64(t)));
+        // A single screen pixel may cover several five-second samples.
+        QStringList tools;
+        const auto lo=std::max<qint64>(start()*1000,qint64(std::floor(t*1000)));
+        const auto hi=std::min<qint64>(end()*1000,qint64(std::ceil((t+span_/graphWidth())*1000)));
+        for(unsigned j=0;j<data.tools.size();++j)
+            if(data.tools[j].duration(lo,hi)) tools << programs::family(j+1);
+        if(!tools.isEmpty())tip+=QLatin1Char('\n')+
+            QCoreApplication::translate("ProgramPanel","Traffic: %1. This does not confirm a session.")
+                .arg(tools.join(QStringLiteral(", ")));
         for(const auto& band:data.offsets){
             const bool near_start=band.from>=start_ && band.from<start_+span_ && std::abs(x(band.from)-pos.x())<=4;
             if(!near_start && (t<band.from || t>=band.to))continue;
@@ -844,8 +873,8 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     visible_range_->setToolTip(tr("Activity and traffic totals follow this range. Partial minutes are estimated. Times use the Console clock."));
     auto* strip=new QHBoxLayout;
     strip->addWidget(visible_range_,1);
-    auto* apps=new QPushButton(programs::tx("Network applications"),this);
-    auto* tracks=new QPushButton(programs::tx("Application tracks"),this);
+    auto* apps=new QPushButton(QCoreApplication::translate("ProgramPanel", "Network applications"),this);
+    auto* tracks=new QPushButton(QCoreApplication::translate("ProgramPanel", "Application tracks"),this);
     apps->setCheckable(true);tracks->setCheckable(true);
     auto* usage_button=new QToolButton(this);
     usage_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -914,7 +943,7 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
         height_controls->addWidget(button);
         return button;
     };
-    auto* smaller=add_step(QStringLiteral("\u2212"),tr("Decrease row height"),QAbstractSlider::SliderPageStepSub);
+    auto* smaller=add_step(QStringLiteral("−"),tr("Decrease row height"),QAbstractSlider::SliderPageStepSub);
     height_controls->addWidget(height_slider);
     auto* larger=add_step(QStringLiteral("+"),tr("Increase row height"),QAbstractSlider::SliderPageStepAdd);
     auto* reset_height=new QToolButton(lower);
@@ -987,7 +1016,7 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     const QString titles[]={tr("Input activity"),tr("Observed"),tr("Received"),tr("Sent")};
     QLabel** labels[]={&input_,&observed_,&received_,&sent_};
     for(int i=0;i<4;++i){auto* cell=new QVBoxLayout;cell->setSpacing(1);auto* caption=new QLabel(titles[i],summary);caption->setStyleSheet(QStringLiteral("color:#576574;"));
-        auto* value=new QLabel(QStringLiteral("\u2014"),summary);QFont font=value->font();font.setPointSize(17);font.setBold(true);value->setFont(font);value->setStyleSheet(QStringLiteral("color:#1d557b;"));
+        auto* value=new QLabel(QStringLiteral("—"),summary);QFont font=value->font();font.setPointSize(17);font.setBold(true);value->setFont(font);value->setStyleSheet(QStringLiteral("color:#1d557b;"));
         *labels[i]=value;cell->addWidget(caption);cell->addWidget(value);values->addLayout(cell,1);}
     box->addLayout(values);events_=new QLabel(summary);events_->setWordWrap(true);box->addWidget(events_);
     meter_=new QLabel(summary);
@@ -1213,6 +1242,7 @@ void MonitoringWidget::updateDetails() {
     visible_range_->setText(tr("Visible: %1    |    %2 - %3")
         .arg(duration,clockStamp(start),clockStamp(end)));
     auto* graph=static_cast<NetworkDetail*>(network_detail_);
+    programs_->setSelectedHost(selected_);
     updateClockTable(selected_);
     if(!track_box_->isHidden()){
         programs_->refreshLaneNames(selected_);
@@ -1220,7 +1250,7 @@ void MonitoringWidget::updateDetails() {
     }
     if(selected_.isEmpty()) {
         heading_->setText(tr("Select a computer"));range_->clear();events_->clear();message_->clear();message_->hide();
-        for(auto* label:{input_,observed_,received_,sent_})label->setText(QStringLiteral("\u2014"));
+        for(auto* label:{input_,observed_,received_,sent_})label->setText(QStringLiteral("—"));
         graph->setData({},timeline_->start(),timeline_->end());return;
     }
     QString title=selected_;for(const auto& target:targets_)if(target.key==selected_){title=target.name;break;}heading_->setText(title);
@@ -1231,11 +1261,11 @@ void MonitoringWidget::updateDetails() {
     for(const auto& point:points)if(point.duration_ms&&point.utc>timeline_->start()&&point.utc-point.duration_ms/1000.<timeline_->end()) {
         if(point.network_known){network_observed=true;break;}
     }
-    range_->setText(QDateTime::fromSecsSinceEpoch(timeline_->start()).toLocalTime().toString(QStringLiteral("dd.MM hh:mm"))+QStringLiteral(" \u2014 ")+
+    range_->setText(QDateTime::fromSecsSinceEpoch(timeline_->start()).toLocalTime().toString(QStringLiteral("dd.MM hh:mm"))+QStringLiteral(" — ")+
         QDateTime::fromSecsSinceEpoch(timeline_->end()).toLocalTime().toString(QStringLiteral("dd.MM hh:mm")));
-    input_->setText(!input_observed?QStringLiteral("\u2014"):monitoringDuration(total.input_seconds));
-    observed_->setText(!input_observed?QStringLiteral("\u2014"):monitoringDuration(total.observed_seconds));
-    received_->setText(!network_observed?QStringLiteral("\u2014"):monitoringBytes(total.rx_bytes));sent_->setText(!network_observed?QStringLiteral("\u2014"):monitoringBytes(total.tx_bytes));
+    input_->setText(!input_observed?QStringLiteral("—"):monitoringDuration(total.input_seconds));
+    observed_->setText(!input_observed?QStringLiteral("—"):monitoringDuration(total.observed_seconds));
+    received_->setText(!network_observed?QStringLiteral("—"):monitoringBytes(total.rx_bytes));sent_->setText(!network_observed?QStringLiteral("—"):monitoringBytes(total.tx_bytes));
     quint64 connections=0;for(const auto& marker:markers)if(marker.utc>=timeline_->start()&&marker.utc<timeline_->end()&&marker.event.kind()==Event::REMOTE_START)++connections;
     events_->setText(tr("Windows starts: %1    Shutdowns: %2    Logons: %3    Locks: %4    Remote connections: %5").arg(total.boots).arg(total.shutdowns).arg(total.logons).arg(total.locks).arg(connections));
     QStringList notes;

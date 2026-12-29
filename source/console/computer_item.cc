@@ -190,16 +190,16 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     const auto lane=[&](int first,const proto::system_info::NetworkLane& n,const QColor& color){
         setRate(first,n.rx(),ms,partial);
         setRate(first+1,n.tx(),ms,partial);
-        const auto dash=QStringLiteral("\u2014");
+        const auto dash=QStringLiteral("—");
         const auto label=!ms?unknown:(!n.rx() && !n.tx())?dash:
             !net.processes()?unknown:live::name(n.top(),false);
         setText(first+2,label);
         QString detail=meter_tip;
         if(ms)detail=live::details(n,net,ms,partial)+QLatin1Char('\n')+meter_tip;
         else if(!stale && sample.has_traffic())
-            detail=live::tr("Host has no directional breakdown.")+QLatin1Char('\n')+meter_tip;
+            detail=QCoreApplication::translate("LiveNetwork", "Host has no directional breakdown.")+QLatin1Char('\n')+meter_tip;
         if(first==COLUMN_INDEX_PRIVATE_RX)
-            detail=live::tr("Other private subnets. A locally terminated VPN may show only tunnel traffic.")+QLatin1Char('\n')+detail;
+            detail=QCoreApplication::translate("LiveNetwork", "Other private subnets. A locally terminated VPN may show only tunnel traffic.")+QLatin1Char('\n')+detail;
         for(int col=first;col<=first+2;++col){
             setToolTip(col,detail);
             setForeground(col,QBrush(!ms?QColor(125,125,125):color));

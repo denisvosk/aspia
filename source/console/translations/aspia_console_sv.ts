@@ -1130,6 +1130,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Ej bekräftat</translation></message>
+    <message><source>Checked at %1</source><translation>Kontrollerat %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Senaste resultat: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Kunde inte kontrollera status via routern.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1614,5 +1618,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Hela adressboken</translation></message>
+    <message><source>Unsaved changes</source><translation>Ej tillämpade ändringar</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Trafik: %1. Bekräftar inte en session.</translation></message>
+    <message><source>Confirmations</source><translation>Bekräftelser</translation></message>
+    <message><source>Unconfirmed only</source><translation>Endast obekräftade</translation></message>
+    <message><source>Computer</source><translation>Dator</translation></message>
+    <message><source>Group</source><translation>Grupp</translation></message>
+    <message><source>Status</source><translation>Status</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Sparat: %1/%2   Väntar: %3</translation></message>
+    <message><source>No list sent</source><translation>Ingen lista skickad</translation></message>
+    <message><source>No SHA-256</source><translation>Utan SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Valda: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Motstridiga namn: </translation></message>
+    <message><source>All versions</source><translation>Alla versioner</translation></message>
+    <message><source>Applications</source><translation>Program</translation></message>
+    <message><source>Remote tools</source><translation>Fjärrverktyg</translation></message>
+    <message><source>Windows / background</source><translation>Windows / bakgrund</translation></message>
+    <message><source>Selected</source><translation>Valda</translation></message>
+    <message><source>All</source><translation>Alla</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Dator, EXE, sökväg, PID eller SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Kopiera SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Uppdatera</translation></message>
+    <message><source>Application / computer</source><translation>Program / dator</translation></message>
+    <message><source>PCs / PID</source><translation>Datorer / PID</translation></message>
+    <message><source>Received</source><translation>Mottaget</translation></message>
+    <message><source>Sent</source><translation>Skickat</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Version / SHA-256 / programsökväg</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Välj ett bygge med SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Ingen programtrafik registrerad i perioden.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Trafik per 5 s. Bevisar inte en fjärrsession. Delminuter uppskattas.</translation></message>
+    <message><source>   Partial data</source><translation>   Ofullständiga data</translation></message>
+    <message><source>Network applications</source><translation>Nätverksprogram</translation></message>
+    <message><source>Application tracks</source><translation>Programspår</translation></message>
+    <message><source>Record on all PCs</source><translation>Registrera på alla datorer</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Alla datorer i adressboken, även frånkopplade vid återanslutning. Välj program för alla versioner eller SHA-256 för ett bygge. Avmarkera allt för att stoppa.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Regeln kunde inte sparas.</translation></message>
+    <message><source>Earlier</source><translation>Tidigare</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Gräns: 48 namn och 48 byggen.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Totalt sedan start. Namn är ledtrådar, inte verifierade signaturer.</translation></message>
+    <message><source>No recent reply</source><translation>Inget aktuellt svar</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Inget svar eller äldre Host</translation></message>
+    <message><source>Off on Host</source><translation>Av på Host</translation></message>
+    <message><source>Saved on Host</source><translation>Sparat på Host</translation></message>
+    <message><source>Not confirmed</source><translation>Ej bekräftat</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Katalog: %1/%2 datorer   Av: %3   Delvis: %4   Väntar: %5   Sparat: %6   Inaktuella: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Programtrafik</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Okänt</translation></message>
+    <message><source>Average over %1 s</source><translation>Snitt över %1 s</translation></message>
+    <message><source>Last %1 s</source><translation>Senaste %1 s</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Ofullständig mätning.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog av på Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Mest trafik: </translation></message>
+    <message><source>Top receiver: </source><translation>Störst mottagare: </translation></message>
+    <message><source>Top sender: </source><translation>Störst sändare: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Viss trafik saknar PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Systemtrafik kan omfatta SMB. Okänt program.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Host saknar riktningsdata.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andra privata subnät. Lokalt VPN kan visa enbart tunneln.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Alla program</translation></message>
+    <message><source>Matching programs</source><translation>Matchande program</translation></message>
+    <message><source>Last 5 minutes</source><translation>Senaste 5 minuterna</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Mätt: %1 s · Intervall 5 s · Mottaget %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Uppmätt snitt: %1</translation></message>
+    <message><source>Today</source><translation>I dag</translation></message>
+    <message><source>7 days</source><translation>7 dagar</translation></message>
+    <message><source>30 days</source><translation>30 dagar</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Kalenderdagar inklusive i dag, datorns lokaltid.</translation></message>
+    <message><source>Refresh</source><translation>Uppdatera</translation></message>
+    <message><source>Find program</source><translation>Sök program</translation></message>
+    <message><source>↓ Received</source><translation>↓ Mottaget</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Skickat</translation></message>
+    <message><source>Program</source><translation>Program</translation></message>
+    <message><source>Comparison</source><translation>Jämförelse</translation></message>
+    <message><source>Total</source><translation>Totalt</translation></message>
+    <message><source>Total ↓</source><translation>Totalt ↓</translation></message>
+    <message><source>Total ↑</source><translation>Totalt ↑</translation></message>
+    <message><source>Other ↓</source><translation>Övrigt ↓</translation></message>
+    <message><source>Other ↑</source><translation>Övrigt ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Andra privata subnät. Lokalt VPN kan visa enbart tunneln.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Klicka för att sortera och jämföra efter kolumnen.</translation></message>
+    <message><source>Select a computer</source><translation>Välj dator</translation></message>
+    <message><source>Loading…</source><translation>Läser in…</translation></message>
+    <message><source>Access denied</source><translation>Åtkomst nekad</translation></message>
+    <message><source>Report unavailable</source><translation>Rapport saknas</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host stöder inte rapporten.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Katalog av på Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Windows-trafik, ev. SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Alla instanser med detta filnamn.</translation></message>
+    <message><source>Other programs</source><translation>Andra program</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Program utanför rapportgränsen.</translation></message>
+    <message><source>Unresolved</source><translation>Okänt</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Trafik utan säkert programnamn.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Mätt: %3 av %4 dagar (%5) · Mottaget %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Ingen trafik registrerad. </translation></message>
+    <message><source>Incomplete data. </source><translation>Ofullständiga data. </translation></message>
+    <message><source>History storage error. </source><translation>Fel vid lagring av historik. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Relativt största synliga värdet. Klicka för totaltrafik.</translation></message>
+    <message><source>Nothing found</source><translation>Inga träffar</translation></message>
 </context>
 </TS>

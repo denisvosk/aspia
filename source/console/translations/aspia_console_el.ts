@@ -1130,6 +1130,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>Μη επιβεβαιωμένο</translation></message>
+    <message><source>Checked at %1</source><translation>Έλεγχος: %1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>Τελευταίο αποτέλεσμα: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>Αδύνατος ο έλεγχος μέσω δρομολογητή.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1614,5 +1618,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>Όλο το βιβλίο διευθύνσεων</translation></message>
+    <message><source>Unsaved changes</source><translation>Αλλαγές χωρίς εφαρμογή</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>Κίνηση: %1. Δεν αποδεικνύει συνεδρία.</translation></message>
+    <message><source>Confirmations</source><translation>Επιβεβαιώσεις</translation></message>
+    <message><source>Unconfirmed only</source><translation>Μόνο ανεπιβεβαίωτα</translation></message>
+    <message><source>Computer</source><translation>Υπολογιστής</translation></message>
+    <message><source>Group</source><translation>Ομάδα</translation></message>
+    <message><source>Status</source><translation>Κατάσταση</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>Αποθηκεύτηκαν: %1/%2   Αναμονή: %3</translation></message>
+    <message><source>No list sent</source><translation>Δεν εστάλη λίστα</translation></message>
+    <message><source>No SHA-256</source><translation>Χωρίς SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   Επιλογή: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>Ασυμφωνία ονομάτων: </translation></message>
+    <message><source>All versions</source><translation>Όλες οι εκδόσεις</translation></message>
+    <message><source>Applications</source><translation>Εφαρμογές</translation></message>
+    <message><source>Remote tools</source><translation>Απομακρυσμένη πρόσβαση</translation></message>
+    <message><source>Windows / background</source><translation>Windows / παρασκήνιο</translation></message>
+    <message><source>Selected</source><translation>Επιλεγμένα</translation></message>
+    <message><source>All</source><translation>Όλα</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>Υπολογιστής, EXE, διαδρομή, PID ή SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>Αντιγραφή SHA-256</translation></message>
+    <message><source>Refresh</source><translation>Ανανέωση</translation></message>
+    <message><source>Application / computer</source><translation>Εφαρμογή / υπολογιστής</translation></message>
+    <message><source>PCs / PID</source><translation>ΗΥ / PID</translation></message>
+    <message><source>Received</source><translation>Λήψη</translation></message>
+    <message><source>Sent</source><translation>Αποστολή</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>Έκδοση / SHA-256 / διαδρομή αρχείου</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>Επιλέξτε έκδοση με SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>Δεν καταγράφηκε κίνηση στο διάστημα.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>Κίνηση ανά 5 δ. Δεν αποδεικνύει συνεδρία. Εκτίμηση για τμήματα λεπτού.</translation></message>
+    <message><source>   Partial data</source><translation>   Ελλιπή δεδομένα</translation></message>
+    <message><source>Network applications</source><translation>Εφαρμογές δικτύου</translation></message>
+    <message><source>Application tracks</source><translation>Ίχνη εφαρμογών</translation></message>
+    <message><source>Record on all PCs</source><translation>Καταγραφή σε όλους</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>Όλοι οι ΗΥ του βιβλίου διευθύνσεων, και οι εκτός σύνδεσης όταν συνδεθούν. Εφαρμογή για όλες τις εκδόσεις ή SHA-256 για μία. Αποεπιλογή όλων για διακοπή.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>Αποτυχία αποθήκευσης κανόνα.</translation></message>
+    <message><source>Earlier</source><translation>Πριν</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>Όριο: 48 ονόματα και 48 εκδόσεις.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>Σύνολα από την έναρξη. Τα ονόματα είναι ενδείξεις, όχι επαληθευμένες υπογραφές.</translation></message>
+    <message><source>No recent reply</source><translation>Χωρίς πρόσφατη απάντηση</translation></message>
+    <message><source>No confirmation or older Host</source><translation>Χωρίς επιβεβαίωση ή παλιό Host</translation></message>
+    <message><source>Off on Host</source><translation>Ανενεργό στο Host</translation></message>
+    <message><source>Saved on Host</source><translation>Αποθηκεύτηκε στο Host</translation></message>
+    <message><source>Not confirmed</source><translation>Χωρίς επιβεβαίωση</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>Κατάλογος: %1/%2 ΗΥ   Ανενεργά: %3   Μερικά: %4   Αναμονή: %5   Αποθήκευση: %6   Παλιά: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>Κίνηση εφαρμογών</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>Άγνωστο</translation></message>
+    <message><source>Average over %1 s</source><translation>Μέσος όρος %1 δ.</translation></message>
+    <message><source>Last %1 s</source><translation>Τελευταία %1 δ.</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* Ελλιπές δείγμα.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Ανενεργός κατάλογος στο Host.</translation></message>
+    <message><source>Most traffic: </source><translation>Μέγιστη κίνηση: </translation></message>
+    <message><source>Top receiver: </source><translation>Μέγιστη λήψη: </translation></message>
+    <message><source>Top sender: </source><translation>Μέγιστη αποστολή: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>Μέρος της κίνησης δεν έχει PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>Πιθανό SMB στην κίνηση συστήματος. Άγνωστη εφαρμογή.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>Χωρίς ανάλυση ανά κατεύθυνση στο Host.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Άλλα ιδιωτικά υποδίκτυα. Το τοπικό VPN ίσως δείχνει μόνο τη σήραγγα.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>Όλα τα προγράμματα</translation></message>
+    <message><source>Matching programs</source><translation>Αντίστοιχα προγράμματα</translation></message>
+    <message><source>Last 5 minutes</source><translation>Τελευταία 5 λεπτά</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>Παρατήρηση: %1 δ. · Δείγματα ανά 5 δ. · Λήψη %2</translation></message>
+    <message><source>Average while observed: %1</source><translation>Μέσος όρος: %1</translation></message>
+    <message><source>Today</source><translation>Σήμερα</translation></message>
+    <message><source>7 days</source><translation>7 ημέρες</translation></message>
+    <message><source>30 days</source><translation>30 ημέρες</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>Ημερολογιακές ημέρες μαζί με σήμερα, τοπική ώρα ΗΥ.</translation></message>
+    <message><source>Refresh</source><translation>Ανανέωση</translation></message>
+    <message><source>Find program</source><translation>Εύρεση προγράμματος</translation></message>
+    <message><source>↓ Received</source><translation>↓ Λήψη</translation></message>
+    <message><source>↑ Sent</source><translation>↑ Αποστολή</translation></message>
+    <message><source>Program</source><translation>Πρόγραμμα</translation></message>
+    <message><source>Comparison</source><translation>Σύγκριση</translation></message>
+    <message><source>Total</source><translation>Σύνολο</translation></message>
+    <message><source>Total ↓</source><translation>Σύνολο ↓</translation></message>
+    <message><source>Total ↑</source><translation>Σύνολο ↑</translation></message>
+    <message><source>Other ↓</source><translation>Άλλα ↓</translation></message>
+    <message><source>Other ↑</source><translation>Άλλα ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>Άλλα ιδιωτικά υποδίκτυα. Το τοπικό VPN ίσως δείχνει μόνο τη σήραγγα.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>Κλικ για ταξινόμηση και σύγκριση ανά στήλη.</translation></message>
+    <message><source>Select a computer</source><translation>Επιλογή υπολογιστή</translation></message>
+    <message><source>Loading…</source><translation>Φόρτωση…</translation></message>
+    <message><source>Access denied</source><translation>Άρνηση πρόσβασης</translation></message>
+    <message><source>Report unavailable</source><translation>Μη διαθέσιμη αναφορά</translation></message>
+    <message><source>Host does not support this report.</source><translation>Το Host δεν υποστηρίζει την αναφορά.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>Ανενεργός κατάλογος στο Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>Κίνηση Windows, πιθανό SMB.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>Όλες οι διεργασίες με αυτό το όνομα.</translation></message>
+    <message><source>Other programs</source><translation>Άλλα προγράμματα</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>Προγράμματα εκτός ορίου αναφοράς.</translation></message>
+    <message><source>Unresolved</source><translation>Άγνωστο</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>Κίνηση χωρίς αξιόπιστο όνομα προγράμματος.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · Παρατήρηση: %3 από %4 ημέρες (%5) · Λήψη %6</translation></message>
+    <message><source>No traffic recorded. </source><translation>Δεν καταγράφηκε κίνηση. </translation></message>
+    <message><source>Incomplete data. </source><translation>Ελλιπή δεδομένα. </translation></message>
+    <message><source>History storage error. </source><translation>Σφάλμα αποθήκευσης ιστορικού. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>Σε σχέση με το ορατό μέγιστο. Κλικ για σύνολο.</translation></message>
+    <message><source>Nothing found</source><translation>Χωρίς αποτελέσματα</translation></message>
 </context>
 </TS>

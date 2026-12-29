@@ -1130,6 +1130,10 @@
         <source>Failed to save address book</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Unconfirmed</source><translation>לא אומת</translation></message>
+    <message><source>Checked at %1</source><translation>נבדק ב־%1</translation></message>
+    <message><source>Last result: %1 (%2)</source><translation>תוצאה אחרונה: %1 (%2)</translation></message>
+    <message><source>Could not verify the status through the router.</source><translation>לא ניתן לאמת מצב דרך הנתב.</translation></message>
 </context>
 <context>
     <name>console::ComputerDialog</name>
@@ -1614,5 +1618,115 @@
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ProgramPanel</name>
+    <message><source>Address book</source><translation>כל פנקס הכתובות</translation></message>
+    <message><source>Unsaved changes</source><translation>שינויים שלא הוחלו</translation></message>
+    <message><source>Traffic: %1. This does not confirm a session.</source><translation>תעבורה: %1. אינה מאשרת חיבור.</translation></message>
+    <message><source>Confirmations</source><translation>אישורים</translation></message>
+    <message><source>Unconfirmed only</source><translation>ללא אישור בלבד</translation></message>
+    <message><source>Computer</source><translation>מחשב</translation></message>
+    <message><source>Group</source><translation>קבוצה</translation></message>
+    <message><source>Status</source><translation>מצב</translation></message>
+    <message><source>Saved: %1/%2   Pending: %3</source><translation>נשמר: %1/%2   בהמתנה: %3</translation></message>
+    <message><source>No list sent</source><translation>לא נשלחה רשימה</translation></message>
+    <message><source>No SHA-256</source><translation>ללא SHA-256</translation></message>
+    <message><source>   Selected: %1</source><translation>   נבחרו: %1</translation></message>
+    <message><source>Conflicting names: </source><translation>שמות סותרים: </translation></message>
+    <message><source>All versions</source><translation>כל הגרסאות</translation></message>
+    <message><source>Applications</source><translation>יישומים</translation></message>
+    <message><source>Remote tools</source><translation>גישה מרחוק</translation></message>
+    <message><source>Windows / background</source><translation>Windows / רקע</translation></message>
+    <message><source>Selected</source><translation>נבחרו</translation></message>
+    <message><source>All</source><translation>הכול</translation></message>
+    <message><source>Computer, EXE, path, PID or SHA-256</source><translation>מחשב, EXE, נתיב, PID או SHA-256</translation></message>
+    <message><source>Copy SHA-256</source><translation>העתקת SHA-256</translation></message>
+    <message><source>Refresh</source><translation>רענון</translation></message>
+    <message><source>Application / computer</source><translation>יישום / מחשב</translation></message>
+    <message><source>PCs / PID</source><translation>מחשבים / PID</translation></message>
+    <message><source>Received</source><translation>התקבל</translation></message>
+    <message><source>Sent</source><translation>נשלח</translation></message>
+    <message><source>Version / SHA-256 / executable path</source><translation>גרסה / SHA-256 / נתיב קובץ ההפעלה</translation></message>
+    <message><source>Select a build with a SHA-256 hash.</source><translation>יש לבחור גרסה עם SHA-256.</translation></message>
+    <message><source>No application traffic recorded in this range.</source><translation>לא נרשמה תעבורת יישומים בטווח זה.</translation></message>
+    <message><source>Application traffic, 5 s bins. Not proof of a remote session. Partial minutes are estimates.</source><translation>תעבורה במקטעי 5 שניות. אינה מוכיחה חיבור מרחוק. דקות חלקיות הן אומדן.</translation></message>
+    <message><source>   Partial data</source><translation>   נתונים חלקיים</translation></message>
+    <message><source>Network applications</source><translation>יישומי רשת</translation></message>
+    <message><source>Application tracks</source><translation>רצועות יישומים</translation></message>
+    <message><source>Record on all PCs</source><translation>רישום בכל המחשבים</translation></message>
+    <message><source>All PCs in this address book, including offline PCs when they reconnect. Select an application for all versions or a SHA-256 for one build. Clear all to stop recording.</source><translation>כל המחשבים בפנקס הכתובות, גם מנותקים כשיתחברו. יישום לכל הגרסאות או SHA-256 לגרסה אחת. לעצירה יש לנקות את הבחירה.</translation></message>
+    <message><source>Could not save the recording rule.</source><translation>שמירת הכלל נכשלה.</translation></message>
+    <message><source>Earlier</source><translation>בעבר</translation></message>
+    <message><source>Limit: 48 application names and 48 individual builds.</source><translation>מגבלה: 48 שמות ו־48 גרסאות.</translation></message>
+    <message><source>Totals since collection started. Names are hints, not verified signatures.</source><translation>סיכום מתחילת האיסוף. שמות הם רמזים ולא חתימות מאומתות.</translation></message>
+    <message><source>No recent reply</source><translation>אין מענה עדכני</translation></message>
+    <message><source>No confirmation or older Host</source><translation>אין אישור או Host ישן</translation></message>
+    <message><source>Off on Host</source><translation>כבוי ב־Host</translation></message>
+    <message><source>Saved on Host</source><translation>נשמר ב־Host</translation></message>
+    <message><source>Not confirmed</source><translation>לא אושר</translation></message>
+    <message><source>Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7</source><translation>קטלוג: %1/%2 מחשבים   כבוי: %3   חלקי: %4   בהמתנה: %5   נשמר: %6   לא עדכני: %7</translation></message>
+</context>
+<context>
+    <name>console::MonitoringWidget</name>
+    <message><source>Application traffic</source><translation>תעבורת יישומים</translation></message>
+</context>
+<context>
+    <name>LiveNetwork</name>
+    <message><source>Unresolved</source><translation>לא מזוהה</translation></message>
+    <message><source>Average over %1 s</source><translation>ממוצע במשך %1 שניות</translation></message>
+    <message><source>Last %1 s</source><translation>%1 שניות אחרונות</translation></message>
+    <message><source>* Incomplete traffic sample.</source><translation>* דגימה חלקית.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>קטלוג כבוי ב־Host.</translation></message>
+    <message><source>Most traffic: </source><translation>מרב התעבורה: </translation></message>
+    <message><source>Top receiver: </source><translation>מרב הקבלה: </translation></message>
+    <message><source>Top sender: </source><translation>מרב השליחה: </translation></message>
+    <message><source>Some traffic has no PID.</source><translation>חלק מהתעבורה ללא PID.</translation></message>
+    <message><source>System traffic may include SMB. The originating application is unknown.</source><translation>ייתכן SMB בתעבורת המערכת. היישום לא ידוע.</translation></message>
+    <message><source>Host has no directional breakdown.</source><translation>אין חלוקה לכיוונים ב־Host.</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>רשתות משנה פרטיות אחרות. VPN מקומי עשוי להציג רק את המנהרה.</translation></message>
+</context>
+<context>
+    <name>UsagePanel</name>
+    <message><source>All programs</source><translation>כל התוכניות</translation></message>
+    <message><source>Matching programs</source><translation>תוכניות מתאימות</translation></message>
+    <message><source>Last 5 minutes</source><translation>5 דקות אחרונות</translation></message>
+    <message><source>Observed: %1 s · 5 s samples · Received at %2</source><translation>נמדדו: %1 שניות · כל 5 שניות · התקבל ב־%2</translation></message>
+    <message><source>Average while observed: %1</source><translation>ממוצע במדידה: %1</translation></message>
+    <message><source>Today</source><translation>היום</translation></message>
+    <message><source>7 days</source><translation>7 ימים</translation></message>
+    <message><source>30 days</source><translation>30 ימים</translation></message>
+    <message><source>Calendar days including today, in the computer's local time.</source><translation>ימים קלנדריים כולל היום לפי שעון המחשב.</translation></message>
+    <message><source>Refresh</source><translation>רענון</translation></message>
+    <message><source>Find program</source><translation>חיפוש תוכנית</translation></message>
+    <message><source>↓ Received</source><translation>↓ התקבל</translation></message>
+    <message><source>↑ Sent</source><translation>↑ נשלח</translation></message>
+    <message><source>Program</source><translation>תוכנית</translation></message>
+    <message><source>Comparison</source><translation>השוואה</translation></message>
+    <message><source>Total</source><translation>סך הכול</translation></message>
+    <message><source>Total ↓</source><translation>סך הכול ↓</translation></message>
+    <message><source>Total ↑</source><translation>סך הכול ↑</translation></message>
+    <message><source>Other ↓</source><translation>אחר ↓</translation></message>
+    <message><source>Other ↑</source><translation>אחר ↑</translation></message>
+    <message><source>Other private subnets. A locally terminated VPN may show only tunnel traffic.</source><translation>רשתות משנה פרטיות אחרות. VPN מקומי עשוי להציג רק את המנהרה.</translation></message>
+    <message><source>Click to rank and compare programs by this column.</source><translation>לחיצה למיון ולהשוואה לפי עמודה זו.</translation></message>
+    <message><source>Select a computer</source><translation>בחירת מחשב</translation></message>
+    <message><source>Loading…</source><translation>בטעינה…</translation></message>
+    <message><source>Access denied</source><translation>הגישה נדחתה</translation></message>
+    <message><source>Report unavailable</source><translation>הדוח לא זמין</translation></message>
+    <message><source>Host does not support this report.</source><translation>Host אינו תומך בדוח.</translation></message>
+    <message><source>Application catalog disabled on Host.</source><translation>קטלוג כבוי ב־Host.</translation></message>
+    <message><source>Windows system traffic, including possible SMB transfers.</source><translation>תעבורת Windows, כולל SMB אפשרי.</translation></message>
+    <message><source>All instances with this executable name.</source><translation>כל המופעים בשם קובץ זה.</translation></message>
+    <message><source>Other programs</source><translation>תוכניות אחרות</translation></message>
+    <message><source>Programs outside the size limit of this report.</source><translation>תוכניות מעבר למגבלת הדוח.</translation></message>
+    <message><source>Unresolved</source><translation>לא מזוהה</translation></message>
+    <message><source>Traffic without a reliable program name.</source><translation>תעבורה ללא שם תוכנית מהימן.</translation></message>
+    <message><source>%1 – %2  ·  Observed: %3 of %4 days (%5)  ·  Received at %6</source><translation>%1 – %2 · נמדדו %3 מתוך %4 ימים (%5) · התקבל ב־%6</translation></message>
+    <message><source>No traffic recorded. </source><translation>לא נרשמה תעבורה. </translation></message>
+    <message><source>Incomplete data. </source><translation>נתונים חלקיים. </translation></message>
+    <message><source>History storage error. </source><translation>שגיאת שמירת היסטוריה. </translation></message>
+    <message><source>Relative to the largest visible value. Click here for total traffic.</source><translation>ביחס למרב המוצג. לחיצה לסך התעבורה.</translation></message>
+    <message><source>Nothing found</source><translation>אין תוצאות</translation></message>
 </context>
 </TS>
