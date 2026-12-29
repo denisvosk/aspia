@@ -29,10 +29,20 @@
 #include <asio/ip/tcp.hpp>
 #include <asio/high_resolution_timer.hpp>
 
+#include <atomic>
+#include <memory>
 #include <queue>
 #include <string>
 
 namespace base {
+
+// Optional aggregate for a group of short-lived channels. Publish only at
+// teardown: no observer calls or atomic operations on the packet path.
+struct TransferTotals
+{
+    std::atomic<uint64_t> rx{0};
+    std::atomic<uint64_t> tx{0};
+};
 
 class TcpChannelProxy;
 class Location;
@@ -63,6 +73,7 @@ public:
     // Sets an instance of the class to receive connection status notifications or new messages.
     // You can change this in the process.
     void setListener(Listener* listener);
+    void setTransferTotals(const std::shared_ptr<TransferTotals>& totals) { totals_ = totals; }
 
     // Sets an instance of a class to encrypt and decrypt messages.
     // By default, a fake cryptographer is created that only copies the original message.
@@ -218,6 +229,7 @@ private:
     ByteArray keep_alive_counter_;
     TimePoint keep_alive_timestamp_;
 
+    std::shared_ptr<TransferTotals> totals_;
     Listener* listener_ = nullptr;
     bool connected_ = false;
     bool paused_ = true;

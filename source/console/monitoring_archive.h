@@ -11,6 +11,8 @@
 #include <functional>
 #include <memory>
 #include <thread>
+namespace base { struct TransferTotals; }
+namespace client { struct RouterConfig; }
 namespace console {
 namespace monitoring_archive_detail {
 // Scope names are opaque digests. A generation change makes older pages in the
@@ -48,7 +50,12 @@ public:
     ~MonitoringArchive();
     bool append(QString scope,proto::system_info::MonitoringReport report,qint64 from);
     bool revoke(const QString& scope);
+    quint64 diskBytes() const;
+    void checkReader(const client::RouterConfig&,const std::shared_ptr<base::TransferTotals>&,Ready);
+    void cancelCheck();
 private:
+    struct Reader;
+    std::shared_ptr<Reader> reader_;
     struct State;
     std::shared_ptr<State> state_;
     std::thread worker_;

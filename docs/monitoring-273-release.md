@@ -39,9 +39,14 @@ Host revalidates it through its authenticated Router channel before collection a
 before delivery. Disabling/demoting/deleting the Router account invalidates access.
 A claimed Client role or a Host administrator password alone does not grant access.
 The extra per-Host-account diagnostic permission checkbox has been removed.
-Saved Console history and inventory are scoped to the Router account and remain hidden
-until a fresh authorized response. Revocation clears the active scope; monitoring
-archive generations prevent old pages from reappearing after restart. Windows caches
+Saved Console history and inventory are scoped to the Router account. Inventory
+still needs its own fresh authorization. Statistics can also open saved timeline
+pages for an unreachable PC after a fresh Router administrator login for the
+matching address book group. This only unlocks previously received local data;
+it does not authorize Host requests or provide current readings. Direct targets
+and a cold start with both Host and Router unavailable still require verification.
+An explicit monitoring denial clears that scope; archive generations prevent
+revoked pages from reappearing after restart. Windows caches
 use DPAPI. Legacy plaintext inventory caches are not imported; their files are retained
 because that format does not identify an account owner. Previously exported reports
 cannot be recalled. Protect the Windows profile and address book.
@@ -339,6 +344,29 @@ two Hosts concurrently in a Console, with per-Host/request bounds. Large backfil
 continue in later sweeps instead of monopolizing all network connections. The
 archive is capped across Hosts, so older local history can rotate out before 35 days.
 Router and Relay do not store this monitoring history.
+
+### Checking saved history and polling costs
+
+- Console stores compressed, protected pages under its local application data
+  directory in `monitor-history`. Limit: **35 days / 128 MiB shared by all PCs**.
+  The Archive label and the last saved record time distinguish saved points from
+  current readings. Missing records are never interpreted as zero activity.
+- After a Console restart or a break in connectivity, refresh continues from
+  the saved position. Widening Day to Week or Month fetches missing older data
+  and updates. Older Hosts can resend the overlap; Console merges by sequence.
+  A replaced journal or gaps can require resynchronization. Program usage
+  summaries are separate, on-demand requests to the selected Host.
+- Statistics flags **100 MiB** separately for the local archive and selected Host.
+  This is a notice, not an eviction trigger. Host log JSON includes
+  `monitoring_storage` with total file bytes, history including tracks, daily
+  totals, retained timestamps and retained frames from the last 24 hours.
+  Check `partial_24h` before interpreting that figure. It is not disk I/O or
+  network traffic. Per-application day totals have 30 rotating slots.
+- Hover over the Statistics source/status or Computers network summary to check
+  polling bytes. The counter covers closed Aspia monitoring connections including
+  authentication, not packet headers, retransmissions or other Console tools.
+  When Statistics refreshes at least as often, its current counters also serve
+  Computers. Faster live polling still works independently.
 
 ## Technical logs (Windows)
 

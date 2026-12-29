@@ -44,6 +44,7 @@ public:
     void setPassword(std::u16string_view password);
 
     void setAutoReconnect(bool enable);
+    void setTransferTotals(const std::shared_ptr<base::TransferTotals>& totals) { totals_ = totals; }
     bool isAutoReconnect() const;
 
     void connectToRouter(std::u16string_view address, uint16_t port);
@@ -71,6 +72,7 @@ private:
     std::shared_ptr<base::TaskRunner> io_task_runner_;
     std::unique_ptr<base::WaitableTimer> timeout_timer_;
     std::unique_ptr<base::WaitableTimer> reconnect_timer_;
+    std::shared_ptr<base::TransferTotals> totals_;
     std::unique_ptr<base::TcpChannel> channel_;
     std::unique_ptr<base::ClientAuthenticator> authenticator_;
     std::shared_ptr<RouterWindowProxy> window_proxy_;

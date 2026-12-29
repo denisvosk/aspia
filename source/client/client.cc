@@ -96,7 +96,7 @@ void Client::start()
         }
 
         status_window_proxy_->onRouterConnecting();
-        router_controller_->connectTo(base::stringToHostId(config.address_or_id), reconnecting, this);
+        router_controller_->connectTo(base::stringToHostId(config.address_or_id), reconnecting, this, totals_);
     }
     else
     {
@@ -110,6 +110,7 @@ void Client::start()
 
         // Create a network channel for messaging.
         channel_ = std::make_unique<base::TcpChannel>();
+        channel_->setTransferTotals(totals_);
 
         // Set the listener for the network channel.
         channel_->setListener(this);
@@ -355,6 +356,7 @@ void Client::onHostConnected(std::unique_ptr<base::TcpChannel> channel)
     DCHECK(channel);
 
     channel_ = std::move(channel);
+    channel_->setTransferTotals(totals_);
     channel_->setListener(this);
 
     startAuthentication();

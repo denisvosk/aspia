@@ -23,7 +23,7 @@ struct Call {
 };
 QVector<Call> calls;
 bool defer_archive = false;
-console::MonitoringArchive::Ready archive_ready;
+console::MonitoringArchive::Ready archive_ready,reader_check;
 console::MonitoringArchive::Restore archive_restore;
 QSet<QString> revoked_scopes;
 QString scopeFor(const console::InventoryTarget& t) {
@@ -51,8 +51,8 @@ console::InventoryTarget target() {
     result.name = QStringLiteral("Computer"); result.address = QStringLiteral("1"); return result;
 }
 class MonitoringControllerTest : public testing::Test {
-    void SetUp() override { calls.clear(); defer_archive = false; archive_ready = {}; archive_restore = {}; revoked_scopes.clear(); }
-    void TearDown() override { calls.clear(); archive_ready = {}; archive_restore = {}; }
+    void SetUp() override { calls.clear(); defer_archive = false; archive_ready = {}; archive_restore = {}; reader_check = {}; revoked_scopes.clear(); }
+    void TearDown() override { calls.clear(); archive_ready = {}; archive_restore = {}; reader_check = {}; }
 };
 }
 
@@ -65,6 +65,11 @@ MonitoringArchive::MonitoringArchive(Restore restore, Ready ready) {
     if (defer_archive) archive_ready = std::move(ready); else ready(false);
 }
 MonitoringArchive::~MonitoringArchive() = default;
+void MonitoringArchive::checkReader(const client::RouterConfig&,const std::shared_ptr<base::TransferTotals>&,Ready ready){
+    reader_check=std::move(ready);
+}
+void MonitoringArchive::cancelCheck(){reader_check={};}
+quint64 MonitoringArchive::diskBytes() const { return 0; }
 bool MonitoringArchive::append(QString, Report report, qint64) {
     EXPECT_FALSE(report.has_live_network());
     EXPECT_FALSE(report.has_program_usage());
@@ -72,7 +77,7 @@ bool MonitoringArchive::append(QString, Report report, qint64) {
 }
 bool MonitoringArchive::revoke(const QString& scope) {revoked_scopes.insert(scope);return true;}
 MonitoringRequest::MonitoringRequest(const client::Config&, const proto::system_info::MonitoringRequest& query,
-    Callback callback, QObject* parent) : QObject(parent), request_(query), callback_(std::move(callback)) {}
+    Callback callback, QObject* parent, const std::shared_ptr<base::TransferTotals>&) : QObject(parent), request_(query), callback_(std::move(callback)) {}
 MonitoringRequest::~MonitoringRequest() = default;
 void MonitoringRequest::begin() { calls.push_back({this, request_, callback_}); }
 void MonitoringRequest::readNext(const proto::system_info::MonitoringRequest& query) { request_ = query; begin(); }
@@ -298,19 +303,109 @@ TEST_F(MonitoringControllerTest, OldRetryCannotJoinRestartedStatisticsCycle) {
     calls[1].callback(response(200), QString()); late(response(999), QString()); settle(1150);
     EXPECT_EQ(calls.size(), 2); EXPECT_EQ(controller.latest(target().key).current().time_utc(), 200);
 }
-TEST_F(MonitoringControllerTest, ContinuousLivePollingDoesNotStarveHistory) {
+TEST_F(MonitoringControllerTest, EqualTimersUseHistoryForBothViews) {
     MonitoringController controller; controller.setTargets({target()});
     controller.setIntervalSeconds(1); controller.setHistoryIntervalSeconds(1);
     controller.setEnabled(true); controller.setHistoryEnabled(true);
     ASSERT_EQ(calls.size(), 1); EXPECT_FALSE(calls[0].query.history());
-    settle(1100); // Both one-second timers request another sweep while live is busy.
+    settle(1100); // History becomes due while the initial live request is outstanding.
     ASSERT_EQ(calls.size(), 1);
     calls[0].callback(response(), QString()); settle(200);
     ASSERT_EQ(calls.size(), 2); EXPECT_TRUE(calls[1].query.history());
-    settle(1100); // Both queues remain continuously busy while history is in flight.
+    settle(1100); // Another interval expires before the history response.
     ASSERT_EQ(calls.size(), 2);
     calls[1].callback(response(), QString()); settle(200);
-    ASSERT_EQ(calls.size(), 3); EXPECT_FALSE(calls[2].query.history());
+    ASSERT_EQ(calls.size(), 3); EXPECT_TRUE(calls[2].query.history());
+    EXPECT_TRUE(calls[2].query.want_live_network());
+    EXPECT_EQ(calls[2].query.after_seq(),1u);
+    calls[2].callback(response(), QString()); settle(200);
+    EXPECT_EQ(calls.size(),3); // no extra live pass queued behind the history pass
+}
+TEST_F(MonitoringControllerTest, FasterLiveTimerResumesWithoutReplayingHistory) {
+    MonitoringController controller;controller.setTargets({target()});
+    controller.setEnabled(true);
+    ASSERT_EQ(calls.size(),1);
+    calls[0].callback(response(),QString());
+    controller.setHistoryEnabled(true);
+    ASSERT_EQ(calls.size(),2);
+    calls[1].callback(response(),QString());
+    controller.setIntervalSeconds(1);settle(1200);
+    ASSERT_EQ(calls.size(),3);
+    const auto& query=calls[2].query;
+    EXPECT_TRUE(query.want_live_network());
+    EXPECT_FALSE(query.history());EXPECT_FALSE(query.want_tracks());
+    EXPECT_TRUE(query.journal_id().empty());EXPECT_EQ(query.after_seq(),0u);
+    EXPECT_EQ(query.limit(),0u);EXPECT_EQ(query.from_utc(),0);
+    EXPECT_FALSE(controller.pollTraffic().isEmpty());
+    controller.stop();controller.setTargets({});
+    EXPECT_TRUE(controller.pollTraffic().isEmpty());
+}
+static InventoryTarget offlineTarget(){
+    auto t=target();t.host_id=1;t.config.username=u"host";
+    auto& router=t.config.router_config.emplace();
+    router.address=u"router";router.port=8060;router.username=u"admin";router.password=u"test";
+    return t;
+}
+TEST_F(MonitoringControllerTest, OfflineArchiveOpensOnlyAfterRouterAdminLoginAndNeverFeedsCurrentCounters){
+    defer_archive=true;
+    MonitoringController controller;auto t=offlineTarget();
+    controller.setTargets({t});controller.setHistoryEnabled(true);
+    archive_restore(scopeFor(t),savedHistory(),QDateTime::currentSecsSinceEpoch()-3*86400);
+    archive_ready(true);ASSERT_EQ(calls.size(),1);
+    EXPECT_EQ(calls[0].query.after_seq(),1u);
+    EXPECT_LT(calls[0].query.from_utc(),QDateTime::currentSecsSinceEpoch()-2*86400);
+    calls[0].callback(Report(),QStringLiteral("Offline"));
+    EXPECT_TRUE(controller.points(t.key).isEmpty());
+    ASSERT_TRUE(bool(reader_check));auto late=reader_check;late(true);
+    EXPECT_TRUE(controller.archiveOnly(t.key));
+    EXPECT_EQ(controller.points(t.key).size(),1);
+    EXPECT_FALSE(controller.latest(t.key).has_current());EXPECT_LT(controller.liveAgeSeconds(t.key),0);
+    controller.refresh(true);ASSERT_EQ(calls.size(),2);
+    Report denied;denied.set_status(Report::ACCESS_DENIED);calls[1].callback(denied,QString());
+    late(true);
+    EXPECT_TRUE(controller.points(t.key).isEmpty());EXPECT_FALSE(controller.historyReceived(t.key));
+}
+TEST_F(MonitoringControllerTest, ArchiveCheckDoesNotQueueBehindLivePolling){
+    defer_archive=true;
+    MonitoringController controller;const auto t=offlineTarget();
+    controller.setTargets({t});controller.setEnabled(true);
+    archive_restore(scopeFor(t),savedHistory(),QDateTime::currentSecsSinceEpoch()-86400);
+    archive_ready(true);ASSERT_EQ(calls.size(),1);
+    ASSERT_FALSE(calls[0].query.history());ASSERT_FALSE(bool(reader_check));
+    controller.setHistoryEnabled(true);
+    ASSERT_TRUE(bool(reader_check));reader_check(true);
+    EXPECT_TRUE(controller.archiveOnly(t.key));
+    EXPECT_EQ(controller.points(t.key).size(),1);
+    EXPECT_EQ(calls.size(),1);
+}
+TEST_F(MonitoringControllerTest, DelayedArchiveLoginCannotCrossCredentialChange){
+    defer_archive=true;
+    MonitoringController controller;auto t=offlineTarget();
+    controller.setTargets({t});controller.setHistoryEnabled(true);
+    archive_restore(scopeFor(t),savedHistory(),QDateTime::currentSecsSinceEpoch()-86400);
+    archive_ready(true);ASSERT_TRUE(bool(reader_check));auto late=reader_check;
+    t.config.password=u"changed";controller.setTargets({t});late(true);
+    EXPECT_TRUE(controller.points(t.key).isEmpty());EXPECT_FALSE(controller.archiveOnly(t.key));
+}
+TEST_F(MonitoringControllerTest, WidenAfterRestartSkipsKnownTailAndContinuesInterruptedBackfill){
+    defer_archive=true;
+    const auto now=QDateTime::currentSecsSinceEpoch();
+    const auto t=target();MonitoringController controller;controller.setTargets({t});
+    controller.setHistoryFrom(now-7*86400);controller.setHistoryEnabled(true);
+    auto tail=savedHistory();tail.mutable_records(0)->set_seq(300);tail.set_next_seq(300);
+    archive_restore(scopeFor(t),tail,now-86400);
+    auto older=savedHistory();older.mutable_records(0)->set_seq(2);older.set_next_seq(2);older.set_more(true);
+    archive_restore(scopeFor(t),older,now-7*86400);
+    archive_ready(true);ASSERT_EQ(calls.size(),1);
+    EXPECT_EQ(calls[0].query.after_seq(),2u);
+    EXPECT_EQ(calls[0].query.cached_first_seq(),300u);
+    EXPECT_EQ(calls[0].query.cached_last_seq(),300u);
+    auto more=savedHistory();more.mutable_records(0)->set_seq(3);more.set_next_seq(300);
+    calls[0].callback(more,{});
+    EXPECT_EQ(controller.points(t.key).size(),3);
+    controller.refresh(true);ASSERT_EQ(calls.size(),2);
+    EXPECT_EQ(calls[1].query.after_seq(),300u);
+    EXPECT_EQ(calls[1].query.cached_last_seq(),0u);
 }
 TEST_F(MonitoringControllerTest, RestoredHistoryNeedsFreshPermissionEvenAfterTimeout) {
     defer_archive=true;MonitoringController controller;const auto t=target();controller.setTargets({t});controller.setHistoryEnabled(true);

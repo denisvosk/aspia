@@ -61,6 +61,7 @@ private:
     QPointer<QWidget> controls_;
     QPointer<QComboBox> period_,zoom_;
     QPointer<QLabel> status_;
+    quint64 archive_mib_=0;
     QPointer<QPushButton> polling_button_;
     QPointer<QSpinBox> polling_interval_;
     QVector<InventoryTarget> targets_;

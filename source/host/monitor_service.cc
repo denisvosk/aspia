@@ -261,6 +261,10 @@ void MonitorService::recordRemote(const proto::SessionAuditRecord& source,uint32
 void MonitorService::run(){
 #if defined(OS_WIN)
     SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+    constexpr quint64 folder_budget=common::MonitorJournal::kBudgetBytes;
+    // Leave room between journal writes for 30 x 64 KiB usage slots, a
+    // temporary replacement slot, the watch selection and its replacement.
+    constexpr quint64 writer_reserve=2ULL*1024*1024;
     std::filesystem::path folder,program_data;
     std::unique_ptr<common::MonitorJournal> journal;
     struct Guards {
@@ -288,7 +292,8 @@ void MonitorService::run(){
             guards.clear();return;
         }
         guards.values.push_back(directory);
-        journal=std::make_unique<common::MonitorJournal>(QString::fromStdWString(folder.wstring()),protect,unprotect);
+        journal=std::make_unique<common::MonitorJournal>(QString::fromStdWString(folder.wstring()),protect,unprotect,
+            folder_budget,mc::kHostRetentionDays,writer_reserve);
         if(!journal->open()) {
             storage_note=QStringLiteral("history.journal");journal.reset();
             LOG(LS_ERROR)<<"Monitoring journal could not be opened";return;
@@ -375,6 +380,8 @@ void MonitorService::run(){
             // Sleep/provider stall creates a visible gap, not hours of fabricated observations.
             const bool stalled=elapsed>7500;
             if(stalled){minute.Clear();sample_slots=0;cpu_count=0;cpu_sum=0;counters={};}
+            const auto calendar_day=traffic::UsageStorage::date(timeline.at(GetTickCount64()));
+            usage.expire(calendar_day);
             current=sampleNative(counters,stalled?0:uint32_t(std::clamp<int64_t>(elapsed,0,7500)));
             // Place observations by elapsed time, not number of callbacks. A delayed
             // worker must leave missing slots rather than shift a whole minute's input.
@@ -521,6 +528,27 @@ void MonitorService::run(){
                 *report.mutable_current()=std::move(latest);
                 report.set_meter_host_version(QString::fromStdU16String(
                     base::Version::kCurrentFullVersion.toString(4)).toStdString());
+                // Copy the last budget check from the journal writer; no
+                // directory walk, extra RPC or storage fields on live polls.
+                if(journal){
+                    const auto disk=journal->diskUsage();
+                    if(disk.valid){
+                        auto* storage=report.mutable_storage();
+                        storage->set_total_bytes(disk.total);
+                        storage->set_history_bytes(disk.history);
+                        storage->set_daily_bytes(disk.daily);
+                        storage->set_history_days(mc::kHostRetentionDays);
+                        storage->set_daily_days(traffic::UsageDay::kDays);
+                        storage->set_budget_bytes(folder_budget);
+                        storage->set_cleanup_issue(usage.cleanupIssue());
+                        storage->set_attention_bytes(common::MonitorJournal::kAttentionBytes);
+                        const auto window=journal->historyWindow(timeline.at(GetTickCount64()));
+                        storage->set_oldest_utc(window.oldest);
+                        storage->set_newest_utc(window.newest);
+                        storage->set_history_24h_bytes(window.day_bytes);
+                        storage->set_partial_24h(window.incomplete || storage_failed);
+                    }
+                }
                 report.set_meter_storage_ok(journal && journal->healthy() && !storage_failed);
                 report.set_gap(!report.meter_storage_ok());
                 for(const auto& item:meter_samples)*report.add_meter_samples()=item;
@@ -582,16 +610,22 @@ void MonitorService::run(){
             if(storage_failed){report.set_gap(true);report.set_note("Some local history could not be written; gaps are not inactivity");}
             if(!storage_note.isEmpty())report.set_note(storage_note.toStdString());
             if(journal){
+                const auto disk=journal->diskUsage();
+                if(disk.valid && disk.total>=common::MonitorJournal::kAttentionBytes)
+                    report.set_storage_attention_bytes(disk.total);
                 report.set_run_after_seq(run_after);
                 report.set_journal_id(journal->identity().toStdString());report.set_oldest_seq(journal->oldest());
                 if(query.request.history()){
                     auto after=query.request.after_seq();
-                    if(query.request.journal_id()!=report.journal_id() || after>journal->newest()){report.set_gap(report.gap()||after!=0);after=0;}
+                    const bool same=query.request.journal_id()==report.journal_id() && after<=journal->newest();
+                    if(!same){report.set_gap(report.gap()||after!=0);after=0;}
                     const qint64 now=timeline.at(GetTickCount64());
                     const qint64 from=std::max<qint64>(query.request.from_utc(),now-mc::kRetention);
                     const qint64 window=std::min<qint64>(query.request.lookback_seconds(),mc::kRetention);
                     auto page=journal->read(after,from,std::clamp<unsigned>(query.request.limit(),1,256),
-                                            report.has_catalog()?160*1024:224*1024,run_after,window ? now-window : 0);
+                                            report.has_catalog()?160*1024:224*1024,run_after,window ? now-window : 0,
+                                            same?query.request.cached_first_seq():0,
+                                            same?query.request.cached_last_seq():0);
                     report.set_next_seq(page.next);report.set_more(page.more);report.set_gap(report.gap()||page.gap);
                     for(auto& item:page.records){Record r;if(!r.ParseFromArray(item.payload.constData(),item.payload.size())){report.set_gap(true);continue;}r.set_seq(item.seq);r.set_time_utc(item.utc);if(r.has_sample()){
                             auto* sample=r.mutable_sample();
@@ -665,6 +699,19 @@ int runMonitoringSelfTest() {
                 return fail(19,"per-application day rollover and restart");
             if(reader.summarize(2458001,1).apps_size() || reader.summarize(2458030,30).apps_size())
                 return fail(20,"expired usage leaked into another day");
+            reader.flush();
+            const auto first=directory+QStringLiteral("/usage-%1.dat").arg(2458000%traffic::UsageDay::kDays);
+            const auto second=directory+QStringLiteral("/usage-%1.dat").arg(2458001%traffic::UsageDay::kDays);
+            traffic::UsageStorage paused(protect,unprotect);
+            paused.setDirectory(directory);
+            paused.expire(2458029);
+            if(!QFileInfo::exists(first))return fail(21,"premature daily expiry");
+            paused.expire(2458030);
+            if(paused.cleanupIssue() || QFileInfo::exists(first) || !QFileInfo::exists(second))
+                return fail(22,"expire only the obsolete usage slot");
+            paused.expire(2458095);
+            if(paused.cleanupIssue() || QFileInfo::exists(second))
+                return fail(23,"prune after suspended collection");
         }
         {
             common::MonitorJournal protected_journal(QString::fromStdWString(pinned_path.wstring()),protect,unprotect);

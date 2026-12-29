@@ -50,6 +50,8 @@ public:
     };
 
     void start(const proto::ConnectionOffer& offer, Delegate* delegate);
+    // After connectionReady, both writes have completed before TcpChannel takes the socket.
+    size_t handshakeSize() const { return sizeof(message_size_) + message_.size(); }
     bool isFinished() const { return is_finished_; }
     const proto::ConnectionOffer& connectionOffer() const { return connection_offer_; }
 

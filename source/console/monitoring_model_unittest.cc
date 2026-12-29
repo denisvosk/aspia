@@ -119,9 +119,17 @@ TEST(MonitoringModel, MeterLogBoundsAndRedactsBothResolutions) {
     }
     auto* old=report.add_records();old->set_time_utc(current->time_utc()-12000);
     *old->mutable_sample()=*current;
+    EXPECT_FALSE(trafficLogJson(report).contains("monitoring_storage"));
+    report.mutable_storage()->set_history_bytes(1400000);
+    report.mutable_storage()->set_daily_bytes(400);
+    report.mutable_storage()->set_total_bytes(1400500);
     const auto raw=trafficLogJson(report);
     EXPECT_FALSE(raw.contains("secret"));
     const auto json=QJsonDocument::fromJson(raw).object();
+    const auto storage=json["monitoring_storage"].toObject();
+    EXPECT_EQ(storage["history_with_tracks_bytes"].toInt(),1400000);
+    EXPECT_EQ(storage["daily_app_bytes"].toInt(),400);
+    EXPECT_EQ(storage["total_bytes"].toInt(),1400500);
     EXPECT_EQ(json["meter_samples"].toArray().size(),360);
     EXPECT_TRUE(json["minute_samples"].toArray().isEmpty());
     const auto now=json["current"].toObject();

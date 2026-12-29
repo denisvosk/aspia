@@ -42,8 +42,10 @@ RouterController::~RouterController()
 }
 
 //--------------------------------------------------------------------------------------------------
-void RouterController::connectTo(base::HostId host_id, bool wait_for_host, Delegate* delegate)
+void RouterController::connectTo(base::HostId host_id, bool wait_for_host, Delegate* delegate,
+                                 const std::shared_ptr<base::TransferTotals>& totals)
 {
+    totals_ = totals;
     host_id_ = host_id;
     wait_for_host_ = wait_for_host;
     delegate_ = delegate;
@@ -55,6 +57,7 @@ void RouterController::connectTo(base::HostId host_id, bool wait_for_host, Deleg
                  << wait_for_host_ << ")";
 
     channel_ = std::make_unique<base::TcpChannel>();
+    channel_->setTransferTotals(totals_);
     channel_->setListener(this);
     channel_->connect(router_config_.address, router_config_.port);
 }
@@ -252,6 +255,8 @@ void RouterController::onTcpMessageWritten(
 void RouterController::onRelayConnectionReady(std::unique_ptr<base::TcpChannel> channel)
 {
     LOG(LS_INFO) << "Relay connection ready";
+    if (totals_ && relay_peer_)
+        totals_->tx.fetch_add(relay_peer_->handshakeSize(), std::memory_order_relaxed);
 
     if (delegate_)
         delegate_->onHostConnected(std::move(channel));

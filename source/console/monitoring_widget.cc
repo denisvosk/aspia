@@ -282,7 +282,17 @@ protected:
             const int name_width=edges_[1]-34;
             computerPresenceIcon(online_.value(target.key,target.online_state)).paint(&painter,
                 QRect(7,y+(row_height_-kComputerIconSize)/2,kComputerIconSize,kComputerIconSize));
-            painter.drawText(QRect(29,y,name_width,row_height_),Qt::AlignVCenter,painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width));
+            const bool saved=controller_->archiveOnly(target.key);
+            const auto badge=saved?MonitoringWidget::tr("Archive"):QString();
+            const int badgeWidth=saved?std::min(name_width/2,painter.fontMetrics().horizontalAdvance(badge)+10):0;
+            painter.drawText(QRect(29,y,name_width-badgeWidth,row_height_),Qt::AlignVCenter,
+                             painter.fontMetrics().elidedText(target.name,Qt::ElideRight,name_width-badgeWidth));
+            if(saved){
+                painter.setPen(QColor(132,81,12));
+                painter.drawText(QRect(29+name_width-badgeWidth,y,badgeWidth,row_height_),
+                                 Qt::AlignVCenter|Qt::AlignRight,
+                                 painter.fontMetrics().elidedText(badge,Qt::ElideRight,badgeWidth));
+            }
             const auto report=controller_->latest(target.key);
             painter.setPen(QColor(65,72,80));
             painter.drawText(QRect(edges_[1]+6,y,edges_[2]-edges_[1]-8,row_height_),Qt::AlignVCenter,
@@ -498,9 +508,10 @@ protected:
             QToolTip::showText(e->globalPos(),tip,viewport());return;
         }
         if(pos.x()<edges_[5]) {
-            const QString tip=pos.x()<edges_[1]?target.name:pos.x()<edges_[2]?target.address:
+            QString tip=pos.x()<edges_[1]?target.name:pos.x()<edges_[2]?target.address:
                 MonitoringWidget::tr("Input: %1\nObserved: %2\nIntervals with input, not a click count.")
                     .arg(activityText(data.input_ms),activityText(data.observed_ms?data.observed_ms:-1));
+            if(controller_->archiveOnly(target.key))tip+=QLatin1Char('\n')+controller_->historyStatus(target.key);
             QToolTip::showText(e->globalPos(),tip,viewport());return;
         }
         const double t=start_+(pos.x()-edges_[5])*span_/graphWidth();
@@ -1083,7 +1094,11 @@ void MonitoringWidget::updatePollingControls() {
     if(!running)status_->setText(tr("Stopped - received history"));
     else if(history_queued_||history_running_)status_->setText(tr("Source: Hosts - receiving %1").arg(history_queued_+history_running_));
     else status_->setText(tr("Source: Hosts"));
-    status_->setToolTip(controller_->archiveStatus());
+    const auto local=controller_->archiveAttentionBytes()/(1024*1024);
+    archive_mib_=local;
+    if(local)status_->setText(status_->text()+tr(" | Console archive: %1 MiB").arg(local));
+    const auto traffic=controller_->pollTraffic();
+    status_->setToolTip(controller_->archiveStatus()+(traffic.isEmpty()?QString():QLatin1Char('\n')+traffic));
 }
 void MonitoringWidget::setPeriod(int days) {
     period_days_=days;if(zoom_){const QSignalBlocker blocker(zoom_);zoom_->setCurrentIndex(days==1?2:days==7?3:4);}
@@ -1163,6 +1178,7 @@ void MonitoringWidget::scheduleDetails() {
 void MonitoringWidget::updateMeter() {
     if(details_timer_->isActive())return;
     const auto report=controller_->latest(selected_);
+    if(archive_mib_!=controller_->archiveAttentionBytes()/(1024*1024))updatePollingControls();
     const auto received=controller_->receivedUtc(selected_);
     const auto age=controller_->liveAgeSeconds(selected_);
     if(selected_.isEmpty() || !report.has_current() || received<=0 || age<0) {
@@ -1172,6 +1188,8 @@ void MonitoringWidget::updateMeter() {
         age>qBound(5,controller_->historyIntervalSeconds()*2,60);
     auto prefix=tr("Received %1 (%2 s ago)").arg(clockStamp(received)).arg(age);
     if(stale)prefix+=tr(" (stale)");
+    if(report.storage_attention_bytes())
+        prefix+=tr(" | Host history: %1 MiB").arg(qulonglong(report.storage_attention_bytes()/(1024*1024)));
     meter_->setText(prefix+QStringLiteral("  |  ")+trafficMeterDisplay(report.current()));
     meter_->show();
 }

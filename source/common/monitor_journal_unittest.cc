@@ -182,12 +182,76 @@ TEST(MonitorJournal, RotationRespectsBudgetAndSignalsOldCursorGap)
     EXPECT_EQ(a.records.size(), size_t(2)); EXPECT_TRUE(a.more);
 }
 
+TEST(MonitorJournal, BackfillSkipsKnownRangeBeforeReadingAndContinuesAtNewTail)
+{
+    QTemporaryDir directory; ASSERT_TRUE(directory.isValid());
+    int reads=0;
+    MonitorJournal journal(directory.path(),identityCodec,[&](const QByteArray& b){++reads;return b;});
+    ASSERT_TRUE(journal.open());
+    for(int i=1;i<=9;++i)ASSERT_TRUE(journal.append(kNow+i,QByteArray::number(i)));
+    auto page=journal.read(0,0,2,1000,0,0,3,8);
+    ASSERT_EQ(page.records.size(),size_t(2));EXPECT_EQ(reads,2);
+    EXPECT_EQ(page.next,8u);EXPECT_TRUE(page.more);
+    page=journal.read(page.next,0,2,1000,0,0,3,8);
+    ASSERT_EQ(page.records.size(),size_t(1));EXPECT_EQ(page.records[0].seq,9u);
+    EXPECT_EQ(reads,3);EXPECT_FALSE(page.more);
+    EXPECT_EQ(journal.read(0,0,20,1000,0,0,3,99).records.size(),size_t(9));
+}
+
+TEST(MonitorJournal, LastDayCountsRetainedFramesNotTheWholeSegmentOrFutureClock)
+{
+    QTemporaryDir directory; ASSERT_TRUE(directory.isValid());
+    MonitorJournal journal(directory.path(), identityCodec, identityCodec);
+    ASSERT_TRUE(journal.open());
+    ASSERT_TRUE(journal.append(kNow - 86400, QByteArray("boundary")));
+    ASSERT_TRUE(journal.append(kNow - 1, QByteArray("last")));
+    ASSERT_TRUE(journal.append(kNow, QByteArray("now")));
+    const auto day = journal.historyWindow(kNow);
+    EXPECT_EQ(day.day_bytes, quint64(2 * 40 + 4 + 3));
+    EXPECT_EQ(day.oldest, kNow - 86400);
+    EXPECT_EQ(day.newest, kNow);
+    EXPECT_FALSE(day.incomplete);
+    ASSERT_TRUE(journal.append(kNow + 100, QByteArray("future")));
+    const auto rollback = journal.historyWindow(kNow);
+    EXPECT_EQ(rollback.day_bytes, day.day_bytes);
+    EXPECT_TRUE(rollback.incomplete);
+}
+
+TEST(MonitorJournal, SmallerBudgetKeepsNewestIndexAndCountsTracksWithHistory)
+{
+    QTemporaryDir directory; ASSERT_TRUE(directory.isValid());
+    constexpr quint64 limit = 4 * 1024 * 1024;
+    quint64 end = 0;
+    {
+        MonitorJournal old(directory.path(), identityCodec, identityCodec, 2 * limit);
+        ASSERT_TRUE(old.open());
+        const QByteArray payload(48 * 1024, 'x');
+        for (int i = 0; i < 100; ++i)
+            ASSERT_TRUE(old.append(kNow + i, payload, &end));
+        ASSERT_GT(directoryBytes(directory.path()), limit);
+    }
+    ASSERT_TRUE(writeBytes(directory.path() + QStringLiteral("/usage-1.dat"), QByteArray(73,'a')));
+    MonitorJournal current(directory.path(), identityCodec, identityCodec, limit, 90, 65536);
+    ASSERT_TRUE(current.open());
+    EXPECT_GT(current.oldest(), 1u);
+    EXPECT_EQ(current.newest(), end);
+    EXPECT_EQ(current.read(end - 1, 0).records.size(), size_t(1));
+    ASSERT_TRUE(current.append(kNow + 100, QByteArray("latest")));
+    const auto usage = current.diskUsage();
+    ASSERT_TRUE(usage.valid);
+    EXPECT_EQ(usage.total, directoryBytes(directory.path()));
+    EXPECT_LE(usage.total + 65536, limit);
+    EXPECT_EQ(usage.daily, 73u);
+    EXPECT_GT(usage.history, 0u);
+    EXPECT_LT(usage.history + usage.daily, usage.total);
+}
+
 TEST(MonitorJournal, HostKeepsNinetyDaysAndConsoleHonorsItsOwnLimit)
 {
     QTemporaryDir a, b;
     ASSERT_TRUE(a.isValid() && b.isValid());
     MonitorJournal host(a.path(), identityCodec, identityCodec);
-    MonitorJournal console(b.path(), identityCodec, identityCodec, 128ULL * 1024 * 1024, 35);
+    MonitorJournal console(b.path(), identityCodec, identityCodec, MonitorJournal::kBudgetBytes, 35);
     for (auto* storage : { &host, &console })
     {
         ASSERT_TRUE(storage->open());

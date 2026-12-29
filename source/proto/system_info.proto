@@ -875,7 +875,27 @@ message ProgramUsage {
     bool storage_issue = 10;
     bool recent = 11; // last five minutes of completed samples; no calendar-day read
 }
+// Cached logical file lengths, never paths or file contents. History includes
+// the selected tracks embedded in each protected minute record.
+message MonitoringStorage {
+    uint64 total_bytes = 1;
+    uint64 history_bytes = 2;
+    uint64 daily_bytes = 3;
+    uint64 budget_bytes = 4;
+    uint32 history_days = 5;
+    uint32 daily_days = 6;
+    bool cleanup_issue = 7;
+    int64 oldest_utc = 8; // Oldest and newest retained frames, not continuous coverage.
+    int64 newest_utc = 9;
+    uint64 history_24h_bytes = 10; // Protected frames, including headers and events.
+    bool partial_24h = 11;
+    uint64 attention_bytes = 12;
+}
 message MonitoringRequest {
+    // When extending a range, omit an already persisted interval of this
+    // journal. Inclusive, ignored on journal replacement and by old Hosts.
+    uint64 cached_first_seq = 21;
+    uint64 cached_last_seq = 22;
     bool history = 1;
     string journal_id = 2;
     uint64 after_seq = 3;
@@ -891,6 +911,8 @@ message MonitoringRequest {
     uint32 lookback_seconds = 6; // Relative window for this Host run, limited to retention.
 }
 message MonitoringReport {
+    MonitoringStorage storage = 19; // Only for the on-demand meter_log export.
+    uint64 storage_attention_bytes = 20; // Only above the soft threshold, current size.
     enum Status { UNKNOWN = 0; SUCCESS = 1; ACCESS_DENIED = 2; UNAVAILABLE = 3; BUSY = 4; }
     Status status = 1;
     MonitoringSnapshot current = 2;

@@ -186,6 +186,16 @@ inline QByteArray trafficLogJson(const proto::system_info::MonitoringReport& rep
         {"report_status",int(report.status())},{"meter_storage_ok",report.meter_storage_ok()},
         {"gap",report.gap()},{"more",report.more()},{"meter_samples",series(live,false)},
         {"minute_samples",series(minutes,true)},{"summary_5s",summary}};
+    if(report.has_storage()){
+        const auto& d=report.storage();
+        root["monitoring_storage"]=QJsonObject{
+            {"total_bytes",double(d.total_bytes())},{"history_with_tracks_bytes",double(d.history_bytes())},
+            {"daily_app_bytes",double(d.daily_bytes())},{"budget_bytes",double(d.budget_bytes())},
+            {"history_days",int(d.history_days())},{"daily_days",int(d.daily_days())},
+            {"daily_cleanup_issue",d.cleanup_issue()},{"attention_bytes",double(d.attention_bytes())},
+            {"oldest_utc",double(d.oldest_utc())},{"newest_utc",double(d.newest_utc())},
+            {"history_24h_bytes",double(d.history_24h_bytes())},{"partial_24h",d.partial_24h()}};
+    }
     if(!version.empty() && version.size()<=32 && version.find_first_not_of("0123456789.")==std::string::npos)
         root["meter_host_version"]=QString::fromStdString(version);
     if(report.has_current())root["current"]=row(report.current(),report.current().time_utc(),false);

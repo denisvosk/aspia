@@ -2633,6 +2633,9 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>Archive</source><translation>Архив</translation></message>
+    <message><source> | Console archive: %1 MiB</source><translation> | Архив Console: %1 МиБ</translation></message>
+    <message><source> | Host history: %1 MiB</source><translation> | История Host: %1 МиБ</translation></message>
     <message><source>Application traffic</source><translation>Трафик программ</translation></message>
     <message><source>Drag to resize. Double-click to reset width.</source><translation>Потяните границу, чтобы изменить ширину. Двойной щелчок вернёт исходную ширину.</translation></message>
     <message><source>Traffic category</source><translation>Категория трафика</translation></message>
@@ -2967,6 +2970,10 @@ First observed: %4 on timeline, %5 on Host.</source><translation>На компь
 
 <context>
     <name>console::MonitoringController</name>
+    <message><source>Saved history through %1</source><translation>Сохранённая история по %1</translation></message>
+    <message><source>No saved history</source><translation>Сохранённой истории нет</translation></message>
+    <message><source>Group polling: %1 attempts over %2 s. Received %3 KiB, sent %4 KiB.</source><translation>Опрос группы: %1 попыток за %2 с. Получено %3 КиБ, отправлено %4 КиБ.</translation></message>
+    <message><source>Completed Console channels for Computers and Statistics, including sign-in. Excludes TCP/IP overhead and other tools.</source><translation>Закрытые соединения «Компьютеров» и «Статистики», включая авторизацию. Без накладных расходов TCP/IP и других инструментов.</translation></message>
     <message>
       <source>Host is busy; try the next refresh</source>
       <translation>Host занят; повторите обновление позднее</translation>

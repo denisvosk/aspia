@@ -4,6 +4,7 @@
 #include "host/program_usage.h"
 #include "common/program_name.h"
 #include "proto/system_info.pb.h"
+#include <algorithm>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -20,7 +21,8 @@ class UsageStorage {
     Protect protect_,unprotect_;
     UsageDay today_;
     QString folder_;
-    int day_=0;
+    int day_=0,checked_day_=0;
+    bool cleanup_issue_=false;
     bool dirty_=false,failed_=false,read_failed_=false;
     std::uint64_t next_write_=0;
     QString path(int day) const {
@@ -48,7 +50,7 @@ class UsageStorage {
         if(data.unknown.total())put(u.mutable_unknown(),data.unknown);
         return u;
     }
-    bool read(int date,UsageDay& data) const {
+    bool readSlot(int date,Usage& u) const {
         if(folder_.isEmpty())return false;
         const auto name=path(date);
         const QFileInfo info(name);
@@ -57,11 +59,15 @@ class UsageStorage {
         QFile in(name);
         if(!info.isFile() || info.size()>kCap || !in.open(QIODevice::ReadOnly))return false;
         auto raw=unprotect_(in.read(kCap));
-        Usage u;
         if(!raw.startsWith("APD1") || raw.size()>kCap ||
            !u.ParseFromArray(raw.constData()+4,raw.size()-4) || u.days()!=1 ||
            u.apps_size()>int(UsageDay::kApps) || u.through_day()<=0)return false;
-        if(u.through_day()!=date)return true; // previous ring generation
+        return unsigned(u.through_day())%UsageDay::kDays==unsigned(date)%UsageDay::kDays;
+    }
+    bool read(int date,UsageDay& data) const {
+        Usage u;
+        if(!readSlot(date,u))return false;
+        if(u.through_day()!=date)return true; // absent or previous ring generation
         UsageDay fresh;
         for(const auto& row:u.apps()){
             if(row.exe().size()>UsageDay::kNameBytes ||
@@ -87,7 +93,7 @@ public:
     UsageStorage(Protect protect,Protect unprotect):protect_(protect),unprotect_(unprotect){}
     void setDirectory(const QString& folder) {
         if(folder==folder_)return;
-        folder_=folder;
+        folder_=folder;checked_day_=0;
         if(!folder_.isEmpty() && day_ && read_failed_){
             UsageDay saved;
             if(read(day_,saved)){
@@ -98,6 +104,29 @@ public:
             }
         }
     }
+    // Called on the monitoring worker, even with collection disabled. A ring
+    // limits space but overwrites no slots during days without activity.
+    void expire(int today) {
+        if(folder_.isEmpty() || today<=int(UsageDay::kDays) || today<=checked_day_)return;
+        const int cutoff=today-int(UsageDay::kDays);
+        if(day_ && day_<=cutoff){
+            // Do not flush an expired, unsaved day on shutdown or resume.
+            today_={};day_=0;dirty_=failed_=read_failed_=false;
+        }
+        // Check the whole ring once on opening or after an error, then only
+        // slots crossing the boundary. Never remove an unverified file.
+        const int first=cleanup_issue_ || !checked_day_ ? today-int(UsageDay::kDays)+1 :
+            std::max(checked_day_+1,today-int(UsageDay::kDays)+1);
+        cleanup_issue_=false;
+        for(int day=first;day<=today;++day){
+            Usage saved;
+            if(!readSlot(day,saved)){cleanup_issue_=true;continue;}
+            if(saved.through_day()>0 && saved.through_day()<=cutoff &&
+               !QFile::remove(path(day)))cleanup_issue_=true;
+        }
+        checked_day_=today;
+    }
+    bool cleanupIssue() const { return cleanup_issue_; }
     void flush() {
         if(!dirty_)return;
         failed_=!write();
@@ -124,7 +153,7 @@ public:
     }
     Usage summarize(int date,unsigned days) const {
         if(days!=1 && days!=7 && days!=UsageDay::kDays)return {};
-        bool issue=failed_ || read_failed_ || folder_.isEmpty();
+        bool issue=failed_ || read_failed_ || cleanup_issue_ || folder_.isEmpty();
         UsageSummary result;
         for(int i=0;i<int(days);++i){
             if(date-i==day_){result.merge(today_);continue;}

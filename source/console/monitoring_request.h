@@ -17,7 +17,8 @@ class MonitoringRequest final : public QObject, public client::StatusWindow, pub
     Q_OBJECT
 public:
     using Callback = std::function<void(const proto::system_info::MonitoringReport&, const QString&)>;
-    MonitoringRequest(const client::Config&, const proto::system_info::MonitoringRequest&, Callback, QObject*);
+    MonitoringRequest(const client::Config&, const proto::system_info::MonitoringRequest&, Callback, QObject*,
+                      const std::shared_ptr<base::TransferTotals>& totals = {});
     ~MonitoringRequest() final;
     void begin();
     void readNext(const proto::system_info::MonitoringRequest& request);

@@ -1460,6 +1460,8 @@ void AddressBookTab::updateMonitoring(const QString& key)
         if (measured) summary += QLatin1Char(' ') + tr("Mbit/s");
         wan_summary_->setText(summary);
         details << tr("Group estimate from fresh complete samples. Top computer in parentheses. Polls are not simultaneous. The router may carry other traffic.");
+        const auto traffic=monitoring_->pollTraffic();
+        if(!traffic.isEmpty())details << traffic;
         wan_summary_->setToolTip(details.join(QLatin1Char('\n')).toHtmlEscaped());
     }
 }

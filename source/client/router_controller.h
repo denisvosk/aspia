@@ -81,7 +81,8 @@ public:
                      std::shared_ptr<base::TaskRunner> task_runner);
     ~RouterController() final;
 
-    void connectTo(base::HostId host_id, bool wait_for_host, Delegate* delegate);
+    void connectTo(base::HostId host_id, bool wait_for_host, Delegate* delegate,
+                   const std::shared_ptr<base::TransferTotals>& totals = {});
 
 protected:
     // base::TcpChannel::Listener implementation.
@@ -98,6 +99,7 @@ private:
     void sendConnectionRequest();
     void waitForHost();
 
+    std::shared_ptr<base::TransferTotals> totals_;
     std::shared_ptr<base::TaskRunner> task_runner_;
     std::unique_ptr<base::TcpChannel> channel_;
     std::unique_ptr<base::ClientAuthenticator> authenticator_;

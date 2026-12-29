@@ -191,6 +191,11 @@ TcpChannel::~TcpChannel()
 {
     LOG(LS_INFO) << "Dtor (start)";
 
+    if (totals_)
+    {
+        totals_->rx.fetch_add(totalRx(), std::memory_order_relaxed);
+        totals_->tx.fetch_add(totalTx(), std::memory_order_relaxed);
+    }
     proxy_->willDestroyCurrentChannel();
     proxy_ = nullptr;
 

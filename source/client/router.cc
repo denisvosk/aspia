@@ -75,6 +75,7 @@ void Router::connectToRouter(std::u16string_view address, uint16_t port)
     window_proxy_->onConnecting();
 
     channel_ = std::make_unique<base::TcpChannel>();
+    channel_->setTransferTotals(totals_);
     channel_->setListener(this);
     channel_->connect(router_address_, router_port_);
 }

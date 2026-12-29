@@ -103,26 +103,37 @@ bool safeHandle(const QFile& file)
 #endif
 }
 
-quint64 diskUsage(const QString& directory)
+MonitorJournal::DiskUsage measureDirectory(const QString& directory)
 {
-    quint64 total = 0;
+    MonitorJournal::DiskUsage result;
     const auto entries = QDir(directory).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
     for (const auto& entry : entries)
     {
         // Foreign directories/links are never walked or removed to make room.
         if (!safeFile(entry.filePath()) || entry.size() < 0 ||
-            quint64(entry.size()) > std::numeric_limits<quint64>::max() - total)
-            return std::numeric_limits<quint64>::max();
-        total += quint64(entry.size());
+            quint64(entry.size()) > std::numeric_limits<quint64>::max() - result.total)
+            return {};
+        const auto size = quint64(entry.size());
+        const auto name = entry.fileName();
+        result.total += size;
+        if (segmentName(name)) result.history += size;
+        else if (name.startsWith(QStringLiteral("usage-")) && name.endsWith(QStringLiteral(".dat"))) {
+            bool ok = false;
+            const auto slot = name.mid(6, name.size() - 10).toUInt(&ok);
+            if (ok && slot < 30 && name == QStringLiteral("usage-%1.dat").arg(slot)) result.daily += size;
+        }
     }
-    return total;
+    result.valid = true;
+    return result;
 }
 } // namespace
 
-MonitorJournal::MonitorJournal(QString path, Codec protect, Codec unprotect, quint64 maximum, int days)
+MonitorJournal::MonitorJournal(QString path, Codec protect, Codec unprotect, quint64 maximum, int days,
+                               quint64 writer_reserve)
     : directory_(std::move(path)), protect_(std::move(protect)), unprotect_(std::move(unprotect)),
-      maximum_bytes_(std::clamp<quint64>(maximum, 4 * 1024 * 1024, 128ULL * 1024 * 1024)),
-      retention_days_(std::clamp(days, 1, monitor_clock::kHostRetentionDays)) {}
+      maximum_bytes_(std::clamp<quint64>(maximum, 4 * 1024 * 1024, kBudgetBytes)),
+      retention_days_(std::clamp(days, 1, monitor_clock::kHostRetentionDays)),
+      writer_reserve_(writer_reserve) {}
 MonitorJournal::~MonitorJournal() = default;
 
 bool MonitorJournal::saveState()
@@ -139,6 +150,7 @@ bool MonitorJournal::saveState()
 
 bool MonitorJournal::open()
 {
+    usage_ = {};
     healthy_ = false; damaged_ = false; index_.clear(); segment_times_.clear(); active_.clear();
     identity_.clear(); next_ = reserved_ = 1; highest_time_ = 0; active_day_ = -1;
     if (QFileInfo(directory_).isSymLink() || !QDir().mkpath(directory_) ||
@@ -167,12 +179,15 @@ bool MonitorJournal::open()
     if (recovered_identity) identity_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
     next_ = reserved_;
     const auto files = QDir(directory_).entryInfoList({QStringLiteral("*.amj")}, QDir::Files, QDir::Name);
+    // When opening with a smaller budget, still recover the newest frames
+    // within the supported size before trimming oldest-first.
+    constexpr quint64 recovery_limit = kBudgetBytes;
     quint64 scanned = 0;
     for (const auto& info : files)
     {
         if (!segmentName(info.fileName()) || !safeFile(info.filePath()) || info.size() < 0 ||
             info.size() > kSegment + kMaxBlock + kHeader ||
-            quint64(info.size()) > maximum_bytes_ - scanned)
+            quint64(info.size()) > recovery_limit - scanned)
         { damaged_ = true; continue; }
         scanned += quint64(info.size());
         QFile file(info.filePath());
@@ -228,6 +243,23 @@ bool MonitorJournal::open()
 quint64 MonitorJournal::oldest() const { return index_.empty() ? next_ : index_.front().seq; }
 quint64 MonitorJournal::newest() const { return index_.empty() ? 0 : index_.back().seq; }
 
+MonitorJournal::HistoryWindow MonitorJournal::historyWindow(qint64 now) const
+{
+    // Only on explicit diagnostic export. Use indexed protected frame lengths:
+    // no decryption or reads of old files, even after clock rollback.
+    HistoryWindow result;
+    result.incomplete = damaged_ || !healthy_;
+    for (const auto& entry : index_)
+    {
+        if (entry.utc > now) { result.incomplete = true; continue; }
+        if (!result.oldest || entry.utc < result.oldest) result.oldest = entry.utc;
+        result.newest = std::max(result.newest, entry.utc);
+        if (entry.utc > now - 86400) result.day_bytes += kHeader + entry.size;
+    }
+    if (!result.oldest || result.oldest > now - 86400) result.incomplete = true;
+    return result;
+}
+
 bool MonitorJournal::append(qint64 utc, const QByteArray& payload, quint64* sequence)
 {
     if (!healthy_ || utc <= 0 || payload.isEmpty() || payload.size() > 48 * 1024 ||
@@ -264,6 +296,8 @@ bool MonitorJournal::append(qint64 utc, const QByteArray& payload, quint64* sequ
         active_.clear(); healthy_ = false; damaged_ = true;
         return false;
     }
+    usage_.total += frame_bytes;
+    usage_.history += frame_bytes;
     index_.push_back({active_, offset + kHeader, quint32(body.size()), next_, utc});
     segment_times_[active_] = std::max(segment_times_[active_], utc);
     if (sequence) *sequence = next_;
@@ -274,27 +308,30 @@ bool MonitorJournal::append(qint64 utc, const QByteArray& payload, quint64* sequ
 bool MonitorJournal::trim(qint64 now, quint64 incoming)
 {
     const auto files = QDir(directory_).entryInfoList({QStringLiteral("*.amj")}, QDir::Files, QDir::Name);
-    quint64 total = diskUsage(directory_);
-    if (total == std::numeric_limits<quint64>::max()) return false;
+    usage_ = measureDirectory(directory_);
+    if (!usage_.valid) return false;
     const auto fits = [&]() {
+        const auto total = usage_.total;
         return total <= maximum_bytes_ && incoming <= maximum_bytes_ - total &&
-            kMetadataReserve <= maximum_bytes_ - total - incoming;
+            kMetadataReserve <= maximum_bytes_ - total - incoming &&
+            writer_reserve_ <= maximum_bytes_ - total - incoming - kMetadataReserve;
     };
     for (const auto& file : files)
     {
-        if (file.filePath() == active_ || !segmentName(file.fileName()) || !safeFile(file.filePath())) continue;
+        if (file.filePath() == active_ || !segmentName(file.fileName())) continue;
         const auto found = segment_times_.find(file.filePath());
         const qint64 last = found == segment_times_.end() ? 0 : found->second;
         const bool expired = last > 0 && now > last && now - last > qint64(retention_days_) * 86400;
         if (!fits() || index_.size() >= kMaxEntries || expired)
         {
-            if (QFile::remove(file.filePath()))
+            if (safeFile(file.filePath()) && QFile::remove(file.filePath()))
             {
                 segment_times_.erase(file.filePath());
                 index_.erase(std::remove_if(index_.begin(), index_.end(),
                     [&](const Entry& entry) { return entry.file == file.filePath(); }), index_.end());
                 // Recount after removals: foreign files and failed deletes still consume the budget.
-                total = diskUsage(directory_);
+                usage_ = measureDirectory(directory_);
+                if (!usage_.valid) return false;
             }
         }
     }
@@ -302,7 +339,8 @@ bool MonitorJournal::trim(qint64 now, quint64 incoming)
 }
 
 MonitorJournal::Page MonitorJournal::read(quint64 after, qint64 from, size_t count, size_t bytes,
-                                          quint64 run_after, qint64 run_from)
+                                          quint64 run_after, qint64 run_from,
+                                          quint64 cached_first, quint64 cached_last)
 {
     Page page;
     page.next = after;
@@ -312,8 +350,15 @@ MonitorJournal::Page MonitorJournal::read(quint64 after, qint64 from, size_t cou
     size_t used = 0, visited = 0;
     auto it = std::upper_bound(index_.begin(), index_.end(), after,
         [](quint64 seq, const Entry& entry) { return seq < entry.seq; });
+    const bool skip = cached_first && cached_first <= cached_last && cached_last <= newest();
     for (; it != index_.end(); ++it)
     {
+        if (skip && it->seq >= cached_first && it->seq <= cached_last)
+        {
+            // Skip before the file open, decryption and page byte budget.
+            page.next = it->seq;
+            continue;
+        }
         const auto cutoff = run_from > 0 && it->seq > run_after ? run_from : from;
         if (it->utc < cutoff) { page.next = it->seq; continue; }
         if (page.records.size() >= count || visited++ >= 512) { page.more = true; break; }

@@ -17,13 +17,15 @@
 
 namespace console {
 MonitoringRequest::MonitoringRequest(const client::Config& config,
-    const proto::system_info::MonitoringRequest& request, Callback callback, QObject* parent)
+    const proto::system_info::MonitoringRequest& request, Callback callback, QObject* parent,
+    const std::shared_ptr<base::TransferTotals>& totals)
     : QObject(parent), request_(request), callback_(std::move(callback)) {
     timer_.setSingleShot(true);
     connect(&timer_, &QTimer::timeout, this, [this]() { finish({}, tr("Monitoring request timed out")); });
     status_ = std::make_shared<client::StatusWindowProxy>(qt_base::Application::uiTaskRunner(), this);
     window_ = std::make_shared<client::SystemInfoWindowProxy>(qt_base::Application::uiTaskRunner(), this);
     auto worker = std::make_unique<client::ClientSystemInfo>(qt_base::Application::ioTaskRunner());
+    worker->setTransferTotals(totals);
     client::Config read_config = config;
     read_config.session_type = proto::SESSION_TYPE_SYSTEM_INFO;
     auto state = std::make_shared<client::SessionState>(read_config);
@@ -58,7 +60,8 @@ void MonitoringRequest::setSystemInfo(const proto::system_info::SystemInfo& info
         finish({},tr("This Host does not support monitoring, or returned an invalid response"));return;
     }
     const auto& report=info.monitoring();
-    if(report.meter_samples_size()>360 || report.meter_host_version().size()>64 ||
+    if((report.has_storage() && !request_.meter_log()) ||
+       report.meter_samples_size()>360 || report.meter_host_version().size()>64 ||
        (!request_.meter_log() && report.meter_samples_size()) ||
        report.current().meter().tool_traffic_size()>6 ||
        report.records_size()>256 || report.journal_id().size()>128 || report.current().sessions_size()>64 ||
@@ -151,6 +154,10 @@ void MonitoringRequest::onAccessDenied(base::ClientAuthenticator::ErrorCode code
     finish(report, tr("Authentication or session permission denied (code %1)").arg(static_cast<int>(code)));
 }
 void MonitoringRequest::onRouterError(const client::RouterController::Error& error) {
+    if(error.type==client::RouterController::ErrorType::ROUTER &&
+       error.code.router==client::RouterController::ErrorCode::PEER_NOT_FOUND){
+        finish({},tr("Host is unavailable"));return;
+    }
     proto::system_info::MonitoringReport report;
     if (error.type == client::RouterController::ErrorType::AUTHENTICATION ||
         (error.type == client::RouterController::ErrorType::ROUTER &&

@@ -39,6 +39,23 @@ on the 2.7.3 line with increasing fourth-component revision numbers.
 - Event logs may distinguish a requested restart from later boot after shutdown. Do not infer a
   restart reason from a short outage, or classify a connection failure as a powered-off computer.
 
+## Statistics synchronization
+
+A timeline archive belongs to the Windows profile, endpoint and Host/Router
+usernames. Attach matching pages before the group poll. A current Router admin
+sign-in may unlock saved points and events without a reachable Host. Never
+populate live metrics from disk. Ignore callbacks for changed groups, credentials
+and revoked scopes. A failed connection is distinct from an explicit denial.
+
+Persist the journal ID, lower time bound and sequence with the corresponding
+compressed pages. Only the last piece of a split page carries the final cursor.
+Drain accepted writes on normal close. Keep the existing time bound on reconnect
+even if Day now starts later (subject to 35-day local retention). On widening,
+retain a known sequence interval and request the missing prefix and new tail.
+Skip the interval only for a matching journal and valid bounds. The fields are
+optional: legacy Hosts may replay records and Console deduplicates by sequence.
+Do not advance a durable cursor past a failed write.
+
 ## Finding a busy PC and application
 
 - Under **Computers / Monitoring**, sort on WAN receive or send, then hover to see

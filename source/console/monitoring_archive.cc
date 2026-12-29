@@ -1,6 +1,12 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_archive.h"
 #include "common/monitor_journal.h"
+#include "client/router.h"
+#include "client/router_config.h"
+#include "client/router_proxy.h"
+#include "client/router_window.h"
+#include "client/router_window_proxy.h"
+#include <QTimer>
 #include "base/crypto/os_crypt.h"
 #include "build/build_config.h"
 #include "base/task_runner.h"
@@ -50,10 +56,54 @@ bool decode(const QByteArray& compressed,QString* scope,Report* report,qint64* f
     *scope=QString::fromLatin1(key);*from=qint64(get(data,4,8));return true;
 }
 }
+// One native ROUTER_SESSION_ADMIN sign-in for local pages, not an
+// authorization to query a Host. No inventory or session list is requested.
+struct MonitoringArchive::Reader final : client::RouterWindow {
+    std::shared_ptr<client::RouterWindowProxy> window;
+    std::unique_ptr<client::RouterProxy> router;
+    Ready ready;
+    QTimer timeout;
+    Reader(const client::RouterConfig& config,const std::shared_ptr<base::TransferTotals>& totals,Ready cb)
+        : ready(std::move(cb)) {
+        window=std::make_shared<client::RouterWindowProxy>(qt_base::Application::uiTaskRunner(),this);
+        auto worker=std::make_unique<client::Router>(window,qt_base::Application::ioTaskRunner());
+        worker->setUserName(config.username);worker->setPassword(config.password);
+        worker->setAutoReconnect(false);worker->setTransferTotals(totals);
+        router=std::make_unique<client::RouterProxy>(qt_base::Application::ioTaskRunner(),std::move(worker));
+        timeout.setSingleShot(true);
+        QObject::connect(&timeout,&QTimer::timeout,&timeout,[this](){finish(false);});
+        timeout.start(20000);
+        router->connectToRouter(config.address,config.port);
+    }
+    ~Reader() final { if(ready)window->dettach(); }
+    void finish(bool allowed) {
+        if(!ready)return;
+        timeout.stop();window->dettach();router.reset();
+        auto done=std::move(ready);done(allowed);
+    }
+    void onConnecting() final {}
+    void onConnected(const base::Version&) final {finish(true);}
+    void onDisconnected(base::TcpChannel::ErrorCode) final {finish(false);}
+    void onWaitForRouter() final {}
+    void onWaitForRouterTimeout() final {finish(false);}
+    void onVersionMismatch(const base::Version&,const base::Version&) final {finish(false);}
+    void onAccessDenied(base::ClientAuthenticator::ErrorCode) final {finish(false);}
+    void onSessionList(std::shared_ptr<proto::SessionList>) final {}
+    void onSessionResult(std::shared_ptr<proto::SessionResult>) final {}
+    void onUserList(std::shared_ptr<proto::UserList>) final {}
+    void onUserResult(std::shared_ptr<proto::UserResult>) final {}
+};
+void MonitoringArchive::checkReader(const client::RouterConfig& router,
+                                    const std::shared_ptr<base::TransferTotals>& totals,Ready ready) {
+    reader_=std::make_shared<Reader>(router,totals,std::move(ready));
+}
+void MonitoringArchive::cancelCheck(){reader_.reset();}
+
 struct MonitoringArchive::State {
     struct Work{QString scope;Report report;qint64 from;size_t bytes;QString generation;};
     QString directory;
     std::atomic_bool alive{true};
+    std::atomic<quint64> disk_bytes{0};
     std::mutex mutex;std::condition_variable wake;
     bool stopping=false;size_t queued_bytes=0;int callbacks=0;
     std::deque<Work> queue;
@@ -84,8 +134,9 @@ MonitoringArchive::MonitoringArchive(Restore restore,Ready ready):state_(std::ma
         QLockFile lock(directory+QStringLiteral("/console.lock"));lock.setStaleLockTime(0);
         std::unique_ptr<common::MonitorJournal> journal;
         if(directory_ready&&lock.tryLock(0)) {
-            journal=std::make_unique<common::MonitorJournal>(directory,protectArchive,unprotectArchive,128ULL*1024*1024,35);
+            journal=std::make_unique<common::MonitorJournal>(directory,protectArchive,unprotectArchive,common::MonitorJournal::kBudgetBytes,35);
             if(!journal->open())journal.reset();
+            else state->disk_bytes.store(journal->diskUsage().total,std::memory_order_relaxed);
         }
         if(journal) {
             quint64 cursor=0;
@@ -111,7 +162,10 @@ MonitoringArchive::MonitoringArchive(Restore restore,Ready ready):state_(std::ma
         while(true) {
             State::Work work;
             {std::unique_lock<std::mutex>guard(state->mutex);state->wake.wait(guard,[&](){return state->stopping||!state->queue.empty();});
-                if(state->stopping)break;work=std::move(state->queue.front());state->queue.pop_front();state->queued_bytes-=work.bytes;}
+                // On close, drain the bounded queue already accepted by append().
+                // Never discard its tail simply because the view was closed.
+                if(state->queue.empty())break;
+                work=std::move(state->queue.front());state->queue.pop_front();state->queued_bytes-=work.bytes;}
             if(!journal)continue;
             QString current;
             if(!monitoring_archive_detail::generation(directory,work.scope,&current)||current!=work.generation)continue;
@@ -122,11 +176,18 @@ MonitoringArchive::MonitoringArchive(Restore restore,Ready ready):state_(std::ma
                 do {
                     Report part=work.report;part.clear_records();part.clear_current();
                     for(int i=0;i<count;++i)*part.add_records()=work.report.records(first+i);
-                    if(count)part.set_next_seq(part.records(count-1).seq());
+                    // Preserve the Host cursor across filtered records and cached
+                    // intervals, but only after the whole page is durable.
+                    if(first+count<work.report.records_size()){
+                        part.set_next_seq(part.records(count-1).seq());
+                        part.set_more(true);
+                    }
                     const auto payload=encode(work.scope,part,work.from,work.generation);
                     if(!payload.isEmpty()&&payload.size()<=48*1024) {
                         const qint64 utc=QDateTime::currentSecsSinceEpoch(); // One skewed PC must not expire archives for other PCs.
-                        saved=journal->append(utc,payload);break;
+                        saved=journal->append(utc,payload);
+                        if(saved)state->disk_bytes.store(journal->diskUsage().total,std::memory_order_relaxed);
+                        break;
                     }
                     if(count<=1)break;count/=2;
                 }while(true);
@@ -146,6 +207,9 @@ MonitoringArchive::MonitoringArchive(Restore restore,Ready ready):state_(std::ma
     }
 }
 MonitoringArchive::~MonitoringArchive(){state_->alive=false;{std::lock_guard<std::mutex>lock(state_->mutex);state_->stopping=true;}state_->wake.notify_all();if(worker_.joinable())worker_.join();}
+quint64 MonitoringArchive::diskBytes()const {
+    return state_->disk_bytes.load(std::memory_order_relaxed);
+}
 bool MonitoringArchive::append(QString scope,Report report,qint64 from) {
     const size_t bytes=report.ByteSizeLong();if(bytes>272*1024)return false;
     QString generation;

@@ -11,6 +11,7 @@
 #include <QQueue>
 #include <QTimer>
 #include <QElapsedTimer>
+namespace base { struct TransferTotals; }
 namespace console {
 class MonitoringRequest;
 class MonitoringArchive;
@@ -53,7 +54,10 @@ public:
     bool historyGap(const QString& key) const;
     QString historyStatus(const QString& key) const;
     bool historyReceived(const QString& key) const;
+    bool archiveOnly(const QString& key) const;
     QString archiveStatus() const;
+    QString pollTraffic() const;
+    quint64 archiveAttentionBytes() const;
     bool busy() const {return !running_.isEmpty()||!pending_.isEmpty();}
 signals:
     void resultChanged(const QString& key);
@@ -70,11 +74,16 @@ private:
         quint64 track_cost=0;
         QVector<MonitoringMarker> markers;
         QString journal, error, scope, history_note;
-        quint64 cursor=0;
+        quint64 cursor=0,cached_first=0,cached_last=0;
+        void widen(qint64 utc);
+        void advance(quint64 seq);
         qint64 from=0, last_access=0;
         QElapsedTimer since_receipt;
         qint64 receipt_utc=0, projection=0;
         bool gap=false, authorized=false, history_received=false;
+        bool saved_access=false,credentials_changed=false;
+        bool canReadHistory() const { return authorized || saved_access; }
+        bool hasData() const { return !points.isEmpty() || !markers.isEmpty(); }
     };
     struct Work {
         InventoryTarget target;
@@ -106,7 +115,14 @@ private:
     void cancelPrograms();
     void revokeProgram(const InventoryTarget& target);
     void updateProgramTimer();
+    void prepareArchive();
+    void cancelArchiveCheck();
+    quint64 archive_check_id_=0;
+    QElapsedTimer archive_check_age_;
     void pump();
+    void updateLiveTimer();
+    void resetPollTraffic();
+    proto::system_info::MonitoringRequest makeQuery(const std::shared_ptr<Work>&,const Entry&) const;
     void emitProgress();
     void continuePending();
     void cancelRequests(bool history);
@@ -125,6 +141,9 @@ private:
     QQueue<InventoryTarget> pending_;
     QVector<std::shared_ptr<Work>> running_;
     QTimer refresh_timer_,history_timer_;
+    std::shared_ptr<base::TransferTotals> poll_totals_;
+    QElapsedTimer poll_clock_;
+    quint64 poll_count_=0;
     bool enabled_=false,history_enabled_=false,cycle_history_=false;
     int interval_seconds_=30,history_interval_seconds_=30;
     qint64 history_from_=0,last_prune_ms_=0;

@@ -2,6 +2,7 @@
 #include "console/monitoring_controller.h"
 #include "console/monitoring_request.h"
 #include "common/monitor_clock.h"
+#include "common/monitor_journal.h"
 #include "console/monitoring_archive.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -46,7 +47,11 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         }
         if(identityChanged) {
             auto cached=entries_.find(a.key);
-            if(cached!=entries_.end()){cached->authorized=false;invalidated.insert(a.key);}
+            if(cached!=entries_.end()){
+                cached->authorized=false;cached->saved_access=false;
+                if(previous!=targets_.cend())cached->credentials_changed=true;
+                invalidated.insert(a.key);
+            }
         }
         if(identityChanged||i>=targets_.size()||a.key!=targets_[i].key)changed=true;
     }
@@ -54,33 +59,58 @@ void MonitoringController::setTargets(QVector<InventoryTarget> targets) {
         const auto it=entries_.find(target.key);
         if(it!=entries_.end()&&!it->scope.isEmpty()&&it->scope!=archiveScope(target)){entries_.erase(it);invalidated.insert(target.key);}
     }
-    if(changed)cancelAllRequests();
+    if(changed){
+        for(auto it=entries_.begin();it!=entries_.end();++it)if(it->saved_access){
+            it->saved_access=false;invalidated.insert(it.key());
+        }
+        cancelArchiveCheck();
+        cancelAllRequests();
+        // Channels closed on the I/O thread may still publish their final
+        // counters. Never charge the next group for these late completions.
+        resetPollTraffic();
+    }
     targets_=std::move(unique);
     for(const auto& key:invalidated)emit resultChanged(key);
     if(changed&&(enabled_||history_enabled_))refresh(history_enabled_);
 }
+void MonitoringController::updateLiveTimer() {
+    // Every history response carries current counters. When Statistics is
+    // already as fast or faster, its timer can serve both consumers. The
+    // live toggle, manual requests and individual cancellation stay separate.
+    if(!enabled_ || (history_enabled_ && history_interval_seconds_<=interval_seconds_))
+        refresh_timer_.stop();
+    else if(!refresh_timer_.isActive() || refresh_timer_.interval()!=interval_seconds_*1000)
+        refresh_timer_.start(interval_seconds_*1000);
+}
 void MonitoringController::setEnabled(bool enabled) {
     if(enabled_==enabled){if(!enabled)cancelRequests(false);return;}
+    if(enabled && !history_enabled_)resetPollTraffic();
     enabled_=enabled;
-    if(enabled_){refresh_timer_.start(interval_seconds_*1000);refresh(false);}
-    else{refresh_timer_.stop();cancelRequests(false);}
+    updateLiveTimer();
+    if(enabled_)refresh(false);
+    else cancelRequests(false);
     emit pollingChanged();
 }
 void MonitoringController::setIntervalSeconds(int seconds) {
+    if(enabled_ && seconds!=interval_seconds_)resetPollTraffic();
     interval_seconds_=std::clamp(seconds,1,3600);
-    if(enabled_)refresh_timer_.start(interval_seconds_*1000);
+    updateLiveTimer();
     emit pollingChanged();
 }
 void MonitoringController::setHistoryEnabled(bool enabled) {
     if(history_enabled_==enabled){if(!enabled)cancelRequests(true);return;}
+    if(enabled && !enabled_)resetPollTraffic();
     history_enabled_=enabled;
+    updateLiveTimer();
     if(history_enabled_){history_timer_.start(history_interval_seconds_*1000);refresh(true);}
-    else{history_timer_.stop();cancelRequests(true);}
+    else{history_timer_.stop();cancelArchiveCheck();cancelRequests(true);}
     emit pollingChanged();
 }
 void MonitoringController::setHistoryIntervalSeconds(int seconds) {
+    if(history_enabled_ && seconds!=history_interval_seconds_)resetPollTraffic();
     history_interval_seconds_=std::clamp(seconds,1,3600);
     if(history_enabled_)history_timer_.start(history_interval_seconds_*1000);
+    updateLiveTimer();
     emit pollingChanged();
 }
 void MonitoringController::setHistoryFrom(qint64 utc) {
@@ -88,6 +118,8 @@ void MonitoringController::setHistoryFrom(qint64 utc) {
     history_from_=std::clamp(utc,now-35*86400,now);
 }
 void MonitoringController::refresh(bool history) {
+    // A long Computers sweep must not block opening already saved timelines.
+    if(history && !archive_loading_)prepareArchive();
     if(archive_loading_||busy()) {
         if(history)pending_history_=true;else pending_live_=true;
         return;
@@ -97,8 +129,55 @@ void MonitoringController::refresh(bool history) {
     for(const auto& target:targets_)pending_.enqueue(target);
     pump();
 }
+void MonitoringController::cancelArchiveCheck(){
+    ++archive_check_id_;archive_check_age_.invalidate();
+    if(archive_)archive_->cancelCheck();
+}
+void MonitoringController::prepareArchive(){
+    if(!archive_ || !archive_available_)return;
+    const client::RouterConfig* router=nullptr;
+    QHash<QString,QString> pending;
+    // Attach every matching scope before the two-slot network queue runs.
+    // An unreachable PC near the end must not delay the rest of the chart.
+    for(const auto& target:targets_){
+        const auto scope=archiveScope(target);
+        auto& e=entries_[target.key];
+        if(e.scope.isEmpty()){
+            auto saved=restored_.find(scope);
+            if(saved!=restored_.end()){e=std::move(saved.value());restored_.erase(saved);}
+            e.scope=scope;
+        }
+        const auto& cfg=target.config.router_config;
+        if(!cfg || !cfg->isValid() || !target.host_id || target.config.username.empty() ||
+           e.scope!=scope || e.authorized || e.credentials_changed || !e.hasData())continue;
+        if(!router)router=&*cfg;
+        if(router->address==cfg->address && router->port==cfg->port &&
+           router->username==cfg->username && router->password==cfg->password)
+            pending.insert(target.key,scope);
+    }
+    if(!router || (archive_check_age_.isValid() && archive_check_age_.elapsed()<60000))return;
+    if(!poll_totals_){
+        poll_totals_=std::make_shared<base::TransferTotals>();poll_clock_.start();
+    }
+    archive_check_age_.start();
+    const auto id=++archive_check_id_;
+    archive_->checkReader(*router,poll_totals_,[this,id,pending](bool granted){
+        if(id!=archive_check_id_)return;
+        if(granted)archive_check_age_.start();
+        for(auto it=pending.cbegin();it!=pending.cend();++it){
+            if(id!=archive_check_id_)return;
+            auto e=entries_.find(it.key());
+            if(e==entries_.end() || e->scope!=it.value() || e->credentials_changed ||
+               e->authorized || !e->hasData())continue;
+            if(e->saved_access!=granted){
+                e->saved_access=granted;emit resultChanged(it.key());
+            }
+        }
+    });
+}
 void MonitoringController::stop() {
     enabled_=history_enabled_=false;
+    cancelArchiveCheck();
     program_timer_.stop();cancelPrograms();
     refresh_timer_.stop();history_timer_.stop();cancelAllRequests();emit pollingChanged();
 }
@@ -135,8 +214,8 @@ void MonitoringController::emitProgress() {
 void MonitoringController::continuePending() {
     if(archive_loading_)return;
     if(busy()){pump();return;}
-    // A history response also contains current counters, but each owner keeps
-    // its own timer and cancellation state. Neither mode may restart the other.
+    // A faster live timer or a manual request can still leave both modes
+    // pending. Neither mode may restart the other after cancellation.
     if(pending_live_&&pending_history_) {
         // Alternate complete sweeps when both owners keep asking. A one-second
         // live timer must not starve history for a slow or large computer group.
@@ -162,19 +241,36 @@ qint64 MonitoringController::receivedUtc(const QString& key) const {
 }
 QVector<MonitoringPoint> MonitoringController::points(const QString& key)const {
     const auto it=entries_.constFind(key);
-    return it!=entries_.cend() && it->authorized ? it->points : QVector<MonitoringPoint>();
+    return it!=entries_.cend() && it->canReadHistory() ? it->points : QVector<MonitoringPoint>();
 }
 QVector<MonitoringMarker> MonitoringController::markers(const QString& key)const {
     const auto it=entries_.constFind(key);
-    return it!=entries_.cend() && it->authorized ? it->markers : QVector<MonitoringMarker>();
+    return it!=entries_.cend() && it->canReadHistory() ? it->markers : QVector<MonitoringMarker>();
 }
 QString MonitoringController::status(const QString& key)const{return entries_.value(key).error;}
-bool MonitoringController::historyGap(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.gap;}
-bool MonitoringController::historyReceived(const QString& key)const{const auto e=entries_.value(key);return e.authorized&&e.history_received;}
+bool MonitoringController::historyGap(const QString& key)const{const auto e=entries_.value(key);return e.canReadHistory()&&e.gap;}
+bool MonitoringController::historyReceived(const QString& key)const{const auto e=entries_.value(key);return e.canReadHistory()&&e.history_received;}
+bool MonitoringController::archiveOnly(const QString& key)const {
+    const auto it=entries_.constFind(key);
+    return it!=entries_.cend() && it->canReadHistory() && it->hasData() &&
+        (!it->authorized || !it->error.isEmpty() || !it->history_note.isEmpty());
+}
 QString MonitoringController::historyStatus(const QString& key)const {
     const auto entry=entries_.value(key);
+    if(archiveOnly(key)){
+        const auto last=std::max<qint64>(entry.points.isEmpty()?0:entry.points.last().utc,
+                                        entry.markers.isEmpty()?0:entry.markers.last().utc);
+        auto text=tr("Saved history through %1").arg(
+            QDateTime::fromSecsSinceEpoch(last).toString(QStringLiteral("dd.MM.yyyy HH:mm:ss")));
+        const auto detail=entry.error.isEmpty()?entry.history_note:entry.error;
+        return detail.isEmpty()?text:text+QStringLiteral(" · ")+detail;
+    }
     if(!entry.error.isEmpty())return entry.error;
-    if(!entry.authorized)return tr("Permission check required to view saved history");
+    if(!entry.authorized){
+        if(archive_loading_)return tr("Loading protected local history");
+        if(!entry.hasData())return tr("No saved history");
+        return tr("Permission check required to view saved history");
+    }
     if(!entry.history_note.isEmpty())return entry.history_note;
     if(!entry.history_received)return tr("History has not been requested");
     if(entry.points.isEmpty())return tr("No recorded samples in this period");
@@ -185,16 +281,36 @@ QString MonitoringController::archiveStatus()const {
     return archive_available_?tr("Local history is protected for this Windows account; retention: 35 days / 128 MiB"):
         tr("Local archive is unavailable; Host history can still be downloaded");
 }
+quint64 MonitoringController::archiveAttentionBytes()const {
+    const auto bytes=archive_available_ && archive_ ? archive_->diskBytes() : 0;
+    return bytes>=common::MonitorJournal::kAttentionBytes ? bytes : 0;
+}
 QString MonitoringController::archiveScope(const InventoryTarget& target) {
     QByteArray data=target.key.toUtf8();data.append('\0');data+=QString::fromStdU16String(target.config.username).toUtf8();
     data.append('\0');if(target.config.router_config){data+=QString::fromStdU16String(target.config.router_config->username).toUtf8();}
     return QString::fromLatin1(QCryptographicHash::hash(data,QCryptographicHash::Sha256).toHex());
 }
+void MonitoringController::Entry::widen(qint64 utc) {
+    if(from && utc>=from)return;
+    if(!gap && cursor && !cached_last && hasData()){
+        // Extend backwards without requesting the known suffix a second
+        // time. Keep that suffix across cancellation or another expansion.
+        const quint64 first=points.isEmpty()?markers.first().seq:
+            markers.isEmpty()?points.first().seq:std::min<quint64>(points.first().seq,markers.first().seq);
+        if(first && first<=cursor){cached_first=first;cached_last=cursor;}
+    }
+    from=utc;cursor=0;
+}
+void MonitoringController::Entry::advance(quint64 seq) {
+    cursor=seq;
+    if(gap || cursor>=cached_last)cached_first=cached_last=0;
+}
 void MonitoringController::restore(const QString& scope,const Report& report,qint64 from) {
     auto& entry=restored_[scope];const auto journal=QString::fromStdString(report.journal_id());
     if(!entry.journal.isEmpty()&&entry.journal!=journal)entry=Entry();
-    entry.scope=scope;entry.authorized=false;entry.journal=journal;entry.from=entry.from?std::min(entry.from,from):from;
-    entry.cursor=std::max<quint64>(entry.cursor,report.next_seq());entry.gap=entry.gap||report.gap();entry.history_received=true;
+    entry.scope=scope;entry.authorized=false;entry.journal=journal;
+    entry.gap=entry.gap||report.gap();entry.widen(from);
+    entry.advance(std::max<quint64>(entry.cursor,report.next_seq()));entry.history_received=true;
     for(const auto& record:report.records()) {
         if(record.has_sample()) {
             auto point=monitoringComputerPoint(record);
@@ -400,6 +516,36 @@ void MonitoringController::pumpPrograms(){
     emit catalogChanged();
 }
 
+void MonitoringController::resetPollTraffic(){
+    poll_totals_.reset();poll_count_=0;poll_clock_.invalidate();
+}
+QString MonitoringController::pollTraffic() const {
+    if(!poll_totals_ || !poll_clock_.isValid())return {};
+    const auto rx=poll_totals_->rx.load(std::memory_order_relaxed);
+    const auto tx=poll_totals_->tx.load(std::memory_order_relaxed);
+    return tr("Group polling: %1 attempts over %2 s. Received %3 KiB, sent %4 KiB.")
+        .arg(poll_count_).arg(poll_clock_.elapsed()/1000)
+        .arg(rx/1024.0,0,'f',1).arg(tx/1024.0,0,'f',1)+QLatin1Char('\n')+
+        tr("Completed Console channels for Computers and Statistics, including sign-in. Excludes TCP/IP overhead and other tools.");
+}
+proto::system_info::MonitoringRequest MonitoringController::makeQuery(
+        const std::shared_ptr<Work>& work,const Entry& entry) const {
+    proto::system_info::MonitoringRequest query;
+    if(work->history){
+        query.set_history(true);query.set_want_tracks(true);
+        query.set_journal_id(entry.journal.toStdString());query.set_after_seq(entry.cursor);
+        // The visible range is not a new lower bound on catch-up after an outage.
+        query.set_from_utc(std::max<qint64>(entry.from,QDateTime::currentSecsSinceEpoch()-35*86400));
+        query.set_limit(256);
+        if(!entry.gap && entry.cached_last){
+            query.set_cached_first_seq(entry.cached_first);
+            query.set_cached_last_seq(entry.cached_last);
+        }
+    }
+    query.set_want_live_network(enabled_ || !work->history);
+    work->previous_cursor=entry.cursor;
+    return query;
+}
 void MonitoringController::pump() {
     if(!pending_.isEmpty()&&running_.size()<2) {
         auto work=std::make_shared<Work>();work->target=pending_.dequeue();work->history=cycle_history_;
@@ -410,18 +556,13 @@ void MonitoringController::pump() {
             if(saved!=restored_.end()){entry=std::move(saved.value());restored_.erase(saved);emit resultChanged(work->target.key);}
             entry.scope=scope;
         }
-        if(work->history&&(!entry.from||history_from_<entry.from)) {
-            // A wider requested range needs an explicit replay. Keep existing samples for merging.
-            entry.from=history_from_;entry.cursor=0;
+        if(work->history)entry.widen(history_from_);
+        if(!poll_totals_){
+            poll_totals_=std::make_shared<base::TransferTotals>();poll_clock_.start();
         }
-        proto::system_info::MonitoringRequest query;
-        query.set_history(work->history);query.set_journal_id(entry.journal.toStdString());
-        query.set_after_seq(entry.cursor);query.set_from_utc(history_from_);query.set_limit(256);
-        query.set_want_tracks(work->history);
-        query.set_want_live_network(enabled_ || !work->history);
-        work->previous_cursor=entry.cursor;
-        work->request=new MonitoringRequest(work->target.config,query,
-            [this,work](const Report& report,const QString& error){received(work,report,error);},this);
+        ++poll_count_;
+        work->request=new MonitoringRequest(work->target.config,makeQuery(work,entry),
+            [this,work](const Report& report,const QString& error){received(work,report,error);},this,poll_totals_);
         running_.push_back(work);work->request->begin();
         if(running_.size()<2&&!pending_.isEmpty())QTimer::singleShot(150,this,[this](){pump();});
     }
@@ -430,12 +571,7 @@ void MonitoringController::pump() {
 void MonitoringController::next(const std::shared_ptr<Work>& work) {
     if(!running_.contains(work)||!work->request)return;
     const auto& entry=entries_[work->target.key];
-    proto::system_info::MonitoringRequest query;query.set_history(work->history);
-    query.set_journal_id(entry.journal.toStdString());query.set_after_seq(entry.cursor);
-    query.set_from_utc(history_from_);query.set_limit(256);work->previous_cursor=entry.cursor;
-    query.set_want_tracks(work->history);
-    query.set_want_live_network(enabled_ || !work->history);
-    work->request->readNext(query);
+    work->request->readNext(makeQuery(work,entry));
 }
 void MonitoringController::received(const std::shared_ptr<Work>& work,const Report& incoming,const QString& error) {
     Report report=incoming;
@@ -457,7 +593,7 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         emit resultChanged(work->target.key);finish(work);return;
     }
     work->busy_retries=0;
-    entry.error.clear();entry.authorized=true;
+    entry.error.clear();entry.authorized=true;entry.saved_access=false;entry.credentials_changed=false;
     // Do not refresh aged counters merely because the same snapshot was echoed.
     const auto& current=report.current();
     const auto& last=entry.latest.current();
@@ -488,9 +624,11 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
     report.clear_catalog();
     entry.latest=report;entry.latest.clear_records();
     report.clear_live_network(); // No PID or basename in the archive queue.
+    report.clear_storage_attention_bytes();
+    report.clear_storage();
     const auto journal=QString::fromStdString(report.journal_id());
     if(!journal.isEmpty()&&!entry.journal.isEmpty()&&entry.journal!=journal) {
-        entry.points.clear();entry.track_cost=0;entry.markers.clear();entry.cursor=0;entry.gap=true;
+        entry.points.clear();entry.track_cost=0;entry.markers.clear();entry.gap=true;entry.advance(0);
     }
     // Temporary Host storage failure must not erase already downloaded history.
     if(!journal.isEmpty())entry.journal=journal;
@@ -527,8 +665,11 @@ void MonitoringController::received(const std::shared_ptr<Work>& work,const Repo
         if(!journal.isEmpty()&&report.next_seq()<work->previous_cursor&&!report.gap()) {
             entry.error=tr("Host returned an invalid history cursor");emit resultChanged(work->target.key);finish(work);return;
         }
-        if(!journal.isEmpty())entry.cursor=report.next_seq();
-        if(!journal.isEmpty()&&archive_&&(report.records_size()||entry.cursor!=work->previous_cursor)) {
+        if(!journal.isEmpty())entry.advance(report.next_seq());
+        // After an enqueue failure, do not persist a later cursor across the
+        // missing page. A new Console can resume at the last durable cursor.
+        if(!journal.isEmpty()&&archive_available_&&archive_&&
+           (report.records_size()||entry.cursor!=work->previous_cursor)) {
             if(!archive_->append(entry.scope,report,entry.from))archive_available_=false;
         }
     }
