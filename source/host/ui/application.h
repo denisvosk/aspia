@@ -38,6 +38,7 @@ public slots:
 
 signals:
     void sig_activated();
+    void sig_taskbarCreated();
 
 private:
     DISALLOW_COPY_AND_ASSIGN(Application);

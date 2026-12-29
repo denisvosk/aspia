@@ -52,6 +52,18 @@ QByteArray unprotect(const QByteArray& data) {
 }
 #if defined(OS_WIN)
 uint64_t fileTicks(FILETIME t){return (uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime;}
+
+// WTS supplies all three FILETIMEs in one query, scoped to this Windows session.
+// Never use the service's own GetLastInputInfo (it would measure session 0).
+constexpr std::optional<uint64_t> wtsIdleMs(int64_t logon, int64_t last_input, int64_t current,
+                                           uint64_t uptime_ms) {
+    if (logon <= 0 || last_input < logon || last_input > current)
+        return std::nullopt;
+    const auto idle = static_cast<uint64_t>(current - last_input) / 10000;
+    if (idle > uptime_ms) return std::nullopt;
+    return idle;
+}
+
 struct Counters {
     uint64_t idle=0,kernel=0,user=0;
     bool cpu=false,io=false;
@@ -141,12 +153,29 @@ Snapshot sampleNative(Counters& previous, uint32_t elapsed) {
     if(WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE,0,1,&sessions,&count)) {
         for(DWORD j=0;j<count && out.sessions_size()<32;++j) {
             if(sessions[j].SessionId==0 || sessions[j].State==WTSListen || sessions[j].State==WTSDown)continue;
-            base::win::SessionInfo info(sessions[j].SessionId);if(!info.isValid())continue;
-            auto* item=out.add_sessions();item->set_session_id(sessions[j].SessionId);item->set_user_name(info.userName());
-            if(info.userName().empty())item->set_desktop_state(proto::HostStatus::DESKTOP_SIGNED_OUT);
-            else if(info.connectState()==base::win::SessionInfo::ConnectState::DISCONNECTED)item->set_desktop_state(proto::HostStatus::DESKTOP_DISCONNECTED);
-            else if(info.connectState()==base::win::SessionInfo::ConnectState::ACTIVE && info.isLockStateKnown())
-                item->set_desktop_state(info.isUserLocked()?proto::HostStatus::DESKTOP_LOCKED:proto::HostStatus::DESKTOP_UNLOCKED);
+            base::win::SessionInfo info(sessions[j].SessionId);
+            if (!info.isValid() || info.sessionId() != sessions[j].SessionId) continue;
+            auto* item = out.add_sessions();
+            item->set_session_id(info.sessionId());
+            item->set_user_name(info.userName());
+            using State = base::win::SessionInfo::ConnectState;
+            if (item->user_name().empty()) {
+                item->set_desktop_state(proto::HostStatus::DESKTOP_SIGNED_OUT);
+            } else if (info.connectState() == State::DISCONNECTED) {
+                item->set_desktop_state(proto::HostStatus::DESKTOP_DISCONNECTED);
+            } else if (info.connectState() == State::ACTIVE) {
+                if (info.isLockStateKnown())
+                    item->set_desktop_state(info.isUserLocked() ? proto::HostStatus::DESKTOP_LOCKED :
+                                                                  proto::HostStatus::DESKTOP_UNLOCKED);
+                // A service update while locked can leave the UI absent until unlock.
+                // A fresh per-session agent observation takes precedence below.
+                if (auto wts_idle = wtsIdleMs(info.logonTime(), info.lastInputTime(),
+                                             info.currentTime(), out.uptime_ms())) {
+                    item->set_idle_ms(*wts_idle);
+                    item->set_input_known(true);
+                    item->set_input_from_wts(true);
+                }
+            }
         }
         WTSFreeMemory(sessions);
     }
@@ -178,8 +207,15 @@ void accumulate(Snapshot& minute,const Snapshot& now,unsigned slot) {
         for(auto& candidate:*minute.mutable_sessions())if(candidate.session_id()==session.session_id()){dest=&candidate;break;}
         if(!dest)dest=minute.add_sessions();
         const auto observed=dest->observed_5s(),input=dest->input_5s();*dest=session;
-        dest->set_observed_5s(observed | (session.input_known()?(1U<<slot):0));
-        dest->set_input_5s(input | (session.input_known() && session.idle_ms()<5000?(1U<<slot):0));
+        // WTS can update less often than our sampling interval. Do not turn
+        // a coarse fallback into measured input or inactivity in history.
+        if (dest->input_from_wts()) {
+            dest->clear_input_from_wts();
+            dest->clear_input_known();
+            dest->clear_idle_ms();
+        }
+        dest->set_observed_5s(observed | (dest->input_known()?(1U<<slot):0));
+        dest->set_input_5s(input | (dest->input_known() && dest->idle_ms()<5000?(1U<<slot):0));
     }
     for(const auto& item:now.network()) {
         proto::system_info::MonitoringNetwork* dest=nullptr;
@@ -238,7 +274,10 @@ void MonitorService::observeInput(uint32_t session,bool known,uint64_t idle){
 void MonitorService::sessionEvent(uint32_t kind,uint32_t session){
     if(kind>Event::SHUTDOWN)return;
     Record record;record.set_time_utc(QDateTime::currentSecsSinceEpoch());record.mutable_event()->set_kind(static_cast<Event::Kind>(kind));record.mutable_event()->set_session_id(session);
-    std::lock_guard<std::mutex>lock(mutex_);if(stopping_||events_.size()>=256)return;events_.push_back(std::move(record));wake_.notify_one();
+    std::lock_guard<std::mutex>lock(mutex_);
+    if (kind == Event::LOGON || kind == Event::LOGOFF) inputs_.erase(session);
+    if(stopping_||events_.size()>=256)return;
+    events_.push_back(std::move(record));wake_.notify_one();
 }
 void MonitorService::recordRemote(const proto::SessionAuditRecord& source,uint32_t session_id){
     if(source.session_type()!=proto::SESSION_TYPE_DESKTOP_MANAGE && source.session_type()!=proto::SESSION_TYPE_DESKTOP_VIEW && source.session_type()!=proto::SESSION_TYPE_FILE_TRANSFER)return;
@@ -478,8 +517,11 @@ void MonitorService::run(){
                     if(changed->second.first==s.desktop_state())s.set_state_changed_at(changed->second.second);
                     else state_changes.erase(changed);
                 }
+                if (s.desktop_state() == proto::HostStatus::DESKTOP_SIGNED_OUT ||
+                    s.desktop_state() == proto::HostStatus::DESKTOP_DISCONNECTED) continue;
                 const auto i=inputs.find(s.session_id());
                 if(i!=inputs.end() && now-i->second.received<std::chrono::seconds(12) && i->second.known){
+                    s.clear_input_from_wts();
                     s.set_input_known(true);s.set_idle_ms(i->second.idle+uint64_t(std::max<int64_t>(0,std::chrono::duration_cast<std::chrono::milliseconds>(now-i->second.received).count())));
                 }
             }
@@ -722,6 +764,30 @@ int runMonitoringSelfTest() {
             const auto page=protected_journal.read(0,0);
             if(page.records.size()!=1||page.records.front().payload!=QByteArray("pinned"))
                 return fail(14,"read journal inside pinned directory");
+        }
+        {
+            constexpr int64_t login = 134000000000000000LL;
+            constexpr int64_t second = 10000000;
+            if (wtsIdleMs(login, login + 10 * second, login + 70 * second, 80000) != 60000u ||
+                wtsIdleMs(login, login, login, 80000) != 0u ||
+                wtsIdleMs(login, 0, login, 80000) ||
+                wtsIdleMs(login, login - second, login, 80000) ||
+                wtsIdleMs(login, login + second, login, 80000) ||
+                wtsIdleMs(login, login, login + 90 * second, 80000))
+                return fail(24,"session idle timestamps");
+
+            Snapshot interval, live;
+            auto* session = live.add_sessions();
+            session->set_session_id(3);
+            session->set_input_known(true);
+            session->set_idle_ms(1500);
+            accumulate(interval,live,0);
+            session->set_input_from_wts(true);
+            accumulate(interval,live,1);
+            const auto& saved = interval.sessions(0);
+            if (saved.observed_5s() != 1 || saved.input_5s() != 1 || saved.input_known() ||
+                saved.input_from_wts() || saved.idle_ms() || !session->input_known())
+                return fail(25,"live WTS estimate must not alter observed history");
         }
         Counters counters; sampleNative(counters,0); Sleep(150);
         const auto sample=sampleNative(counters,150);

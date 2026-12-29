@@ -109,6 +109,16 @@ MainWindow::MainWindow(QWidget* parent)
     tray_icon_.setContextMenu(&tray_menu_);
     tray_icon_.show();
 
+#if defined(Q_OS_WIN)
+    // Explorer broadcasts to multiple windows. Re-add the icon once, after
+    // the notification area has been recreated, including while hidden.
+    auto* restore_timer = new QTimer(this);
+    restore_timer->setSingleShot(true);
+    connect(restore_timer, &QTimer::timeout, this, &MainWindow::restoreTrayIcon);
+    connect(Application::instance(), &Application::sig_taskbarCreated, this,
+            [restore_timer]() { restore_timer->start(1000); });
+#endif
+
     updateTrayIconTooltip();
 
     QTimer* tray_tooltip_timer = new QTimer(this);
@@ -206,9 +216,23 @@ void MainWindow::activateHost()
 {
     LOG(LS_INFO) << "Activating host";
 
-    show();
+    restoreTrayIcon();
+    ui.action_show_hide->setText(tr("Hide"));
+    showNormal();
+    raise();
     activateWindow();
     connectToService();
+}
+
+//--------------------------------------------------------------------------------------------------
+void MainWindow::restoreTrayIcon()
+{
+#if defined(Q_OS_WIN)
+    // Qt may still consider the icon visible after the shell lost it.
+    if (should_be_quit_) return;
+    tray_icon_.hide();
+    tray_icon_.show();
+#endif
 }
 
 //--------------------------------------------------------------------------------------------------

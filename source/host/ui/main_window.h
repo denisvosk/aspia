@@ -82,6 +82,7 @@ private slots:
 private:
     void createLanguageMenu(const QString& current_locale);
     void updateStatusBar();
+    void restoreTrayIcon();
     void updateTrayIconTooltip();
     uint32_t calcOneTimeSessions();
 

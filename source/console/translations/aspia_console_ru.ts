@@ -2584,6 +2584,15 @@ System: %5 (%6)
 </context>
 <context>
     <name>ComputerItem</name>
+    <message><source>Sign-in screen</source><translation>Экран входа</translation></message>
+    <message><source>No user signed in</source><translation>Пользователь не вошёл</translation></message>
+    <message><source>Windows is waiting for sign-in. No user is signed in to this session.</source><translation>Windows ожидает входа. Пользователь ещё не вошёл или уже вышел из системы.</translation></message>
+    <message><source>Disconnected</source><translation>Отключён</translation></message>
+    <message><source>Stale data</source><translation>Данные устарели</translation></message>
+    <message><source>Session not found</source><translation>Сеанс не найден</translation></message>
+    <message><source>No input reading</source><translation>Нет замера</translation></message>
+    <message><source>Approximate time from Windows. No recent reading from the Host tray app.</source><translation>Примерное время по данным Windows. От приложения Host в трее нет свежего замера.</translation></message>
+    <message><source>Host did not report a valid last input time for this Windows session.</source><translation>Host не передал достоверное время последнего ввода для этого сеанса Windows.</translation></message>
     <message><source>Received %1 s ago</source><translation>Получено %1 с назад</translation></message>
     <message><source>No data</source><translation>Нет данных</translation></message>
     <message><source>Desktop unlocked</source><translation>Рабочий стол разблокирован</translation></message>

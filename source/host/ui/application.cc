@@ -70,6 +70,9 @@ bool EventFilter::nativeEventFilter(const QByteArray& event_type, void* message,
 {
 #if defined(OS_WIN)
     MSG* native_message = reinterpret_cast<MSG*>(message);
+    static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+    if (taskbar_created && native_message->message == taskbar_created)
+        emit Application::instance()->sig_taskbarCreated();
 
     if (native_message->message == WM_QUERYENDSESSION || native_message->message == WM_ENDSESSION)
     {
@@ -125,6 +128,7 @@ Application::Application(int& argc, char* argv[])
 //--------------------------------------------------------------------------------------------------
 Application::~Application()
 {
+    QAbstractEventDispatcher::instance()->removeNativeEventFilter(EventFilter::instance());
     LOG(LS_INFO) << "Dtor";
 }
 

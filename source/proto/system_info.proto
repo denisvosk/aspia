@@ -675,6 +675,7 @@ message MonitoringSession {
     uint32 observed_5s = 6; // 12 bits for a complete minute; gaps remain clear.
     uint32 input_5s = 7;
     int64 state_changed_at = 8; // Observed lock/logon transition UTC; zero means unknown.
+    bool input_from_wts = 9; // Live idle estimate only; not a precise 5-second input observation.
 }
 message MonitoringNetwork {
     uint64 adapter = 1;

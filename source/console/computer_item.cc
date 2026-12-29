@@ -126,25 +126,33 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
     const proto::system_info::MonitoringSession* session=nullptr;
     for(const auto& candidate:sample.sessions())
         if(candidate.session_id()==report.target_session_id()) {session=&candidate;break;}
+    const auto* reason = unavailableActivity(
+        session ? session->desktop_state() : 0, stale, session != nullptr, session && session->input_known());
+    const bool known_input = !reason;
+    const auto unavailable = reason ? QCoreApplication::translate("ComputerItem", reason) : QString();
+    const bool estimated = known_input && session && session->input_from_wts();
     if(session) {
         // Advance the last observed idle time only while this snapshot is fresh.
         // A new Host sample corrects the estimate if input happened between polls.
         const qint64 elapsed_seconds = stale ? 0 : qBound<qint64>(0,age,60);
         const quint64 idle_seconds = session->idle_ms() / 1000 + elapsed_seconds;
-        const bool known_input = !stale && session->input_known();
         inactive = known_input && idle_seconds >= 600;
         setDesktopState(session->desktop_state(), known_input && !inactive,
             session->state_changed_at(), sample.time_utc(), stale, known_input, elapsed_seconds);
         setText(COLUMN_INDEX_WINDOWS_USER,QString::fromStdString(session->user_name()));
         const QString elapsed = elapsedLabel(static_cast<qint64>(idle_seconds));
-        setText(COLUMN_INDEX_IDLE, !known_input ? unknown : inactive ?
-            QCoreApplication::translate("ComputerItem", "No activity - %1").arg(elapsed) :
-            idle_seconds < 60 ? QCoreApplication::translate("ComputerItem", "Now") : elapsed);
+        QString activity = unavailable;
+        if (known_input) {
+            activity = inactive ? QCoreApplication::translate("ComputerItem", "No activity - %1").arg(elapsed) :
+                idle_seconds < 60 ? QCoreApplication::translate("ComputerItem", "Now") : elapsed;
+            if (estimated) activity.prepend(QStringLiteral("~ "));
+        }
+        setText(COLUMN_INDEX_IDLE, activity);
         setData(COLUMN_INDEX_IDLE,Qt::UserRole,known_input ?
             QVariant::fromValue<qulonglong>(idle_seconds) : QVariant());
     } else {
         setDesktopState(0);
-        setText(COLUMN_INDEX_IDLE,unknown);setText(COLUMN_INDEX_WINDOWS_USER,unknown);
+        setText(COLUMN_INDEX_IDLE,unavailable);setText(COLUMN_INDEX_WINDOWS_USER,unknown);
         setData(COLUMN_INDEX_IDLE,Qt::UserRole,QVariant());
     }
     setText(COLUMN_INDEX_CPU,sample.cpu_known()?QStringLiteral("%1%").arg(sample.cpu_permille()/10.0,0,'f',1):unknown);
@@ -205,10 +213,22 @@ void ComputerItem::setMonitoring(const proto::system_info::MonitoringReport& rep
         setText(COLUMN_INDEX_IDLE,text(COLUMN_INDEX_IDLE)+QStringLiteral("  [")+clockDifference(offset)+QLatin1Char(']'));
         setForeground(COLUMN_INDEX_IDLE,QBrush(QColor(190,44,30)));
     }
-    setToolTip(COLUMN_INDEX_IDLE,
-        text(COLUMN_INDEX_IDLE) + QLatin1Char('\n') +
-        QCoreApplication::translate("ComputerItem", "Time since the last mouse or keyboard input. Inactive after 10 minutes.") +
-        QLatin1Char('\n') + tip);
+    QString explanation;
+    if (known_input) {
+        explanation = QCoreApplication::translate("ComputerItem",
+            "Time since the last mouse or keyboard input. Inactive after 10 minutes.");
+        if (estimated)
+            explanation += QLatin1Char('\n') + QCoreApplication::translate("ComputerItem",
+                "Approximate time from Windows. No recent reading from the Host tray app.");
+    } else if (!stale && session) {
+        if (session->desktop_state() == proto::HostStatus::DESKTOP_SIGNED_OUT)
+            explanation = toolTip(COLUMN_INDEX_DESKTOP);
+        else if (session->desktop_state() != proto::HostStatus::DESKTOP_DISCONNECTED)
+            explanation = QCoreApplication::translate("ComputerItem",
+                "Host did not report a valid last input time for this Windows session.");
+    }
+    if (!explanation.isEmpty()) explanation += QLatin1Char('\n');
+    setToolTip(COLUMN_INDEX_IDLE, text(COLUMN_INDEX_IDLE) + QLatin1Char('\n') + explanation + tip);
 }
 
 //--------------------------------------------------------------------------------------------------

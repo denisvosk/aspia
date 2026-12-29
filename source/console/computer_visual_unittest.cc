@@ -34,6 +34,24 @@ TEST(ComputerVisual, InputUnknownAndIdleHaveDistinctPresentation)
     EXPECT_NE(desktopPresentation(kLocked, false, false, 0, 2000, false, 3000).color, missing.color);
 }
 
+TEST(ComputerVisual, LoginScreenIsNeitherLockedNorIdle)
+{
+    using Status = proto::HostStatus;
+    const auto login = desktopPresentation(Status::DESKTOP_SIGNED_OUT, false, false, 0, 100, false, 100);
+    const auto locked = desktopPresentation(kLocked, false, false, 0, 100, false, 100);
+    const auto disconnected = desktopPresentation(Status::DESKTOP_DISCONNECTED, false, false, 0, 100, false, 100);
+    EXPECT_EQ(login.text, QStringLiteral("Sign-in screen"));
+    EXPECT_NE(login.text, locked.text);
+    EXPECT_NE(login.text, disconnected.text);
+    EXPECT_NE(login.color, locked.color);
+    // Even an old Host's recent input cannot turn a logged-out session into "Now".
+    EXPECT_STREQ(unavailableActivity(Status::DESKTOP_SIGNED_OUT, false, true, true), "No user signed in");
+    EXPECT_EQ(unavailableActivity(kLocked, false, true, true), nullptr);
+    EXPECT_STREQ(unavailableActivity(kLocked, false, true, false), "No input reading");
+    EXPECT_STREQ(unavailableActivity(kLocked, true, true, true), "Stale data");
+    EXPECT_STREQ(unavailableActivity(0, false, false, false), "Session not found");
+}
+
 TEST(ComputerVisual, MonitoringDoesNotGrowRowsOrMisalignFrozenName)
 {
     QTreeWidget tree;
@@ -59,7 +77,8 @@ TEST(ComputerVisual, MonitoringDoesNotGrowRowsOrMisalignFrozenName)
         }
         settle();
         const int original = tree.visualRect(tree.model()->index(0, 0)).height();
-        for (const auto state : {kUnlocked, kLocked, proto::HostStatus::DESKTOP_UNKNOWN}) {
+        for (const auto state : {kUnlocked, kLocked, proto::HostStatus::DESKTOP_UNKNOWN,
+                                 proto::HostStatus::DESKTOP_SIGNED_OUT, proto::HostStatus::DESKTOP_DISCONNECTED}) {
             for (int row = 0; row < tree.topLevelItemCount(); ++row) {
                 const auto view = desktopPresentation(state, row % 2, true, 1000, 2000, false, 3000);
                 tree.topLevelItem(row)->setIcon(1, view.icon);
