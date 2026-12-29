@@ -55,6 +55,41 @@ class Panel final : public QWidget {
     QString summary_;
     QString current_host_;
     QMap<QString, QString> confirmations_;
+    QSet<QString> visible_keys_;
+    int saved_=0,total_=0;
+    void updateTip(){
+        const QString counts=QCoreApplication::translate("ProgramPanel","Saved: %1/%2   Pending: %3")
+            .arg(saved_).arg(total_).arg(controller_->programsPending());
+        QString html=QStringLiteral("<table cellspacing='0' cellpadding='3' bgcolor='#f7f9fc'><tr><td colspan='4'><b><font color='#20354b'>")+
+            QCoreApplication::translate("ProgramPanel","Address book").toHtmlEscaped()+QStringLiteral(" · ")+
+            counts.toHtmlEscaped()+QStringLiteral("</font></b></td></tr>");
+        QStringList cells;
+        int matches=0;
+        const int cap=16;
+        auto hosts=controller_->programHosts();
+        const auto selected=std::find_if(hosts.begin(),hosts.end(),[this](const auto& t){return t.key==current_host_;});
+        if(selected!=hosts.end())std::rotate(hosts.begin(),selected,selected+1);
+        for(const auto& t:hosts){
+            if(!visible_keys_.contains(t.key))continue;
+            if(++matches>cap)continue;
+            const auto* cat=controller_->catalog(t.key);
+            const auto color=t.applied?QStringLiteral("#126244"):
+                (t.denied || (cat && !cat->enabled()))?QStringLiteral("#ad2432"):
+                t.stale?QStringLiteral("#596575"):QStringLiteral("#915400");
+            auto name=fontMetrics().elidedText(safe(t.name),Qt::ElideMiddle,180).toHtmlEscaped();
+            if(t.key==current_host_)name=QStringLiteral("<b>")+name+QStringLiteral("</b>");
+            cells.append(QStringLiteral("<td><font color='#20354b'>")+name+
+                QStringLiteral("</font></td><td><font color='")+color+QStringLiteral("'>● ")+
+                fontMetrics().elidedText(delivery(t),Qt::ElideRight,235).toHtmlEscaped()+QStringLiteral("</font></td>"));
+        }
+        const int rows=cells.size()>8?(cells.size()+1)/2:cells.size();
+        for(int i=0;i<rows;++i)
+            html+=QStringLiteral("<tr>")+cells.at(i)+cells.value(i+rows)+QStringLiteral("</tr>");
+        html+=QStringLiteral("<tr><td colspan='4'><font color='#245c92'>")+
+            QCoreApplication::translate("ProgramPanel","Group").toHtmlEscaped()+QStringLiteral(": %1/%2 · ").arg(cells.size()).arg(matches)+
+            QCoreApplication::translate("ProgramPanel","Confirmations").toHtmlEscaped()+QStringLiteral("…</font></td></tr></table>");
+        status_->setToolTip(html);
+    }
     QString delivery(const MonitoringController::ProgramHost& t) const {
         const auto* catalog=controller_->catalog(t.key);
         if(t.denied)return QCoreApplication::translate("UsagePanel","Access denied");
@@ -179,7 +214,7 @@ class Panel final : public QWidget {
         status_->setText(prefix + scope + QStringLiteral("   |   ") + summary_ +
                          QCoreApplication::translate("ProgramPanel", "   Selected: %1").arg(chosen_.size()));
         apply_->setEnabled(dirty_ && !controller_->programHosts().isEmpty());
-        status_->setToolTip(detail_);
+        updateTip();
     }
     void children(QTreeWidgetItem* parent) {
         const auto id=parent->data(0,Qt::UserRole).toString();
@@ -370,6 +405,11 @@ public:
         });
         state();
     }
+    void setVisibleHosts(const QVector<InventoryTarget>& targets) {
+        visible_keys_.clear();
+        for(const auto& t:targets)visible_keys_.insert(t.key);
+        if(isVisible())updateTip();
+    }
     void setSelectedHost(const QString& key) {
         if (key == current_host_) return;
         current_host_ = key;
@@ -392,6 +432,7 @@ public:
             ++enabled;partial+=int(catalog->partial()||catalog->unresolved()!=0||catalog->pending()!=0);
             merge(builds_,t.key,t.name,*catalog);
         }
+        saved_=applied;total_=directory.size();
         summary_=QCoreApplication::translate("ProgramPanel", "Catalog: %1/%2 PCs   Off: %3   Partial: %4   Pending: %5   Saved: %6   Stale: %7")
             .arg(enabled).arg(directory.size()).arg(off).arg(partial).arg(controller_->programsPending()).arg(applied).arg(stale);
         render();

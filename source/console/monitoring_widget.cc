@@ -1090,6 +1090,7 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
 }
 QWidget* MonitoringWidget::controlsWidget()const{return controls_;}
 void MonitoringWidget::setTargets(QVector<InventoryTarget> targets){targets_=std::move(targets);
+    programs_->setVisibleHosts(targets_);
     if(std::none_of(targets_.cbegin(),targets_.cend(),[&](const auto& target){return target.key==selected_;}))selected_.clear();
     timeline_->setTargets(targets_);timeline_->select(selected_);updateDetails();}
 void MonitoringWidget::setEndpointStatus(const QString& key,int online){timeline_->setEndpointStatus(key,online);}
