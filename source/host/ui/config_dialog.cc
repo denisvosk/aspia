@@ -66,8 +66,9 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addWidget(explanation);
     const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
         tr("Free space on local disks"), tr("Shadow copies and storage limits"),
-        tr("Windows System errors and warnings"), tr("Windows Application errors and warnings")};
-    for (int i = 0; i < 6; ++i) {
+        tr("Windows System errors and warnings"), tr("Windows Application errors and warnings"),
+        tr("Allow on-demand file review (names, sizes and duplicates)")};
+    for (int i = 0; i < 7; ++i) {
         diagnostic_modules_[i] = new QCheckBox(labels[i], diagnostics_page);
         diagnostic_layout->addWidget(diagnostic_modules_[i]);
         connect(diagnostic_modules_[i], &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
@@ -791,7 +792,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
             ui.combobox_no_user_action->currentData().toInt()));
 
         uint32_t diagnostic_mask = 0;
-        for (int i = 0; i < 6; ++i) if (diagnostic_modules_[i]->isChecked()) diagnostic_mask |= (1u << i);
+        for (int i = 0; i < 7; ++i) if (diagnostic_modules_[i]->isChecked()) diagnostic_mask |= (1u << i);
         settings.setDiagnosticModules(diagnostic_mask);
         settings.setDiagnosticDiskPercent(diagnostic_disk_->value());
         settings.setDiagnosticShadowDays(diagnostic_shadows_->value());
@@ -894,7 +895,7 @@ void ConfigDialog::reloadCleanupStatus()
 void ConfigDialog::reloadAll()
 {
     SystemSettings settings;
-    for (int i = 0; i < 6; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
+    for (int i = 0; i < 7; ++i) diagnostic_modules_[i]->setChecked(settings.diagnosticModules() & (1u << i));
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
     traffic_split_->setChecked(settings.trafficSplitEnabled());

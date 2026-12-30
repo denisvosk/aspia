@@ -10,7 +10,7 @@ using Request = proto::system_info::HostPreferencesRequest;
 using Report = proto::system_info::HostPreferencesReport;
 inline constexpr char kCategory[] = "host-preferences.v1";
 inline bool valid(const Values& v) {
-    return v.diagnostic_modules() <= 63 && v.disk_percent() >= 1 && v.disk_percent() <= 50 &&
+    return v.diagnostic_modules() <= 127 && v.disk_percent() >= 1 && v.disk_percent() <= 50 &&
            v.shadow_days() >= 1 && v.shadow_days() <= 35 &&
            (v.update_days() == 1 || v.update_days() == 7 || v.update_days() == 30);
 }

@@ -30,7 +30,7 @@ class HostPreferencesDialog final : public QDialog {
     QDialogButtonBox* buttons_ = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
     QPushButton* save_ = buttons_->button(QDialogButtonBox::Save);
     QPushButton* reload_ = buttons_->addButton(tr("Reload"), QDialogButtonBox::ActionRole);
-    QCheckBox* modules_[6] = {};
+    QCheckBox* modules_[7] = {};
     QCheckBox *traffic_, *totals_, *catalog_, *cleanup_, *automatic_;
     QSpinBox *space_, *age_;
     QComboBox* frequency_;
@@ -40,7 +40,7 @@ class HostPreferencesDialog final : public QDialog {
     Values values() const {
         Values v;
         unsigned mask = 0;
-        for (int i=0; i<6; ++i) if (modules_[i]->isChecked()) mask |= 1u << i;
+        for (int i=0; i<7; ++i) if (modules_[i]->isChecked()) mask |= 1u << i;
         v.set_diagnostic_modules(mask);
         v.set_disk_percent(space_->value());
         v.set_shadow_days(age_->value());
@@ -59,7 +59,8 @@ class HostPreferencesDialog final : public QDialog {
     }
     void load(const Report& report) {
         original_ = report.values();
-        for (int i=0; i<6; ++i) modules_[i]->setChecked((original_.diagnostic_modules() & (1u<<i)) != 0);
+        for (int i=0; i<7; ++i) modules_[i]->setChecked((original_.diagnostic_modules() & (1u<<i)) != 0);
+        modules_[6]->setVisible(report.supports_disk_review());
         space_->setValue(int(original_.disk_percent()));
         age_->setValue(int(original_.shadow_days()));
         traffic_->setChecked(original_.traffic());
@@ -156,8 +157,9 @@ public:
         auto* checks = new QVBoxLayout(diagnostics);
         const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
             tr("Free space on local disks"), tr("Shadow copies and storage limits"),
-            tr("Windows System errors and warnings"), tr("Windows Application errors and warnings")};
-        for (int i=0; i<6; ++i) {
+            tr("Windows System errors and warnings"), tr("Windows Application errors and warnings"),
+        tr("Allow on-demand file review (names, sizes and duplicates)")};
+        for (int i=0; i<7; ++i) {
             modules_[i] = new QCheckBox(labels.at(i),diagnostics);
             checks->addWidget(modules_[i]);
         }

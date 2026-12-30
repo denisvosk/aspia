@@ -48,7 +48,7 @@ void DiagnosticRequest::start(std::shared_ptr<client::SystemInfoControlProxy> co
         return;
     }
     request.set_category("diagnostics.v1"); *request.mutable_diagnostics() = request_;
-    timer_.start(45000); control->onSystemInfoRequest(request);
+    timer_.start(request_.channel() == common::diagnostics::kDiskReviewChannel ? 100000 : 45000); control->onSystemInfoRequest(request);
 }
 void DiagnosticRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
     if (done_) return;
@@ -64,6 +64,10 @@ void DiagnosticRequest::setSystemInfo(const proto::system_info::SystemInfo& info
         finish({}, tr("This Host does not support diagnostics, or returned an invalid response")); return;
     }
     const auto& report = info.diagnostics();
+    if (report.has_disk_review() && (request_.channel() != common::diagnostics::kDiskReviewChannel ||
+        report.disk_review().items_size() > common::diagnostics::kMaxReviewItems)) {
+        finish({}, tr("Invalid diagnostic response")); return;
+    }
     if (report.events_size() > 100 || report.checks_size() > 100 ||
         (report.status() == proto::system_info::DiagnosticsReport::SUCCESS && report.channel() != request_.channel())) {
         finish({}, tr("Invalid diagnostic response")); return;

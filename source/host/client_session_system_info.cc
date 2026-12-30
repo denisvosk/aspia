@@ -73,7 +73,7 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
     {
         using Report = proto::system_info::DiagnosticsReport;
         const auto query = request.diagnostics();
-        if (query.channel() > 4 || request.ByteSizeLong() > 4096)
+        if (query.channel() > common::diagnostics::kDiskReviewChannel || request.ByteSizeLong() > 4096)
         {
             Report report; report.set_status(Report::UNAVAILABLE);
             sendDiagnosticReport(std::move(report), query.channel(), false);
@@ -366,6 +366,7 @@ prefs::Report::Status processPreferences(const prefs::Request& query, prefs::Rep
     *report->mutable_values() = readPreferences(settings);
     report->set_password_protected(settings.passwordProtection());
     report->set_catalog_allowed(settings.trafficCatalogEnabled());
+    report->set_supports_disk_review(true);
     return R::SUCCESS;
 }
 } // namespace

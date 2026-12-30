@@ -67,7 +67,7 @@ private:
     bool restartService();
 
     Ui::ConfigDialog ui;
-    QCheckBox* diagnostic_modules_[6] = {};
+    QCheckBox* diagnostic_modules_[7] = {};
     QCheckBox* traffic_split_ = nullptr;
     QCheckBox* traffic_catalog_ = nullptr;
     QCheckBox* traffic_tools_ = nullptr;

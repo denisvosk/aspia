@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_widget.h"
 #include "console/diagnostic_request.h"
+#include "console/disk_review_dialog.h"
 #include "console/host_preferences_dialog.h"
 #include "console/cleanup_request.h"
 #include "console/monitoring_request.h"
@@ -225,7 +226,28 @@ DiagnosticWidget::DiagnosticWidget(QWidget* parent, const QString& bookScope) : 
     checks_->setColumnWidth(3, 180); checks_->setColumnWidth(4, 130); checks_->setColumnWidth(5, 130);
     checks_->header()->setStretchLastSection(false); checks_->setItemDelegateForColumn(3, new CapacityDelegate(checks_));
     QFont readable = font(); readable.setPointSizeF(qMax(10.0, readable.pointSizeF()));
-    checks_->setFont(readable); tabs->addTab(checks_, tr("Disks"));
+    checks_->setFont(readable);
+    auto* disks = new QWidget(tabs);
+    auto* disk_layout = new QVBoxLayout(disks);
+    disk_layout->setContentsMargins(0, 0, 0, 0);
+    auto* review = new QPushButton(tr("Review files on selected computer..."), disks);
+    disk_layout->addWidget(review, 0, Qt::AlignLeft);
+    disk_layout->addWidget(checks_);
+    tabs->addTab(disks, tr("Disks"));
+    connect(review, &QPushButton::clicked, this, [this] {
+        auto* row = computers_->currentItem();
+        if (!row) return;
+        const auto key = row->data(Name, Qt::UserRole).toString();
+        for (const auto& target : targets_) {
+            if (target.key != key) continue;
+            if (target.config.username.empty() || target.config.password.empty()) {
+                QMessageBox::information(this, tr("Disks"), tr("Host credentials are missing in the address book"));
+                return;
+            }
+            (new DiskReviewDialog(this, target.config, target.name))->open();
+            return;
+        }
+    });
     protection_ = new QTreeWidget(tabs);
     protection_->setHeaderLabels({tr("Check"), tr("State / value"), tr("Details")});
     protection_->setRootIsDecorated(false); protection_->setFont(readable);

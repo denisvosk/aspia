@@ -89,7 +89,8 @@ proto::system_info::DiagnosticsReport collectInProcess(const proto::system_info:
         return {};
     }
     output.reset();
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(
+        request.channel() == common::diagnostics::kDiskReviewChannel ? 90 : 30);
     std::string bytes;
     bool completed = false;
     while (alive && std::chrono::steady_clock::now() < deadline)
@@ -146,7 +147,7 @@ int runDiagnosticCollectorProcess() {
     unsigned channel = 0, days = 0, limit = 0; uint64_t before = 0; char c1 = 0, c2 = 0, c3 = 0;
     std::istringstream input(value);
     if (!(input >> channel >> c1 >> days >> c2 >> before >> c3 >> limit) ||
-        c1 != ',' || c2 != ',' || c3 != ',' || input.peek() != std::char_traits<char>::eof() || channel > 4) return 1;
+        c1 != ',' || c2 != ',' || c3 != ',' || input.peek() != std::char_traits<char>::eof() || channel > common::diagnostics::kDiskReviewChannel) return 1;
     proto::system_info::DiagnosticsRequest request;
     request.set_channel(channel); request.set_days(common::diagnostics::days(days));
     request.set_before_record(before); request.set_limit(common::diagnostics::limit(limit));

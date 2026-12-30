@@ -491,11 +491,11 @@ uint32_t SystemSettings::diagnosticModules() const
     // The new Router-administrator-only defaults apply once at upgrade. Saving this
     // page records version 1, including an explicit all-sources-off choice.
     if (settings_.get<uint32_t>("DiagnosticPolicyVersion", 0) < 1) return 63;
-    return settings_.get<uint32_t>("DiagnosticModules", 63) & 63;
+    return settings_.get<uint32_t>("DiagnosticModules", 63) & 127; // File review is opt-in.
 }
 void SystemSettings::setDiagnosticModules(uint32_t modules)
 {
-    settings_.set<uint32_t>("DiagnosticModules", modules & 63);
+    settings_.set<uint32_t>("DiagnosticModules", modules & 127);
     settings_.set<uint32_t>("DiagnosticPolicyVersion", 1);
 }
 int SystemSettings::diagnosticDiskPercent() const

@@ -928,6 +928,7 @@ Examined: %3</source><translation>Удалено файлов: %1
     <message><source>
 Windows error %1: %2</source><translation>
 Ошибка Windows %1: %2</translation></message>
+    <message><source>Allow on-demand file review (names, sizes and duplicates)</source><translation>Разрешить анализ файлов по запросу (имена, размеры и дубли)</translation></message>
 </context>
 <context>
     <name>host::ConnectConfirmDialog</name>

@@ -65,7 +65,12 @@ def main():
             raise RuntimeError('System volume query failed')
         if not re.search(r'^host_version: "\d+\.\d+\.\d+\.\d+"\r?$', disk, re.M):
             raise RuntimeError('Diagnostic identity omitted the full Host version')
+        denied_review = request(63, 5)
+        if not re.search(r'^status: DISABLED\r?$', denied_review, re.M) or 'disk_review {' in denied_review:
+            raise RuntimeError('Default disk space permission must not expose files')
         snapshot = request(63, 0)
+        if 'disk_review {' in snapshot or 'key: "windows_update_restart"' not in snapshot or 'key: "antivirus_signatures"' not in snapshot:
+            raise RuntimeError('Wrong snapshot scope or missing Windows checks')
         if not re.search(r'^status: SUCCESS\r?$', snapshot, re.M) or 'key: "antivirus"' not in snapshot or 'key: "shadow_copies"' not in snapshot:
             raise RuntimeError('Antivirus/VSS provider failed to return a state (unknown is allowed)')
         channel_denied = request(4, 1)

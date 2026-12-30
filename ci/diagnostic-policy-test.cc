@@ -16,7 +16,8 @@ int main() {
     check(!canRead(0, 0, true), "Unknown and one-time account defaults");
     check(days(0) == 7 && days(9999) == 35, "Bound the history window");
     check(limit(std::numeric_limits<uint32_t>::max()) == 100, "Bound adversarial page size");
-    check(channelModule(5) == 0 && channelModule(0xffffffff) == 0, "No arbitrary event channels");
+    check(channelModule(kDiskReviewChannel) == kDiskReview && !(63 & kDiskReview), "File review requires its own opt-in");
+    check(channelModule(6) == 0 && channelModule(0xffffffff) == 0, "No arbitrary event channels");
     check(advice("OtherProvider", 41) == Advice::None, "IDs cannot be interpreted without a provider");
     check(advice("Microsoft-Windows-Kernel-Power", 41) == Advice::UnexpectedShutdown, "Power event is not a root cause");
     check(advice("Microsoft-Windows-Windows Defender", 1117) == Advice::ThreatAction, "An action event is not proof of successful remediation");

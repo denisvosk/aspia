@@ -643,11 +643,12 @@ message HostPreferencesReport {
     HostPreferences values = 2;
     bool catalog_allowed = 3;
     bool password_protected = 4;
+    bool supports_disk_review = 5;
 }
 
 // Read-only administrative diagnostics. Never accepts scripts, paths or XPath from a peer.
 message DiagnosticsRequest {
-    // Zero = snapshot, 1 = System, 2 = Application, 3 = Defender, 4 = Kaspersky Event Log.
+    // Zero = snapshot, 1 = System, 2 = Application, 3 = Defender, 4 = Kaspersky Event Log, 5 = manual disk review.
     uint32 channel = 1;
     uint32 days = 2; // Host clamps to 1..35.
     uint64 before_record = 3; // Reverse pagination; zero starts at newest retained event.
@@ -695,6 +696,28 @@ message DiagnosticsReport {
     // Paired near delivery, so time spent collecting checks is not counted as clock skew.
     int64 host_time_utc = 17;
     int64 router_time_utc = 18;
+    DiskReview disk_review = 19; // Channel 5 only. Never persisted with ordinary health observations.
+}
+
+message DiskReview {
+    message Item {
+        enum Kind {
+            UNKNOWN = 0; EXACT_COPY = 1; SIMILAR_FOLDER = 2; LARGE = 3;
+            VIDEO = 4; PHOTOS = 5; ARCHIVE = 6; INSTALLER = 7; OLD = 8;
+            TEMP = 9; CACHE = 10; SAME_SIZE = 11;
+        }
+        Kind kind = 1;
+        string path = 2;
+        uint64 size_bytes = 3;
+        uint32 files = 4;
+        uint32 group_id = 5; // Nonzero for sets; local to this review.
+        int64 modified_utc = 6;
+    }
+    repeated Item items = 1;
+    uint32 files_seen = 2;
+    uint32 skipped = 3;
+    bool limited = 4;
+    uint32 folders_seen = 5;
 }
 
 // Lightweight local observations. No key contents, mouse coordinates or packet inspection.

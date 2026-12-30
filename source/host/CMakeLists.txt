@@ -126,6 +126,8 @@ list(APPEND SOURCE_HOST_CORE
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE
         diagnostic_windows.cc
+        disk_review.h
+        disk_review_windows.cc
         host_core.rc
         input_injector_win.cc
         input_injector_win.h
@@ -330,6 +332,10 @@ if(WIN32)
     add_test(NAME aspia_cleanup_windows_tests COMMAND aspia_cleanup_windows_tests)
     add_test(NAME aspia_monitor_native_tests COMMAND aspia_host_service --monitoring-self-test)
 endif()
+
+add_executable(aspia_disk_review_tests ../../ci/disk-review-test.cc)
+target_include_directories(aspia_disk_review_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME aspia_disk_review_tests COMMAND aspia_disk_review_tests)
 
 add_executable(aspia_shadow_copies_policy_tests ../common/shadow_copies_policy_unittest.cc)
 target_link_libraries(aspia_shadow_copies_policy_tests PRIVATE aspia_proto GTest::gtest_main)

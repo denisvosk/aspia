@@ -26,6 +26,7 @@
 #include <cwctype>
 
 namespace host {
+void collectDiskReview(proto::system_info::DiskReview* review, int64_t now);
 namespace {
 using namespace proto::system_info;
 using Microsoft::WRL::ComPtr;
@@ -375,6 +376,10 @@ proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::sys
         result.set_status(DiagnosticsReport::DISABLED); return result;
     }
     result.set_status(DiagnosticsReport::SUCCESS);
+    if (request.channel() == policy::kDiskReviewChannel) {
+        collectDiskReview(result.mutable_disk_review(), result.collected_at());
+        return result;
+    }
     base::win::ScopedCOMInitializer com(base::win::ScopedCOMInitializer::kMTA);
     CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT,
                          RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);

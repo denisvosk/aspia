@@ -2437,6 +2437,7 @@
         <translation>Чтение журналов Windows…</translation>
     </message>
     <message><source>Action</source><translation>Что делать</translation></message>
+    <message><source>Review files on selected computer...</source><translation>Анализ файлов выбранного компьютера…</translation></message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -4583,5 +4584,36 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>This permission can only be changed locally on Host.</source><translation>Это разрешение можно изменить только на самом Host.</translation></message>
     <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>
     <message><source>Unused files older than 7 days.</source><translation>Неиспользуемые файлы старше 7 дней.</translation></message>
+    <message><source>Allow on-demand file review (names, sizes and duplicates)</source><translation>Разрешить анализ файлов по запросу (имена, размеры и дубли)</translation></message>
+</context>
+<context>
+    <name>console::DiskReviewDialog</name>
+    <message><source>Identical files</source><translation>Одинаковые файлы</translation></message>
+    <message><source>Similar folders</source><translation>Похожие папки</translation></message>
+    <message><source>Large files</source><translation>Крупные файлы</translation></message>
+    <message><source>Videos</source><translation>Видео</translation></message>
+    <message><source>Photo folders</source><translation>Папки с фотографиями</translation></message>
+    <message><source>Archives and images</source><translation>Архивы и образы</translation></message>
+    <message><source>Installers</source><translation>Установочные пакеты</translation></message>
+    <message><source>Over 3 years old</source><translation>Старше трёх лет</translation></message>
+    <message><source>Temporary files</source><translation>Временные файлы</translation></message>
+    <message><source>Browser cache</source><translation>Кэш браузеров</translation></message>
+    <message><source>Same size only</source><translation>Одинаковый размер</translation></message>
+    <message><source>Enable on-demand file review in Host settings, save and try again.</source><translation>Откройте настройки Host → Диагностика, разрешите анализ файлов по запросу, сохраните настройки и повторите анализ.</translation></message>
+    <message><source>Review unavailable. Check the Host version and try again.</source><translation>Анализ недоступен. Проверьте версию Host и повторите запрос.</translation></message>
+    <message><source>Files: %1   Folders: %2   Skipped: %3   Rows: %4</source><translation>Файлов в профилях: %1   Папок: %2   Пропусков: %3   Строк: %4</translation></message>
+    <message><source>   Limited review: some results or comparisons were omitted.</source><translation>   Показаны не все результаты или не все файлы удалось сравнить.</translation></message>
+    <message><source>Disk review — %1</source><translation>Анализ файлов — %1</translation></message>
+    <message><source>All categories</source><translation>Все категории</translation></message>
+    <message><source>Find a path. Matching groups are shown in full.</source><translation>Поиск по пути. Найденные группы показываются целиком.</translation></message>
+    <message><source>Group</source><translation>Группа</translation></message>
+    <message><source>Category</source><translation>Категория</translation></message>
+    <message><source>Size</source><translation>Размер</translation></message>
+    <message><source>Files</source><translation>Файлов</translation></message>
+    <message><source>Modified</source><translation>Изменено</translation></message>
+    <message><source>Path on Host</source><translation>Путь на компьютере</translation></message>
+    <message><source>Reviewing local profile folders and caches. No files are deleted.</source><translation>Проверяем локальные папки пользователей и кэш. Файлы не удаляются.</translation></message>
+    <message><source>Identical files were compared byte by byte. Similar folders match by file paths and sizes only. User files: from 10 MiB, other large files: from 100 MiB. Cache and temporary files: older than 7 days. Categories overlap.</source><translation>Одинаковые файлы сверены побайтно. У похожих папок совпадают пути внутри папок и размеры файлов. Поиск копий, видео и архивов — от 10 МиБ, прочих крупных файлов — от 100 МиБ. Кэш и временные файлы — старше 7 дней. Категории пересекаются.</translation></message>
+    <message><source>Copy path</source><translation>Копировать путь</translation></message>
 </context>
 </TS>

@@ -10,7 +10,9 @@
 
 namespace common::diagnostics {
 constexpr uint32_t kAntivirus = 1, kThreats = 2, kDisk = 4, kShadows = 8;
-constexpr uint32_t kSystem = 16, kApplication = 32;
+constexpr uint32_t kSystem = 16, kApplication = 32, kDiskReview = 64;
+constexpr uint32_t kDiskReviewChannel = 5; // Manual only, never advertised as an event log.
+constexpr int kMaxReviewItems = 500;
 // Legacy Host-account flag 2 is ignored. Router administrator confirmation is required.
 constexpr size_t kMaxResponseBytes = 1024 * 1024;
 constexpr size_t kMaxEventText = 8192;
@@ -18,6 +20,7 @@ inline uint32_t days(uint32_t value) { return std::clamp(value ? value : 7u, 1u,
 inline uint32_t limit(uint32_t value) { return std::clamp(value ? value : 50u, 1u, 100u); }
 inline uint32_t channelModule(uint32_t channel) {
     switch (channel) {
+        case kDiskReviewChannel: return kDiskReview;
         case 1: return kSystem;
         case 2: return kApplication;
         case 3: case 4: return kThreats;
