@@ -844,3 +844,5 @@ add_executable(aspia_simple_thread_tests threading/simple_thread_unittest.cc)
 target_link_libraries(aspia_simple_thread_tests PRIVATE aspia_base)
 add_test(NAME aspia_simple_thread_tests COMMAND aspia_simple_thread_tests)
 set_tests_properties(aspia_simple_thread_tests PROPERTIES TIMEOUT 20)
+# Release presets build aspia_base_tests explicitly before running all CTests.
+add_dependencies(aspia_base_tests aspia_simple_thread_tests)

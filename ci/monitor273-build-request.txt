@@ -34,3 +34,5 @@ Request 19: Build the general Host, Console and Router 2.7.3 x86/x64 candidates 
 Request 20: Rebuild Host, Console and Router 2.7.3 x86/x64 after fixing the QStringBuilder lifetime in the native storage self-test. Keep all expiry, wire compatibility, upgrade and six-package checks. Draft only; no site deployment or WinDivert.
 
 Request 21: Build the general Host, Console and Router 2.7.3 packages for x86 and x64. Include Host preferences, local disk cleanup recommendations, Console diagnostics and the new disk review tests. Keep all existing tests, automatic upgrade and six-package validation. Draft only; no site deployment.
+
+Request 22: Build 2.7.3 x86/x64 with the Host update responsiveness fix from 6b2778b3. Build the short-worker regression with the base tests. Keep all existing tests, automatic upgrades, package integrity and configuration checks. Draft only; no site deployment.
