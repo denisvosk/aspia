@@ -66,13 +66,14 @@ private:
     std::thread thread_;
     RunCallback run_callback_;
 
-    enum class State { STARTING, STARTED, STOPPING, STOPPED };
+    enum class State { STARTED, STOPPING, STOPPED };
 
     std::atomic<State> state_ = State::STOPPED;
 
-    // True while inside of run().
+    // A short callback may already be finished when start() wakes up.
+    bool started_ = false;
     bool running_ = false;
-    std::mutex running_lock_;
+    mutable std::mutex running_lock_;
     std::condition_variable running_event_;
 
     DISALLOW_COPY_AND_ASSIGN(SimpleThread);

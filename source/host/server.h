@@ -41,7 +41,7 @@ class WaitableTimer;
 namespace host {
 
 class CleanupService;
-class UpdateStaging;
+class UpdateLaunch;
 
 class Server final
     : public base::TcpServer::Delegate,
@@ -117,8 +117,7 @@ private:
     bool manual_update_ = false;
     proto::system_info::HostUpdateReport update_status_;
 #if defined(OS_WIN)
-    base::win::ScopedHandle update_process_;
-    std::unique_ptr<UpdateStaging> update_staging_;
+    std::unique_ptr<UpdateLaunch> update_launch_;
 #endif
     std::unique_ptr<common::UpdateChecker> update_checker_;
     std::unique_ptr<common::HttpFileDownloader> update_downloader_;

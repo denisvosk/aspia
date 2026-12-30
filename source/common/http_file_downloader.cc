@@ -107,10 +107,9 @@ HttpFileDownloader::~HttpFileDownloader()
     LOG(LS_INFO) << "Dtor";
 
     if (runner_)
-    {
         runner_->dettach();
-        runner_.reset();
-    }
+
+    // The worker can still post a result. Keep its runner alive until join.
     thread_.stop();
 }
 

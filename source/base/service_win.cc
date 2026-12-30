@@ -86,11 +86,9 @@ public:
     ServiceThread(Service* service);
     ~ServiceThread();
 
-    using EventCallback = std::function<void()>;
-
     void start();
     void setStatus(DWORD status);
-    void doEvent(EventCallback callback, bool quit = false);
+    void startOnMainThread();
 
     static ServiceThread* self;
 
@@ -182,7 +180,7 @@ void ServiceThread::setStatus(DWORD status)
     status_.dwCurrentState = status;
     status_.dwWin32ExitCode = NO_ERROR;
     status_.dwServiceSpecificExitCode = NO_ERROR;
-    status_.dwWaitHint = 0;
+    status_.dwWaitHint = status == SERVICE_STOP_PENDING ? 15000 : 0;
 
     if (status == SERVICE_RUNNING)
     {
@@ -204,33 +202,21 @@ void ServiceThread::setStatus(DWORD status)
 }
 
 //--------------------------------------------------------------------------------------------------
-void ServiceThread::doEvent(EventCallback callback, bool quit)
+void ServiceThread::startOnMainThread()
 {
     std::unique_lock lock(event_lock);
     event_processed = false;
 
-    task_runner_->postTask([callback, quit]()
+    task_runner_->postTask([this]()
     {
-        std::scoped_lock lock(self->event_lock);
-
-        callback();
-
-        if (quit)
-        {
-            // A message loop termination command was received.
-            self->task_runner_->postQuit();
-        }
-
-        // Set the event flag is processed.
-        self->event_processed = true;
-
-        // Notify waiting thread for the end of processing.
-        self->event_condition.notify_all();
+        service_->onStart();
+        std::scoped_lock lock(event_lock);
+        event_processed = true;
+        event_condition.notify_one();
     });
 
-    // Wait for the event to be processed by the application.
-    while (!event_processed)
-        event_condition.wait(lock);
+    // Only ServiceMain waits: never advertise RUNNING before initialization.
+    event_condition.wait(lock, [this] { return event_processed; });
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -301,7 +287,7 @@ void WINAPI ServiceThread::serviceMain(DWORD /* argc */, LPWSTR* /* argv */)
     }
 
     self->setStatus(SERVICE_START_PENDING);
-    self->doEvent(std::bind(&Service::onStart, self->service_));
+    self->startOnMainThread();
     self->setStatus(SERVICE_RUNNING);
 }
 
@@ -324,7 +310,7 @@ DWORD WINAPI ServiceThread::serviceControlHandler(
             SessionId session_id =
                 reinterpret_cast<WTSSESSION_NOTIFICATION*>(event_data)->dwSessionId;
 
-            self->doEvent(std::bind(
+            self->task_runner_->postTask(std::bind(
                 &Service::onSessionEvent, self->service_, session_status, session_id));
         }
         return NO_ERROR;
@@ -334,7 +320,7 @@ DWORD WINAPI ServiceThread::serviceControlHandler(
             if (!self)
                 return NO_ERROR;
 
-            self->doEvent(std::bind(&Service::onPowerEvent, self->service_, event_type));
+            self->task_runner_->postTask(std::bind(&Service::onPowerEvent, self->service_, event_type));
         }
         return NO_ERROR;
 
@@ -344,13 +330,18 @@ DWORD WINAPI ServiceThread::serviceControlHandler(
             if (!self)
                 return NO_ERROR;
 
-            if (control_code == SERVICE_CONTROL_STOP)
-                self->setStatus(SERVICE_STOP_PENDING);
+            // Return to the SCM immediately. Cleanup runs in order on the owner
+            // loop; ServiceThread only publishes STOPPED after that loop exits.
+            self->setStatus(SERVICE_STOP_PENDING);
+            self->task_runner_->postTask([service = self->service_, runner = self->task_runner_, control_code]()
+            {
+                if (control_code == SERVICE_CONTROL_SHUTDOWN)
+                    service->onShutdown();
+                else
+                    service->onStop();
 
-            if (control_code == SERVICE_CONTROL_SHUTDOWN)
-                self->doEvent(std::bind(&Service::onShutdown, self->service_), true);
-            else
-                self->doEvent(std::bind(&Service::onStop, self->service_), true);
+                runner->postQuit();
+            });
         }
         return NO_ERROR;
 

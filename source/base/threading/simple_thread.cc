@@ -25,6 +25,7 @@ void SimpleThread::threadMain()
 {
     {
         std::unique_lock lock(running_lock_);
+        started_ = true;
         running_ = true;
     }
 
@@ -74,6 +75,7 @@ bool SimpleThread::isStopping() const
 //--------------------------------------------------------------------------------------------------
 bool SimpleThread::isRunning() const
 {
+    std::lock_guard lock(running_lock_);
     return running_;
 }
 
@@ -83,16 +85,13 @@ void SimpleThread::start(const RunCallback& run_callback)
     if (state_ != State::STOPPED)
         return;
 
-    state_ = State::STARTING;
     run_callback_ = run_callback;
-
-    thread_ = std::thread(&SimpleThread::threadMain, this);
-
     std::unique_lock lock(running_lock_);
-    while (!running_)
-        running_event_.wait(lock);
-
+    started_ = false;
+    // Do not overwrite a stopSoon() issued by the callback.
     state_ = State::STARTED;
+    thread_ = std::thread(&SimpleThread::threadMain, this);
+    running_event_.wait(lock, [this] { return started_; });
 }
 
 } // namespace base

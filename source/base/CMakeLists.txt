@@ -838,3 +838,9 @@ target_link_libraries(aspia_base_tests PRIVATE
     ${THIRD_PARTY_LIBS})
 
 add_test(NAME aspia_base_tests COMMAND aspia_base_tests)
+
+# Bound the regression test even if a worker loses the startup notification.
+add_executable(aspia_simple_thread_tests threading/simple_thread_unittest.cc)
+target_link_libraries(aspia_simple_thread_tests PRIVATE aspia_base)
+add_test(NAME aspia_simple_thread_tests COMMAND aspia_simple_thread_tests)
+set_tests_properties(aspia_simple_thread_tests PROPERTIES TIMEOUT 20)

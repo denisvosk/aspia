@@ -26,6 +26,7 @@
 
 #if defined(OS_WIN)
 #include "base/win/process_util.h"
+#include "common/win/installer_path.h"
 #endif // defined(OS_WIN)
 
 #include <QCloseEvent>
@@ -177,6 +178,17 @@ void UpdateDialog::onUpdateNow()
     LOG(LS_INFO) << "[ACTION] Update now";
 
 #if defined(OS_WIN)
+    std::filesystem::path installer;
+    const DWORD error = common::systemInstallerPath(&installer);
+    if (error != ERROR_SUCCESS)
+    {
+        LOG(LS_ERROR) << "Windows Installer unavailable: " << error;
+        QMessageBox::warning(this, tr("Warning"),
+            tr("An error occurred while installing the update: %1")
+                .arg(QStringLiteral("msiexec.exe (%1)").arg(error)));
+        return;
+    }
+
     QString message1 = tr("An update will be downloaded. After the download is complete, the "
                           "application will automatically close.");
     QString message2 = tr("All connected sessions will be terminated. You cannot establish a "
@@ -225,15 +237,15 @@ void UpdateDialog::onUpdateNow()
                 std::u16string arguments;
 
                 // Normal install.
-                arguments += u"/i ";
+                arguments += u"/i \"";
 
                 // MSI package file.
                 arguments += file_name.toStdU16String();
 
                 // Basic UI with no modal dialog boxes.
-                arguments += u" /qb-!";
+                arguments += u"\" /qb-!";
 
-                if (base::win::createProcess(u"msiexec",
+                if (base::win::createProcess(installer,
                                               arguments,
                                               base::win::ProcessExecuteMode::ELEVATE))
                 {
@@ -244,6 +256,10 @@ void UpdateDialog::onUpdateNow()
                 else
                 {
                     LOG(LS_ERROR) << "Unable to start msiexec process";
+
+                    QMessageBox::warning(this, tr("Warning"),
+                        tr("An error occurred while installing the update: %1")
+                            .arg(QStringLiteral("msiexec.exe")));
 
                     // If the update fails, delete the temporary file.
                     QString file_name = file.fileName();

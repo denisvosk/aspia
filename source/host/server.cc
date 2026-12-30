@@ -38,9 +38,15 @@
 #include "host/win/updater_launcher.h"
 
 #if defined(OS_WIN)
+#include "common/win/installer_path.h"
 #include "base/files/file_util.h"
 #include "base/net/firewall_manager.h"
 #include "base/win/process_util.h"
+#include "base/win/scoped_com_initializer.h"
+#include <atomic>
+#include <chrono>
+#include <system_error>
+#include <thread>
 #include <sddl.h>
 #include <aclapi.h>
 #include <vector>
@@ -243,6 +249,91 @@ private:
     base::win::ScopedHandle package_;
     bool created_root_ = false, owned_file_ = false, keep_for_installer_ = false;
 };
+
+// Keep synchronous filesystem and process creation calls off the router loop.
+// The worker owns its input, never calls Server and never waits for msiexec.
+class UpdateLaunch
+{
+public:
+    explicit UpdateLaunch(base::ByteArray data)
+        : worker_([this, data = std::move(data)]() mutable
+          {
+              try
+              {
+                  error_ = launch(std::move(data));
+              }
+              catch (const std::exception&)
+              {
+                  error_ = ERROR_GEN_FAILURE;
+              }
+              if (!process_.isValid())
+                  staging_.reset();
+              ready_.store(true);
+          })
+    {
+    }
+
+    ~UpdateLaunch()
+    {
+        cancel();
+        worker_.join();
+    }
+
+    // Cancellation and the final handoff to Windows compete for one permit.
+    // Once handed off, the installer must be allowed to stop this service.
+    void cancel() { permitted_.store(false); }
+    bool ready() const { return ready_.load(); }
+
+    // Only read the worker's results after ready() has published them.
+    DWORD error() const { return error_; }
+    HANDLE process() const { return process_.get(); }
+    void installerFinished() { staging_->installerFinished(); }
+
+private:
+    DWORD launch(base::ByteArray data)
+    {
+        base::win::ScopedCOMInitializer com;
+        if (!com.isSucceeded()) return ERROR_DLL_INIT_FAILED;
+        std::filesystem::path executable;
+        const DWORD error = common::systemInstallerPath(&executable);
+        if (error != ERROR_SUCCESS) return error;
+
+        staging_ = std::make_unique<UpdateStaging>();
+        if (!staging_->prepare()) return ERROR_ACCESS_DENIED;
+        staging_->prune();
+        if (!permitted_) return ERROR_CANCELLED;
+        if (!staging_->save(data))
+        {
+            const DWORD reason = GetLastError();
+            return reason ? reason : ERROR_WRITE_FAULT;
+        }
+
+        std::wstring command = L"\"" + executable.wstring() + L"\" /i \"" +
+            staging_->path().wstring() + L"\" /qn /norestart";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!permitted_.exchange(false)) return ERROR_CANCELLED;
+        if (std::chrono::steady_clock::now() >= deadline_) return ERROR_TIMEOUT;
+        if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr,
+                            FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process))
+            return GetLastError();
+
+        CloseHandle(process.hThread);
+        process_.reset(process.hProcess);
+        staging_->installerStarted();
+        return ERROR_SUCCESS;
+    }
+
+    const std::chrono::steady_clock::time_point deadline_ =
+        std::chrono::steady_clock::now() + std::chrono::minutes(2);
+    std::atomic<bool> permitted_{true};
+    std::atomic<bool> ready_{false};
+    DWORD error_ = ERROR_GEN_FAILURE;
+    std::unique_ptr<UpdateStaging> staging_;
+    base::win::ScopedHandle process_;
+    std::thread worker_;
+};
 #endif
 
 //--------------------------------------------------------------------------------------------------
@@ -259,6 +350,9 @@ Server::~Server()
     LOG(LS_INFO) << "Dtor";
     LOG(LS_INFO) << "Stopping the server...";
 
+#if defined(OS_WIN)
+    if (update_launch_) update_launch_->cancel();
+#endif
     settings_watcher_.reset();
     settings_timer_.reset();
     authenticator_manager_.reset();
@@ -570,20 +664,29 @@ void Server::refreshUpdateProcess()
 {
 #if defined(OS_WIN)
     using Report = proto::system_info::HostUpdateReport;
-    if (update_process_.isValid())
+    if (!update_launch_ || !update_launch_->ready()) return;
+
+    if (!update_launch_->process())
     {
-        DWORD exit_code = STILL_ACTIVE;
-        if (GetExitCodeProcess(update_process_, &exit_code) && exit_code != STILL_ACTIVE)
-        {
-            update_process_.reset();
-            if (update_staging_) update_staging_->installerFinished();
-            update_staging_.reset();
-            // Launching msiexec is not proof of installation. Report its actual exit code;
-            // the Console confirms the new version only after reconnecting to the Host.
-            setUpdateStatus(exit_code == ERROR_SUCCESS || exit_code == ERROR_SUCCESS_REBOOT_REQUIRED ?
-                Report::INSTALLER_FINISHED : Report::FAILED, "installer_exit", exit_code);
-        }
+        const DWORD error = update_launch_->error();
+        LOG(LS_ERROR) << "Update preparation or launch failed: " << error;
+        setUpdateStatus(Report::FAILED, error == ERROR_CANCELLED ? "disabled" :
+            "installer_start_failed", error);
+        update_launch_.reset();
+        return;
     }
+
+    DWORD exit_code = STILL_ACTIVE;
+    if (GetExitCodeProcess(update_launch_->process(), &exit_code) && exit_code != STILL_ACTIVE)
+    {
+        update_launch_->installerFinished();
+        update_launch_.reset();
+        // Confirm the version only after reconnecting, not just on successful launch.
+        setUpdateStatus(exit_code == ERROR_SUCCESS || exit_code == ERROR_SUCCESS_REBOOT_REQUIRED ?
+            Report::INSTALLER_FINISHED : Report::FAILED, "installer_exit", exit_code);
+    }
+    else if (update_status_.status() != Report::INSTALLING)
+        setUpdateStatus(Report::INSTALLING);
 #endif
 }
 
@@ -593,7 +696,7 @@ proto::system_info::HostUpdateReport Server::controlUpdate(const proto::system_i
     refreshUpdateProcess();
 #if defined(OS_WIN)
     if (request.action() == proto::system_info::HostUpdateRequest::UPDATE &&
-        !update_checker_ && !update_downloader_ && !update_process_.isValid()) beginUpdate(true);
+        !update_checker_ && !update_downloader_ && !update_launch_) beginUpdate(true);
 #else
     setUpdateStatus(proto::system_info::HostUpdateReport::UNAVAILABLE);
 #endif
@@ -645,40 +748,18 @@ void Server::onFileDownloaderCompleted()
         task_runner_->deleteSoon(std::move(update_downloader_)); return;
     }
 #if defined(OS_WIN)
-    bool started = false;
-    DWORD native_error = ERROR_ACCESS_DENIED;
-    update_staging_ = std::make_unique<UpdateStaging>();
-    if (update_staging_->prepare())
+    update_status_.set_progress(100);
+    try
     {
-        update_staging_->prune();
-        if (update_staging_->save(update_downloader_->data()))
-        {
-            wchar_t directory[MAX_PATH] = {};
-            const UINT length = GetSystemDirectoryW(directory, MAX_PATH);
-            if (length && length < MAX_PATH)
-            {
-                const auto executable = std::filesystem::path(directory) / L"msiexec.exe";
-                std::wstring command = L"\"" + executable.wstring() + L"\" /i \"" +
-                    update_staging_->path().wstring() + L"\" /qn /norestart";
-                STARTUPINFOW startup{}; startup.cb = sizeof(startup);
-                PROCESS_INFORMATION process{};
-                started = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr,
-                    FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process) != FALSE;
-                native_error = started ? ERROR_SUCCESS : GetLastError();
-                if (started)
-                {
-                    CloseHandle(process.hThread);
-                    update_process_.reset(process.hProcess);
-                    update_staging_->installerStarted();
-                }
-            }
-            else native_error = GetLastError();
-        }
-        else native_error = GetLastError();
+        update_launch_ = std::make_unique<UpdateLaunch>(update_downloader_->takeData());
     }
-    if (!started) update_staging_.reset();
-    setUpdateStatus(started ? Report::INSTALLING : Report::FAILED,
-        started ? "" : "installer_start_failed", native_error);
+    catch (const std::system_error& error)
+    {
+        LOG(LS_ERROR) << "Cannot start update worker: " << error.what();
+        setUpdateStatus(Report::FAILED, "installer_start_failed",
+            error.code().category() == std::system_category() ?
+                static_cast<DWORD>(error.code().value()) : ERROR_NO_SYSTEM_RESOURCES);
+    }
 #endif
     task_runner_->deleteSoon(std::move(update_downloader_));
 }
@@ -776,6 +857,10 @@ void Server::updateConfiguration(const std::filesystem::path& path, bool error)
             return;
 
         LOG(LS_INFO) << "Host configuration changed";
+#if defined(OS_WIN)
+        if (!manual_update_ && update_launch_ && !settings_.isAutoUpdateEnabled())
+            update_launch_->cancel();
+#endif
         MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled(), settings_.trafficCatalogEnabled());
 
         // Apply settings for user sessions BEFORE reloading the user list.
@@ -896,7 +981,7 @@ void Server::checkForUpdates()
 {
 #if defined(OS_WIN)
     refreshUpdateProcess();
-    if (!settings_.isAutoUpdateEnabled() || update_checker_ || update_downloader_ || update_process_.isValid()) return;
+    if (!settings_.isAutoUpdateEnabled() || update_checker_ || update_downloader_ || update_launch_) return;
     int64_t last_timepoint = settings_.lastUpdateCheck();
     int64_t current_timepoint = std::time(nullptr);
 

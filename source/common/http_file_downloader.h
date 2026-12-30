@@ -24,6 +24,7 @@
 #include "base/memory/byte_array.h"
 #include "base/threading/simple_thread.h"
 #include <curl/curl.h>
+#include <utility>
 
 namespace common {
 
@@ -50,6 +51,8 @@ public:
                std::shared_ptr<base::TaskRunner> owner_task_runner,
                Delegate* delegate);
     const base::ByteArray& data() const { return data_; }
+    // Only from onFileDownloaderCompleted(), after the last write.
+    base::ByteArray takeData() { return std::move(data_); }
 
 private:
     void run();
