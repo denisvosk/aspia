@@ -19,6 +19,7 @@
 #include "base/desktop/screen_capturer_wrapper.h"
 
 #include "base/logging.h"
+#include "base/desktop/hunter_tags.h"
 #include "base/desktop/desktop_environment.h"
 #include "base/desktop/desktop_resizer.h"
 #include "base/desktop/mouse_cursor.h"
@@ -74,6 +75,8 @@ ScreenCapturerWrapper::ScreenCapturerWrapper(ScreenCapturer::Type preferred_type
                 input.ki.wVk     = key_code;
                 input.ki.dwFlags = flags;
                 input.ki.wScan   = static_cast<WORD>(MapVirtualKeyW(key_code, MAPVK_VK_TO_VSC));
+
+                input.ki.dwExtraInfo = hunter_tags::kWake;
 
                 // Do the keyboard event.
                 if (!SendInput(1, &input, sizeof(input)))

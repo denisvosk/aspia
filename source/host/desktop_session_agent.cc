@@ -17,6 +17,9 @@
 //
 
 #include "host/desktop_session_agent.h"
+#if defined(OS_WIN)
+#include "host/hunter_state_win.h"
+#endif
 #include "common/clipboard_file_transfer.h"
 
 #include "base/logging.h"
@@ -553,6 +556,10 @@ void DesktopSessionAgent::onClipboardEvent(const proto::ClipboardEvent& event)
 //--------------------------------------------------------------------------------------------------
 void DesktopSessionAgent::setEnabled(bool enable)
 {
+#if defined(OS_WIN)
+    static HunterState hunter_state;
+    hunter_state.publish(enable);
+#endif
     LOG(LS_INFO) << "Enable session: " << enable;
 
     if (is_session_enabled_ == enable)

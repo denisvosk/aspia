@@ -19,6 +19,7 @@
 #include "host/input_injector_win.h"
 
 #include "base/logging.h"
+#include "base/desktop/hunter_tags.h"
 #include "base/stl_util.h"
 #include "base/strings/unicode.h"
 #include "common/keycode_converter.h"
@@ -54,6 +55,8 @@ void sendKeyboardScancode(WORD scancode, DWORD flags)
             input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
     }
 
+    input.ki.dwExtraInfo = hunter_tags::kDesktop;
+
     // Do the keyboard event.
     if (!SendInput(1, &input, sizeof(input)))
     {
@@ -72,6 +75,8 @@ void sendKeyboardVirtualKey(WORD key_code, DWORD flags)
     input.ki.dwFlags = flags;
     input.ki.wScan   = static_cast<WORD>(MapVirtualKeyW(key_code, MAPVK_VK_TO_VSC));
 
+    input.ki.dwExtraInfo = hunter_tags::kDesktop;
+
     // Do the keyboard event.
     if (!SendInput(1, &input, sizeof(input)))
     {
@@ -88,6 +93,8 @@ void sendKeyboardUnicodeChar(WORD unicode_char, DWORD flags)
     input.type = INPUT_KEYBOARD;
     input.ki.dwFlags = KEYEVENTF_UNICODE | flags;
     input.ki.wScan = unicode_char;
+
+    input.ki.dwExtraInfo = hunter_tags::kDesktop;
 
     // Do the keyboard event.
     if (!SendInput(1, &input, sizeof(input)))
@@ -314,6 +321,8 @@ void InputInjectorWin::injectMouseEvent(const proto::MouseEvent& event)
     input.mi.dy = pos.y();
     input.mi.mouseData = mouse_data;
     input.mi.dwFlags = flags;
+
+    input.mi.dwExtraInfo = hunter_tags::kDesktop;
 
     // Do the mouse event.
     if (!SendInput(1, &input, sizeof(input)))
