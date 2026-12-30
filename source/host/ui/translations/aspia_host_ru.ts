@@ -1087,6 +1087,7 @@ Windows error %1: %2</source><translation>
     <message><source>Threads</source><translation>Потоков</translation></message>
     <message><source>Update Host...</source><translation>Обновить Host…</translation></message>
     <message><source>Volume label</source><translation>Метка тома</translation></message>
+    <message><source>Free up disk space...</source><translation>Освободить место на диске…</translation></message>
 </context>
 <context>
     <name>host::NotifierWindow</name>
@@ -1400,5 +1401,63 @@ Windows error %1: %2</source><translation>
     <message><source>Operation in progress</source><translation>Операция выполняется</translation></message>
     <message><source>Shadow copies</source><translation>Теневые копии</translation></message>
     <message><source>The operation may still finish. Close this window?</source><translation>Операция ещё может завершиться. Закрыть окно?</translation></message>
+</context>
+<context>
+    <name>host::DiskCleanup</name>
+    <message><source>B</source><translation>Б</translation></message>
+    <message><source>KB</source><translation>КБ</translation></message>
+    <message><source>MB</source><translation>МБ</translation></message>
+    <message><source>GB</source><translation>ГБ</translation></message>
+    <message><source>TB</source><translation>ТБ</translation></message>
+    <message><source>Identical files</source><translation>Одинаковые файлы</translation></message>
+    <message><source>Similar folders</source><translation>Похожие папки</translation></message>
+    <message><source>Large files</source><translation>Крупные файлы</translation></message>
+    <message><source>Videos</source><translation>Видеозаписи</translation></message>
+    <message><source>Photo folders</source><translation>Папки с фотографиями</translation></message>
+    <message><source>Archives and images</source><translation>Архивы и образы</translation></message>
+    <message><source>Old archives</source><translation>Старые архивы</translation></message>
+    <message><source>Installers</source><translation>Установочные пакеты</translation></message>
+    <message><source>Over 3 years old</source><translation>Старше трёх лет</translation></message>
+    <message><source>Temporary files</source><translation>Временные файлы</translation></message>
+    <message><source>Browser cache</source><translation>Кэш браузеров</translation></message>
+    <message><source>Same size only</source><translation>Совпадает только размер</translation></message>
+    <message><source>%1 free of %2</source><translation>Свободно %1 из %2</translation></message>
+    <message><source>Aspia Host — Disk space</source><translation>Aspia Host — Место на диске</translation></message>
+    <message><source>Critically low space on drive %1:</source><translation>На диске %1: критически мало места</translation></message>
+    <message><source>Drive %1: is running low on space</source><translation>На диске %1: заканчивается место</translation></message>
+    <message><source>Found:</source><translation>Обнаружены:</translation></message>
+    <message><source>Categories may overlap. No files are deleted automatically.</source><translation>Один файл может встречаться в нескольких категориях. Автоматически ничего не удаляется.</translation></message>
+    <message><source>View files</source><translation>Посмотреть файлы</translation></message>
+    <message><source>Remind me in a week</source><translation>Напомнить через неделю</translation></message>
+    <message><source>Don't show again</source><translation>Больше не показывать</translation></message>
+    <message><source>Free up disk space</source><translation>Освободить место на диске</translation></message>
+    <message><source>Open %1 Explorer windows?</source><translation>Открыть все окна Проводника (%1)?</translation></message>
+    <message><source>Check again</source><translation>Проверить ещё раз</translation></message>
+    <message><source>Group</source><translation>Группа</translation></message>
+    <message><source>Name</source><translation>Название</translation></message>
+    <message><source>Size</source><translation>Размер</translation></message>
+    <message><source>Modified</source><translation>Изменено</translation></message>
+    <message><source>Folder</source><translation>Папка</translation></message>
+    <message><source>Show low space reminders</source><translation>Напоминать, когда заканчивается место</translation></message>
+    <message><source>Copy path</source><translation>Копировать путь</translation></message>
+    <message><source>Open folder</source><translation>Открыть папку</translation></message>
+    <message><source>Close</source><translation>Закрыть</translation></message>
+    <message><source>Cannot show this item. Check access or refresh the list.</source><translation>Не удалось показать файл или папку. Проверьте доступ или обновите список.</translation></message>
+    <message><source>Show all in one folder</source><translation>Показать все в одной папке</translation></message>
+    <message><source>Open all folders (%1)</source><translation>Открыть все папки (%1)</translation></message>
+    <message><source>Checking your folders on the Windows drive. No files are deleted.</source><translation>Проверяем ваши папки на системном диске. Файлы не удаляются.</translation></message>
+    <message><source>Closing the window stops the search.</source><translation>Чтобы остановить поиск, закройте окно.</translation></message>
+    <message><source>Drive %1:  %2</source><translation>Диск %1:  %2</translation></message>
+    <message><source>System drive unavailable</source><translation>Системный диск недоступен</translation></message>
+    <message><source>%1 — %2</source><translation>%1 — %2</translation></message>
+    <message><source>Checked in %1 s. Skipped: %2.</source><translation>Проверка заняла %1 с. Пропущено: %2.</translation></message>
+    <message><source>Partial review: some results or comparisons were omitted.</source><translation>Проверка неполная. Часть результатов или сравнений пропущена.</translation></message>
+    <message><source>Nothing to suggest in the folders checked.</source><translation>В проверенных папках подходящих файлов не найдено.</translation></message>
+    <message><source>Files in each group matched byte for byte. Keep at least one copy. The total excludes one copy per group.</source><translation>Файлы в каждой группе совпадают побайтно. Сохраните хотя бы одну копию. В объёме учтены только дополнительные копии.</translation></message>
+    <message><source>Only file names, relative paths and sizes match. Check the contents before deciding.</source><translation>Совпали имена, пути внутри папок и размеры файлов. Прежде чем что-то удалить, проверьте содержимое.</translation></message>
+    <message><source>These files have the same size. Their contents were not confirmed to match.</source><translation>Размеры файлов одинаковые. Совпадение содержимого не подтверждено.</translation></message>
+    <message><source>Only files older than 7 days are counted. The folder can contain newer files too. Do not remove the whole folder.</source><translation>Учтены только файлы старше 7 дней. В папке могут быть и новые файлы. Не удаляйте папку целиком.</translation></message>
+    <message><source>Only photos in each folder are counted. Other files may be present.</source><translation>В объёме учтены только фотографии. В этих папках могут быть и другие файлы.</translation></message>
+    <message><source>Review these files in Explorer. A large or old file can still be important.</source><translation>Посмотрите файлы в Проводнике. Даже старый или большой файл может быть нужен.</translation></message>
 </context>
 </TS>

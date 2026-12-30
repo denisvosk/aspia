@@ -1,10 +1,11 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "host/disk_review.h"
+#include "host/disk_cleanup.h"
 #include "common/diagnostic_policy.h"
 #include "base/strings/unicode.h"
 #include "proto/system_info.pb.h"
 #include <windows.h>
+#include <userenv.h>
 #include <chrono>
 #include <cstring>
 #include <cwchar>
@@ -33,6 +34,8 @@ struct Handles {
     std::vector<HANDLE> open;
     ~Handles() { for (HANDLE h : open) CloseHandle(h); }
     bool pin(const std::wstring& path) {
+        if (path.size() == 2 && path[1] == L':')
+            return GetDriveTypeW((path + L"\\").c_str()) == DRIVE_FIXED;
         if (path.size() < 4 || path[1] != L':' || path[2] != L'\\' ||
             GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED) return false;
         size_t pos = 3;
@@ -70,10 +73,34 @@ struct Scan {
     uint32_t skipped = 0, visited = 0, folders = 0;
     size_t path_chars = 0;
     int64_t now;
+    const std::atomic_bool* stop = nullptr;
+    int walk_seconds = 45, total_seconds = 78;
     explicit Scan(int64_t timestamp) : now(timestamp) {}
 
+    std::vector<std::wstring> excluded_roots;
+    bool omitTopFolder(const std::wstring& name) const {
+        if (name.empty() || name.front() == L'$' || name.front() == L'.') return true;
+        for (const auto* system : {L"Windows", L"Windows.old", L"WinNT", L"Users", L"Documents and Settings",
+                L"Program Files", L"Program Files (x86)", L"ProgramData", L"Recovery", L"PerfLogs",
+                L"System Volume Information", L"MSOCache", L"Config.Msi", L"Boot", L"EFI", L"inetpub",
+                L"System32", L"WindowsApps", L"WpSystem", L"Program Files (Arm)", L"AppData"})
+            if (!_wcsicmp(name.c_str(), system)) return true;
+        for (const auto& skip : excluded_roots)
+            if (!_wcsicmp(name.c_str(), skip.c_str())) return true;
+        return false;
+    }
+    void excludeParent(const std::wstring& path) {
+        if (path.size() > 3 && path[1] == L':')
+            excluded_roots.push_back(path.substr(3, path.find(L'\\', 3) - 3));
+    }
+
+    bool cancelled() const { return stop && stop->load(std::memory_order_relaxed); }
+    bool comparisonExpired() const {
+        return cancelled() || Clock::now() - start > std::chrono::seconds(total_seconds);
+    }
+
     Match compare(const Entry& a, const Entry& b) {
-        if (a.bytes > remaining / 2 || Clock::now() - start > std::chrono::seconds(78))
+        if (a.bytes > remaining / 2 || comparisonExpired())
             return Match::Unchecked;
         Handles handles;
         const HANDLE left = handles.file(a), right = handles.file(b);
@@ -84,7 +111,7 @@ struct Scan {
         constexpr DWORD block = 128 * 1024;
         auto pair = std::make_unique<char[]>(block * 2);
         for (uint64_t offset = 0; offset < a.bytes;) {
-            if (Clock::now() - start > std::chrono::seconds(78)) return Match::Unchecked;
+            if (comparisonExpired()) return Match::Unchecked;
             DWORD length = static_cast<DWORD>((std::min<uint64_t>)(block, a.bytes - offset));
             DWORD n = 0;
             remaining -= 2 * length;
@@ -106,7 +133,8 @@ struct Scan {
         DWORD attr;
     };
     bool timeUp() const {
-        return path_chars > 14 * 1024 * 1024 || Clock::now() - start > std::chrono::seconds(45);
+        return cancelled() || path_chars > 14 * 1024 * 1024 ||
+            Clock::now() - start > std::chrono::seconds(walk_seconds);
     }
     bool list(const std::wstring& path, std::vector<Child>& children) {
         WIN32_FIND_DATAW data{};
@@ -120,6 +148,7 @@ struct Scan {
             if (visited >= 75000 || timeUp()) { index.limited = true; return false; }
             if (!wcscmp(data.cFileName, L".") || !wcscmp(data.cFileName, L"..")) continue;
             ++visited;
+            if (stop && (data.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) continue;
             if (data.dwFileAttributes & excluded) { ++skipped; continue; }
             children.push_back({data.cFileName, (uint64_t(data.nFileSizeHigh) << 32) | data.nFileSizeLow,
                 timestamp(data.ftLastWriteTime), data.dwFileAttributes});
@@ -160,6 +189,8 @@ struct Scan {
         Entry pictures{dir.path, 0, 0, 0};
         for (const auto& child : children) {
             if (timeUp()) { index.limited = true; ++skipped; break; }
+            if (dir.path.size() == 2 && (child.attr & FILE_ATTRIBUTE_DIRECTORY) &&
+                omitTopFolder(child.name)) continue;
             Entry e{dir.path + L"\\" + child.name, child.bytes, child.modified};
             if (e.path.size() > 600) { ++skipped; continue; }
             if (child.attr & FILE_ATTRIBUTE_DIRECTORY) {
@@ -177,7 +208,9 @@ struct Scan {
                     ++pictures.count;
                 }
                 if (e.bytes >= 10 * MiB) {
-                    const Kind k = category(e, now);
+                    Kind k = category(e, now);
+                    if (stop && k == Kind::Archive && e.modified > 0 && now - e.modified > 3LL * 365 * 86400)
+                        k = Kind::OldArchive;
                     if (k != Kind::Large || e.bytes >= 100 * MiB) offer(k, e);
                 }
             }
@@ -186,7 +219,7 @@ struct Scan {
             dir.modified = (std::max)(dir.modified, e.modified);
         }
         if (pictures.count >= 10 && pictures.bytes >= 10 * MiB) offer(Kind::Photos, pictures);
-        if (kind == Kind::Large && dir.bytes >= 10 * MiB && missed == skipped) {
+        if (dir.path.size() > 2 && kind == Kind::Large && dir.bytes >= 10 * MiB && missed == skipped) {
             path_chars += dir.path.size();
             index.folders.push_back({dir, first});
         }
@@ -217,14 +250,52 @@ struct Scan {
         }
         root(std::wstring(win) + L"\\Temp", Kind::Temp);
         root(drive + L"\\ProgramData\\Microsoft\\Diagnosis\\ETLLogs", Kind::Temp);
-        for (const auto& home : homes) {
-            const auto local = home + L"\\AppData\\Local\\";
-            root(local + L"Temp", Kind::Temp);
-            for (const auto* cache : {L"Google\\Chrome\\User Data\\Default\\Cache",
-                    L"Microsoft\\Edge\\User Data\\Default\\Cache", L"Yandex\\YandexBrowser\\User Data\\Default\\Cache"})
-                root(local + cache, Kind::Cache);
+        for (const auto& home : homes) userCaches(home);
+        finish();
+    }
+    void userCaches(const std::wstring& home) {
+        const auto local = home + L"\\AppData\\Local\\";
+        root(local + L"Temp", Kind::Temp);
+        for (const auto* cache : {L"Google\\Chrome\\User Data\\Default\\Cache",
+                L"Microsoft\\Edge\\User Data\\Default\\Cache", L"Yandex\\YandexBrowser\\User Data\\Default\\Cache"})
+            root(local + cache, Kind::Cache);
+    }
+    void runLocal(const std::wstring& drive, const std::wstring& home,
+                  const std::atomic_bool& cancel, bool automatic) {
+        stop = &cancel;
+        if (automatic) {
+            // A background hint should not consume the full manual review budget.
+            walk_seconds = 15;
+            total_seconds = 25;
+            remaining = 2 * Volume::GiB;
+        } else {
+            remaining = 8 * Volume::GiB;
         }
+        const bool same_drive = !_wcsnicmp(home.c_str(), drive.c_str(), 2);
+        if (same_drive) {
+            for (const auto* folder : {L"Downloads", L"Desktop", L"Videos", L"Pictures", L"Documents", L"Music"})
+                root(home + L"\\" + folder, Kind::Large);
+            excludeParent(home);
+        }
+        // Also look under e.g. C:\Photos. Do not descend into the profiles
+        // tree (including a custom location) or Windows installation.
+        wchar_t profiles[1024]{}, windows[MAX_PATH]{};
+        DWORD length = 1024;
+        const DWORD n = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+        if (n > 2 && n < MAX_PATH && GetProfilesDirectoryW(profiles, &length)) {
+            excludeParent(profiles);
+            excludeParent(windows);
+            root(drive, Kind::Large);
+        } else {
+            ++skipped;
+        }
+        if (same_drive) userCaches(home);
+        finish();
+    }
+    void finish() {
+        if (cancelled()) return;
         index.groupFolders();
+        if (cancelled()) return;
         index.groupFiles([this](const Entry& a, const Entry& b) { return compare(a, b); });
         for (auto& bucket : singles)
             for (const auto& f : bucket.second) index.single(bucket.first, f);
@@ -238,6 +309,7 @@ Item::Kind wireKind(Kind value) {
         case Kind::Large: return Item::LARGE;
         case Kind::Video: return Item::VIDEO;
         case Kind::Photos: return Item::PHOTOS;
+        case Kind::OldArchive:
         case Kind::Archive: return Item::ARCHIVE;
         case Kind::Installer: return Item::INSTALLER;
         case Kind::Old: return Item::OLD;
@@ -285,4 +357,54 @@ void collectDiskReview(proto::system_info::DiskReview* review, int64_t now) {
     review->set_skipped(scan.skipped);
     review->set_limited(scan.index.limited);
 }
+
+namespace disk_review {
+namespace {
+// The GUI runs with the signed-in user's token. Do not trust environment
+// variables, enumerate other profiles or fall back to the service scanner.
+std::wstring currentHome() {
+    DWORD session = 0;
+    HANDLE token = nullptr;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) || !session ||
+        !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    wchar_t path[1024]{};
+    DWORD length = 1024;
+    const bool ok = GetUserProfileDirectoryW(token, path, &length) != FALSE;
+    CloseHandle(token);
+    if (!ok || !path[0] || path[1] != L':' || path[2] != L'\\' || !path[3]) return {};
+    std::wstring home(path);
+    if (GetDriveTypeW(home.substr(0, 3).c_str()) != DRIVE_FIXED) return {};
+    return home;
+}
+} // namespace
+
+Volume systemVolume() {
+    wchar_t windows[MAX_PATH]{};
+    const DWORD n = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+    if (n < 3 || n >= MAX_PATH || windows[1] != L':') return {};
+    windows[3] = 0;
+    if (GetDriveTypeW(windows) != DRIVE_FIXED) return {};
+    ULARGE_INTEGER available{}, total{};
+    if (!GetDiskFreeSpaceExW(windows, &available, &total, nullptr)) return {};
+    return {windows[0], available.QuadPart, total.QuadPart};
+}
+
+LocalReview reviewSystemDrive(const std::atomic_bool& stop, bool automatic) {
+    LocalReview result;
+    const auto home = currentHome();
+    const auto v = systemVolume();
+    if (!v.total || home.empty()) { result.skipped = 1; return result; }
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    Scan scan(timestamp(now));
+    const std::wstring drive{v.letter, L':'};
+    scan.runLocal(drive, home, stop, automatic);
+    if (!stop.load()) {
+        result.skipped = scan.skipped;
+        result.limited = scan.index.limited;
+        result.take(scan.index.results);
+    }
+    return result;
+}
+} // namespace disk_review
 } // namespace host

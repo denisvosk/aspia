@@ -126,6 +126,9 @@ list(APPEND SOURCE_HOST_CORE
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE
         diagnostic_windows.cc
+        disk_cleanup.h
+        ui/disk_cleanup_ui.cc
+        ui/disk_cleanup_ui.h
         disk_review.h
         disk_review_windows.cc
         host_core.rc
@@ -208,6 +211,8 @@ if (WIN32)
 
     set(HOST_PLATFORM_LIBS
         advapi32
+        shell32
+        ole32
         bcrypt
         wevtapi
         wbemuuid

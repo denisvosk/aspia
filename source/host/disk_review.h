@@ -13,7 +13,7 @@
 
 namespace host::disk_review {
 constexpr uint64_t MiB = 1024 * 1024;
-enum class Kind { Duplicate, SimilarFolder, Large, Video, Photos, Archive, Installer, Old, Temp, Cache, SameSize };
+enum class Kind { Duplicate, SimilarFolder, Large, Video, Photos, Archive, Installer, Old, Temp, Cache, SameSize, OldArchive };
 enum class Match { Equal, Different, Unchecked };
 struct Entry {
     std::wstring path;

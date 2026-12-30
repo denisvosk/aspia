@@ -50,6 +50,7 @@
 
 #if defined(Q_OS_WIN)
 #include "base/win/process_util.h"
+#include "host/ui/disk_cleanup_ui.h"
 
 #include <QWinEventNotifier>
 #include <qt_windows.h>
@@ -90,6 +91,10 @@ MainWindow::MainWindow(QWidget* parent)
     }
     ui.menu_aspia->insertAction(before, shadows_action_);
     tray_menu_.addAction(shadows_action_);
+    cleanup_action_ = new QAction(QCoreApplication::translate("host::MainWindow", "Free up disk space..."), ui.menu_aspia);
+    ui.menu_aspia->insertAction(before, cleanup_action_);
+    tray_menu_.addAction(cleanup_action_);
+    installDiskCleanup(this, cleanup_action_);
     connect(shadows_action_, &QAction::triggered, this, [this] {
         // A separate elevated local window, using the same UAC entry path as Host settings.
         const auto executable = QApplication::applicationFilePath().toStdWString();
@@ -640,6 +645,8 @@ void MainWindow::onLanguageChanged(QAction* action)
     application->setLocale(new_locale);
 
     ui.retranslateUi(this);
+    if (cleanup_action_)
+        cleanup_action_->setText(QCoreApplication::translate("host::MainWindow", "Free up disk space..."));
     if (shadows_action_)
         shadows_action_->setText(tr("Shadow copies..."));
 
