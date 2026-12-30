@@ -341,6 +341,10 @@ endif()
 add_executable(aspia_disk_review_tests ../../ci/disk-review-test.cc)
 target_include_directories(aspia_disk_review_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME aspia_disk_review_tests COMMAND aspia_disk_review_tests)
+if (WIN32)
+    # The release preset builds the cleanup suite explicitly before running all CTest entries.
+    add_dependencies(aspia_cleanup_windows_tests aspia_disk_review_tests)
+endif()
 
 add_executable(aspia_shadow_copies_policy_tests ../common/shadow_copies_policy_unittest.cc)
 target_link_libraries(aspia_shadow_copies_policy_tests PRIVATE aspia_proto GTest::gtest_main)
