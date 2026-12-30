@@ -1081,4 +1081,11 @@ message HostUpdateReport {
     string error_code = 5;
     int64 changed_at = 6;
     uint32 native_error = 7;
+    // A result only. No time value or clock-setting command is accepted from a peer.
+    enum ClockStatus {
+        CLOCK_UNKNOWN = 0; CLOCK_READY = 1; CLOCK_IN_SYNC = 2;
+        CLOCK_ADJUSTED = 3; CLOCK_NO_REFERENCE = 4; CLOCK_FAILED = 5;
+    }
+    ClockStatus clock_status = 8;
+    uint32 clock_error = 9;
 }

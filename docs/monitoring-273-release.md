@@ -171,6 +171,21 @@ replacement through installation. Status distinguishes transfer, installer compl
 and a version confirmed after reconnect. The mutating command is never replayed on
 reconnect. Closing its status window does not cancel an accepted installation.
 
+**Windows clock during manual updates.** Keep the Router computer's clock accurate.
+When an administrator clicks Update and the Host accepts a new update, the Host
+compares its clock with the authenticated Router's UTC before the first HTTPS
+request. It corrects differences over five seconds in either direction, preserving
+the time zone. The correction remains in effect even if the installed version is
+current or the update fails. Opening the dialog, polling, reconnecting, requesting
+an already active update and scheduled updates do not set the clock.
+
+The Console reports the clock result separately from the update. If Router time
+is missing, invalid or over five seconds old, or Windows refuses the correction,
+the Host still tries the configured server with normal HTTPS validation.
+The Host must already have this change for a correction to take place. A newer
+Console alone cannot correct the clock on a legacy Host. Older Consoles can
+trigger the same manual update but do not display the clock result.
+
 Diagnostics includes a Shadow copies tab that opens management for the selected PC.
 It lists copies and per-volume shared storage usage/limit, supports Create now and an
 Aspia-owned daily local-time schedule. Disabling the schedule preserves existing copies
@@ -225,8 +240,8 @@ or the next five minutes, and discards it on disconnect. The diagnostic overview
 uses paired readings at delivery. The clock-offset column identifies Router or
 Console; for an older Router or absent reference, the Console uses receipt time.
 Older Hosts report collection rather than delivery time. All offsets are estimates;
-check the reference clock and allow for transit delay. No external NTP traffic
-or OS clock adjustment. Differences over five minutes are highlighted in red.
+check the reference clock and allow for transit delay. Monitoring never queries
+external NTP servers or adjusts the OS clock. Differences over five minutes are highlighted in red.
 The timeline stays in Console coordinates regardless of the comparison source;
 a pink band is accompanied by the first observed Host reading if space permits.
 Idle time uses elapsed ticks, independent of Host wall-clock and Router changes.

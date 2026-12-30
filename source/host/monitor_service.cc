@@ -252,9 +252,12 @@ void MonitorService::observeRouterTime(int64_t utc) {
     (void)utc;
 #endif
 }
-int64_t MonitorService::routerTimeAt(uint64_t uptime_ms) {
+common::monitor_clock::Reading MonitorService::routerClock() {
     std::lock_guard<std::mutex> lock(mutex_);
-    return common::monitor_clock::referenceAt({router_time_,router_tick_},uptime_ms);
+    return {router_time_,router_tick_};
+}
+int64_t MonitorService::routerTimeAt(uint64_t uptime_ms) {
+    return common::monitor_clock::referenceAt(routerClock(),uptime_ms);
 }
 void MonitorService::stampDiagnosticTime(proto::system_info::DiagnosticsReport& report) {
 #if defined(OS_WIN)

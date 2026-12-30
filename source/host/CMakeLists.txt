@@ -82,6 +82,7 @@ list(APPEND SOURCE_HOST_CORE
     network_diagnostics_windows.cc
     update_control.cc
     update_control.h
+    manual_update_clock.h
     shadow_copies_collector.cc
     shadow_copies_collector.h
     shadow_copies_windows.cc

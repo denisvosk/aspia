@@ -21,6 +21,7 @@
 #include "host/network_resources_collector.h"
 #include "host/cleanup_service.h"
 #include "host/update_control.h"
+#include "host/manual_update_clock.h"
 #include "base/version.h"
 #include "base/strings/unicode.h"
 #include <algorithm>
@@ -45,6 +46,7 @@
 #include "base/win/scoped_com_initializer.h"
 #include <atomic>
 #include <chrono>
+#include <ctime>
 #include <system_error>
 #include <thread>
 #include <sddl.h>
@@ -58,6 +60,24 @@ namespace {
 
 const wchar_t kFirewallRuleName[] = L"Aspia Host Service";
 const wchar_t kFirewallRuleDecription[] = L"Allow incoming TCP connections";
+
+#if defined(OS_WIN)
+// Called only from the accepted manual UPDATE branch below. UTC keeps the
+// computer's existing time zone and daylight saving rules intact.
+uint32_t setUpdateUtc(int64_t utc)
+{
+    constexpr uint64_t kEpochSeconds = 11644473600ULL;
+    const uint64_t ticks = (static_cast<uint64_t>(utc) + kEpochSeconds) * 10000000ULL;
+    const FILETIME ft{static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+    SYSTEMTIME st{};
+    if (!FileTimeToSystemTime(&ft, &st) || !SetSystemTime(&st))
+    {
+        const DWORD error = GetLastError();
+        return error ? error : ERROR_GEN_FAILURE;
+    }
+    return ERROR_SUCCESS;
+}
+#endif
 
 } // namespace
 
@@ -695,12 +715,38 @@ proto::system_info::HostUpdateReport Server::controlUpdate(const proto::system_i
     update_status_.set_current_version(base::utf8FromUtf16(base::Version::kCurrentFullVersion.toString(4)));
     refreshUpdateProcess();
 #if defined(OS_WIN)
+    using Report = proto::system_info::HostUpdateReport;
     if (request.action() == proto::system_info::HostUpdateRequest::UPDATE &&
-        !update_checker_ && !update_downloader_ && !update_launch_) beginUpdate(true);
+        !update_checker_ && !update_downloader_ && !update_launch_)
+    {
+        // RouterController records the authorized Router's UTC before dispatch
+        // and invalidates it on disconnect. The request itself contains no time.
+        const auto sample = MonitorService::instance().routerClock();
+        const int64_t before = std::time(nullptr);
+        const auto clock = manual_update_clock::synchronize(sample, GetTickCount64(), before, setUpdateUtc);
+        if (clock.adjusted)
+            LOG(LS_INFO) << "Manual Host update corrected UTC: " << before << " -> " << clock.reference_utc;
+        else if (!clock.reference_utc || clock.error)
+            LOG(LS_ERROR) << "Manual Host update could not sync UTC: reference="
+                          << clock.reference_utc << ", error=" << clock.error;
+
+        // Even a legacy Router without UTC can still update a correctly timed PC.
+        // Preserve normal HTTPS validation and keep the two results independent.
+        beginUpdate(true);
+        auto report = update_status_;
+        report.set_clock_status(!clock.reference_utc ? Report::CLOCK_NO_REFERENCE :
+            clock.error ? Report::CLOCK_FAILED : clock.adjusted ? Report::CLOCK_ADJUSTED : Report::CLOCK_IN_SYNC);
+        report.set_clock_error(clock.error);
+        return report;
+    }
+    // A poll or competing UPDATE must never claim another operator's correction.
+    auto report = update_status_;
+    report.set_clock_status(Report::CLOCK_READY);
+    return report;
 #else
     setUpdateStatus(proto::system_info::HostUpdateReport::UNAVAILABLE);
-#endif
     return update_status_;
+#endif
 }
 
 void Server::onUpdateCheckedFinished(const base::ByteArray& result)

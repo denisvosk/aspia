@@ -4151,6 +4151,12 @@ Unsaved changes may be lost. The application is not terminated and may reconnect
 </context>
 <context>
     <name>console::HostUpdateDialog</name>
+    <message><source>Update will correct the Windows clock using Router time before checking for updates.</source><translation>При нажатии «Обновить» Host сначала сверит дату и время Windows с Router и при необходимости исправит их.</translation></message>
+    <message><source>This Host does not report clock synchronization.</source><translation>Эта версия Host не сообщает о сверке часов.</translation></message>
+    <message><source>Windows time already matches Router time.</source><translation>Часы Windows и Router уже совпадают с точностью до 5 секунд.</translation></message>
+    <message><source>Windows date and time corrected using Router time.</source><translation>Дата и время Windows исправлены по часам Router.</translation></message>
+    <message><source>No recent Router time. The Windows clock was left unchanged.</source><translation>Нет актуального времени Router. Дата и время Windows остались без изменений.</translation></message>
+    <message><source>Cannot correct the Windows clock (code %1).</source><translation>Не удалось исправить дату и время Windows (код %1).</translation></message>
     <message><source> (code %1)</source><translation> (код %1)</translation></message>
     <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
     <message><source>Authentication or session permission denied (code %1)</source><translation>Отказ авторизации или разрешения сеанса (код %1)</translation></message>

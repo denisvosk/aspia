@@ -1,6 +1,7 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef HOST_MONITOR_SERVICE_H
 #define HOST_MONITOR_SERVICE_H
+#include "common/monitor_clock.h"
 #include "proto/system_info.pb.h"
 #include "proto/session_audit.pb.h"
 #include <atomic>
@@ -26,6 +27,7 @@ public:
     void stop();
     bool request(Request request, uint32_t session_id, Callback callback);
     void observeRouterTime(int64_t utc);
+    common::monitor_clock::Reading routerClock();
     int64_t routerTimeAt(uint64_t uptime_ms);
     void stampDiagnosticTime(proto::system_info::DiagnosticsReport& report);
     void observeInput(uint32_t session_id, bool known, uint64_t idle_ms);

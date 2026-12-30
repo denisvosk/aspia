@@ -101,17 +101,46 @@ public:
         status_ = new QLabel(QCoreApplication::translate("console::HostUpdateDialog", "Connecting…"), this); status_->setTextFormat(Qt::PlainText);
         status_->setWordWrap(true); layout->addWidget(status_);
         progress_ = new QProgressBar(this); progress_->setRange(0,100); progress_->hide(); layout->addWidget(progress_);
+        clock_ = new QLabel(this);
+        clock_->setWordWrap(true); clock_->setTextFormat(Qt::PlainText); clock_->hide(); layout->addWidget(clock_);
         auto* note = new QLabel(QCoreApplication::translate("console::HostUpdateDialog", "Uses the update server configured on this Host. Installation may disconnect the session."), this);
         note->setWordWrap(true); layout->addWidget(note);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
         run_ = buttons->addButton(QCoreApplication::translate("console::HostUpdateDialog", "Update"), QDialogButtonBox::ActionRole); run_->setEnabled(false);
-        connect(run_, &QPushButton::clicked, this, [this] { accepted_ = true; failures_ = 0; request(true); });
+        connect(run_, &QPushButton::clicked, this, [this] {
+            accepted_ = true; failures_ = 0; clock_->hide(); request(true);
+        });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject); layout->addWidget(buttons);
         timer_.setSingleShot(true);
         connect(&timer_, &QTimer::timeout, this, [this] { request(false); });
         request(false);
     }
 private:
+    void showClock(const UpdateReport& report, bool run) {
+        // Only the UPDATE reply identifies the attempt made from this dialog.
+        // Later queries can refer to a previous attempt or a restarted service.
+        if (!run && accepted_) return;
+        QString text;
+        if (!run && report.clock_status() != UpdateReport::CLOCK_UNKNOWN) {
+            text = QCoreApplication::translate("console::HostUpdateDialog", "Update will correct the Windows clock using Router time before checking for updates.");
+        } else if (report.clock_status() == UpdateReport::CLOCK_UNKNOWN) {
+            text = QCoreApplication::translate("console::HostUpdateDialog", "This Host does not report clock synchronization.");
+        } else {
+            switch (report.clock_status()) {
+            case UpdateReport::CLOCK_IN_SYNC:
+                text = QCoreApplication::translate("console::HostUpdateDialog", "Windows time already matches Router time."); break;
+            case UpdateReport::CLOCK_ADJUSTED:
+                text = QCoreApplication::translate("console::HostUpdateDialog", "Windows date and time corrected using Router time."); break;
+            case UpdateReport::CLOCK_NO_REFERENCE:
+                text = QCoreApplication::translate("console::HostUpdateDialog", "No recent Router time. The Windows clock was left unchanged."); break;
+            case UpdateReport::CLOCK_FAILED:
+                text = QCoreApplication::translate("console::HostUpdateDialog", "Cannot correct the Windows clock (code %1).").arg(report.clock_error()); break;
+            default: break;
+            }
+        }
+        clock_->setText(text);
+        clock_->setVisible(!text.isEmpty());
+    }
     void request(bool run) {
         if (pending_) return;
         timer_.stop(); run_->setEnabled(false);
@@ -119,7 +148,7 @@ private:
         query.set_action(run ? proto::system_info::HostUpdateRequest::UPDATE : proto::system_info::HostUpdateRequest::QUERY);
         if (run) status_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Starting update…"));
         pending_ = new HostUpdateRequest(target_.config, query,
-            [this](const UpdateReport& report, const QString& error) {
+            [this, run](const UpdateReport& report, const QString& error) {
                 pending_.clear();
                 if (!error.isEmpty()) {
                     progress_->hide();
@@ -133,6 +162,8 @@ private:
                     return;
                 }
                 failures_ = 0;
+                if (report.status() != UpdateReport::ACCESS_DENIED && report.status() != UpdateReport::UNAVAILABLE)
+                    showClock(report, run);
                 version_->setText(QCoreApplication::translate("console::HostUpdateDialog", "Installed: %1").arg(QString::fromStdString(report.current_version())));
                 if (!report.available_version().empty()) expected_ = QString::fromStdString(report.available_version());
                 if (accepted_ && !expected_.isEmpty() && expected_ == QString::fromStdString(report.current_version())) {
@@ -167,7 +198,7 @@ private:
         pending_->begin();
     }
     InventoryTarget target_;
-    QLabel *version_ = nullptr, *status_ = nullptr;
+    QLabel *version_ = nullptr, *status_ = nullptr, *clock_ = nullptr;
     QProgressBar* progress_ = nullptr;
     QPushButton* run_ = nullptr;
     QTimer timer_;

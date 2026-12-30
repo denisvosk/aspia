@@ -1,10 +1,61 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/update_control.h"
+#include "host/manual_update_clock.h"
 #include "base/task_runner.h"
 #include <gtest/gtest.h>
 #include <deque>
 namespace host {
 namespace {
+constexpr std::int64_t kRouterUtc = 1798617600; // 2026-12-30 UTC
+
+TEST(ManualUpdateClock, CorrectsBothDirectionsOnceAndAccountsForElapsedTime) {
+    for (const int days : {-42, 31}) {
+        int writes = 0;
+        auto write = [&](std::int64_t utc) {
+            ++writes;
+            EXPECT_EQ(utc, kRouterUtc + 2);
+            return 0u;
+        };
+        const auto result = manual_update_clock::synchronize(
+            {kRouterUtc, 1000}, 3000, kRouterUtc + days * 86400, write);
+        EXPECT_TRUE(result.adjusted);
+        EXPECT_EQ(result.error, 0u);
+        EXPECT_EQ(writes, 1);
+    }
+}
+
+TEST(ManualUpdateClock, RejectsMissingStaleAndImplausibleRouterTime) {
+    int writes = 0;
+    auto write = [&](std::int64_t) { ++writes; return 0u; };
+    using Reading = common::monitor_clock::Reading;
+    for (const auto& sample : {Reading{0, 6000}, Reading{-1, 6000}, Reading{1, 6000},
+                               Reading{4102444800LL, 6000}, Reading{INT64_MAX, 6000},
+                               Reading{kRouterUtc, 6001}, Reading{kRouterUtc, 999}}) {
+        const auto result = manual_update_clock::synchronize(sample, 6000, kRouterUtc - 86400, write);
+        EXPECT_EQ(result.reference_utc, 0);
+        EXPECT_FALSE(result.adjusted);
+    }
+    EXPECT_EQ(writes, 0);
+}
+
+TEST(ManualUpdateClock, ToleratesSmallDifferencesAndReportsWriteFailure) {
+    int writes = 0;
+    auto denied = [&](std::int64_t) { ++writes; return 1314u; };
+    for (const int delta : {-5, 0, 5}) {
+        const auto result = manual_update_clock::synchronize(
+            {kRouterUtc, 9000}, 9000, kRouterUtc + delta, denied);
+        EXPECT_EQ(result.reference_utc, kRouterUtc);
+        EXPECT_FALSE(result.adjusted);
+        EXPECT_EQ(result.error, 0u);
+    }
+    EXPECT_EQ(writes, 0);
+    const auto result = manual_update_clock::synchronize(
+        {kRouterUtc, 9000}, 9000, kRouterUtc - 6, denied);
+    EXPECT_FALSE(result.adjusted);
+    EXPECT_EQ(result.error, 1314u);
+    EXPECT_EQ(writes, 1);
+}
+
 class QueueRunner final : public base::TaskRunner {
 public:
     std::deque<Callback> tasks;
