@@ -18,7 +18,7 @@
 
 #include "host/client_session_system_info.h"
 #include "common/host_preferences.h"
-#include <mutex>
+#include "host/host_preferences_service.h"
 #include "common/shadow_copies_policy.h"
 #include "host/monitor_service.h"
 #include "host/update_control.h"
@@ -156,7 +156,7 @@ void ClientSessionSystemInfo::onReceived(uint8_t /* channel_id */, const base::B
     }
     else if (request.category() == common::host_preferences::kCategory)
     {
-        if (request.has_host_preferences() && request.ByteSizeLong() <= 1024)
+        if (request.has_host_preferences() && request.ByteSizeLong() <= common::host_preferences::kMaxRequest + 128)
             onHostPreferences(request.host_preferences());
         return;
     }
@@ -315,61 +315,7 @@ void ClientSessionSystemInfo::onShadowCopiesRequest(const proto::system_info::Sh
     });
 }
 
-namespace {
 namespace prefs = common::host_preferences;
-prefs::Values readPreferences(const SystemSettings& s)
-{
-    prefs::Values values;
-    values.set_diagnostic_modules(s.diagnosticModules());
-    values.set_disk_percent(s.diagnosticDiskPercent());
-    values.set_shadow_days(s.diagnosticShadowDays());
-    values.set_traffic(s.trafficSplitEnabled());
-    values.set_remote_totals(s.trafficToolsEnabled());
-    values.set_weekly_cleanup(s.automaticCleanupEnabled());
-    values.set_auto_update(s.isAutoUpdateEnabled());
-    values.set_update_days(s.updateCheckFrequency());
-    return values;
-}
-
-prefs::Report::Status processPreferences(const prefs::Request& query, prefs::Report* report)
-{
-    using R = prefs::Report;
-    if (!prefs::valid(query)) return R::INVALID;
-    static std::mutex writer;
-    std::unique_lock<std::mutex> guard(writer, std::try_to_lock);
-    if (!guard.owns_lock()) return R::BUSY;
-    SystemSettings settings;
-    if (!settings.matchesStoredSettings()) return R::IO_ERROR;
-    const auto old = readPreferences(settings);
-    if (!prefs::valid(old)) return R::INVALID;
-    if (query.action() == prefs::Request::APPLY) {
-        if (settings.passwordProtection()) return R::PROTECTED;
-        if (!prefs::equal(old, query.expected())) return R::CONFLICT;
-        const auto& v = query.desired();
-        if (!settings.matchesStoredSettings()) return R::CONFLICT;
-        if (v.diagnostic_modules() != old.diagnostic_modules()) settings.setDiagnosticModules(v.diagnostic_modules());
-        if (v.disk_percent() != old.disk_percent()) settings.setDiagnosticDiskPercent(v.disk_percent());
-        if (v.shadow_days() != old.shadow_days()) settings.setDiagnosticShadowDays(v.shadow_days());
-        if (v.traffic() != old.traffic()) settings.setTrafficSplitEnabled(v.traffic());
-        if (v.remote_totals() != old.remote_totals()) settings.setTrafficToolsEnabled(v.remote_totals());
-        if (v.weekly_cleanup() != old.weekly_cleanup()) settings.setAutomaticCleanupEnabled(v.weekly_cleanup());
-        if (v.auto_update() != old.auto_update()) settings.setAutoUpdateEnabled(v.auto_update());
-        if (v.update_days() != old.update_days()) settings.setUpdateCheckFrequency(v.update_days());
-        if (!settings.flush()) {
-            settings.sync(); // Do not retry a failed write from the destructor.
-            return R::IO_ERROR;
-        }
-        settings.sync();
-        if (!settings.matchesStoredSettings() || !prefs::equal(readPreferences(settings), v))
-            return R::IO_ERROR;
-    }
-    *report->mutable_values() = readPreferences(settings);
-    report->set_password_protected(settings.passwordProtection());
-    report->set_catalog_allowed(settings.trafficCatalogEnabled());
-    report->set_supports_disk_review(true);
-    return R::SUCCESS;
-}
-} // namespace
 
 void ClientSessionSystemInfo::onHostPreferences(const proto::system_info::HostPreferencesRequest& query)
 {
@@ -390,9 +336,13 @@ void ClientSessionSystemInfo::onHostPreferences(const proto::system_info::HostPr
         prefs::Report report;
         const auto status = allowed ? processPreferences(query, &report) : prefs::Report::ACCESS_DENIED;
         report.set_status(status);
-        if (query.action() == prefs::Request::APPLY)
+        if (query.action() != prefs::Request::READ)
             LOG(LS_INFO) << "Host preferences: Router user=" << routerOperatorName()
-                         << " Host user=" << userName() << " session=" << id() << " result=" << int(status);
+                         << " Host user=" << userName() << " session=" << id()
+                         << " operation=" << int(query.action()) << " protectionChange="
+                         << (query.has_protection() || (query.has_expected() &&
+                             query.expected().admin().protected_settings() != query.desired().admin().protected_settings()))
+                         << " accountChanges=" << query.changes_size() << " result=" << int(status);
         preferences_inflight_ = false;
         send(std::move(report));
     });

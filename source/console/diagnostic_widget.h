@@ -20,6 +20,7 @@ class QComboBox;
 class QTabWidget;
 namespace console {
 class DiagnosticRequest;
+class ShadowCopiesPane;
 class CleanupRequest;
 class MonitoringRequest;
 class DiagnosticWidget final : public QWidget {
@@ -29,6 +30,7 @@ public:
     ~DiagnosticWidget() final;
     QWidget* controlsWidget() const { return controls_widget_; }
     void setTargets(QVector<InventoryTarget> targets);
+    bool showShadowCopies(const QString& key);
     void selectEndpoint(const QString& key);
     void setEndpointStatus(const QString& key, int online);
     void pause();
@@ -38,7 +40,6 @@ signals:
     void endpointSelected(const QString& key);
     void connectRequested(const QString& key);
     void updateHostRequested(const QString& key);
-    void shadowCopiesRequested(const QString& key);
     void refreshRequested();
 private:
     struct Work {
@@ -51,6 +52,13 @@ private:
         QPointer<DiagnosticRequest> request;
     };
     void collect(bool selected_only);
+    void exportPrograms(bool selectedOnly);
+    void pumpPrograms();
+    void programResult(const InventoryTarget&, const proto::system_info::Applications&, QString error);
+    bool writePrograms() const;
+    QPushButton* programs_button_ = nullptr;
+    QString programs_path_;
+    QJsonArray programs_rows_;
     void computerContextMenu(const QPoint& point);
     void requestCleanup(const InventoryTarget& target);
     QString selectedLogKey() const;
@@ -61,6 +69,8 @@ private:
     void finish(const std::shared_ptr<Work>& work);
     QJsonObject displayResult(const QString& key) const;
     void rebuild();
+    void syncShadows();
+    void fitProtectionDetails();
     void showDetails();
     void showEventDetails();
     void exportReport(bool html);
@@ -86,6 +96,8 @@ private:
     QPlainTextEdit* xml_ = nullptr;
     QPlainTextEdit* collection_details_ = nullptr;
     QTreeWidget* checks_ = nullptr;
+    QTabWidget* detail_tabs_ = nullptr;
+    ShadowCopiesPane* shadows_ = nullptr;
     QTreeWidget* protection_ = nullptr;
     QHash<QString, int> online_;
     QSet<QString> cleanup_running_;

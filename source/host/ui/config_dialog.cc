@@ -61,8 +61,24 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     ui.setupUi(this);
     auto* diagnostics_page = new QWidget(this);
     auto* diagnostic_layout = new QVBoxLayout(diagnostics_page);
+    diagnostic_layout->setContentsMargins(16, 12, 16, 16);
+    diagnostic_layout->setSpacing(7);
+    diagnostics_page->setStyleSheet(QStringLiteral(
+        "QCheckBox, QLabel, QSpinBox {font-size:10pt;} "
+        "QLabel[section=true] {color:#11685f;font-weight:600;padding:5px 0;}"));
+    for (auto* button : {ui.button_import, ui.button_export}) {
+        button->setStyleSheet(QStringLiteral(
+            "QPushButton{font-size:10pt;font-weight:600;padding:6px 12px;border-radius:4px;"
+            "border:1px solid #86bfb9;background:#edf8f7;color:#125856;}"
+            "QPushButton:hover,QPushButton:focus{background:#d3f0ed;border-color:#14887e;}"
+            "QPushButton:disabled{color:#819092;background:#eff3f5;}"));
+    }
+    ui.button_import->setToolTip(tr("Restore a Host backup or apply a diagnostic profile"));
+    ui.button_export->setToolTip(tr("Save a diagnostic profile or a full Host backup"));
+
     auto* explanation = new QLabel(tr("Diagnostic data: Router administrators only."), diagnostics_page);
     explanation->setWordWrap(true);
+    explanation->setProperty("section", true);
     diagnostic_layout->addWidget(explanation);
     const QStringList labels = {tr("Antivirus protection status"), tr("Antivirus event logs"),
         tr("Free space on local disks"), tr("Shadow copies and storage limits"),
@@ -83,6 +99,13 @@ ConfigDialog::ConfigDialog(QWidget* parent)
     diagnostic_layout->addLayout(thresholds);
     auto* retention = new QLabel(tr("Event history: up to 35 days, subject to Windows retention."), diagnostics_page);
     retention->setWordWrap(true); diagnostic_layout->addWidget(retention);
+    auto* monitoringTitle = new QLabel(tr("Monitoring and maintenance"), diagnostics_page);
+    monitoringTitle->setProperty("section", true);
+    diagnostic_layout->addWidget(monitoringTitle);
+    remote_journal_ = new QCheckBox(tr("Remote connection journal"), diagnostics_page);
+    remote_journal_->setToolTip(tr("Records application signals and active RDP sessions without recording input or window titles."));
+    diagnostic_layout->addWidget(remote_journal_);
+    connect(remote_journal_, &QCheckBox::toggled, this, &ConfigDialog::onConfigChanged);
     traffic_split_ = new QCheckBox(tr("Measure LAN and Internet traffic (ETW)"), diagnostics_page);
     traffic_split_->setToolTip(tr("Stores byte totals only. Other private subnets are counted separately."));
     diagnostic_layout->addWidget(traffic_split_);
@@ -627,9 +650,13 @@ void ConfigDialog::onChangePassClicked()
 void ConfigDialog::onImport()
 {
     LOG(LS_INFO) << "[ACTION] Import settings";
+    if (isConfigChanged()) {
+        QMessageBox::information(this, tr("Settings"), tr("Apply pending changes before transferring settings."));
+        return;
+    }
 
     QString file_path =
-        QFileDialog::getOpenFileName(this, tr("Import"), QString(), tr("JSON-files (*.json)"));
+        QFileDialog::getOpenFileName(this, tr("Import"), QString(), tr("Host settings (*.aspia-profile *.json)"));
     if (file_path.isEmpty())
     {
         LOG(LS_INFO) << "No selected file path";
@@ -667,16 +694,26 @@ void ConfigDialog::onImport()
 void ConfigDialog::onExport()
 {
     LOG(LS_INFO) << "[ACTION] Export settings";
+    if (isConfigChanged()) {
+        QMessageBox::information(this, tr("Settings"), tr("Apply pending changes before transferring settings."));
+        return;
+    }
 
-    QString file_path =
-        QFileDialog::getSaveFileName(this, tr("Export"), QString(), tr("JSON-files (*.json)"));
+    const QString profile = tr("Diagnostics and cleanup only (*.aspia-profile)");
+    const QString backup = tr("Full backup with confidential settings (*.json)");
+    QString selected = profile;
+    QString file_path = QFileDialog::getSaveFileName(this, tr("Export"), QString(),
+        profile + QStringLiteral(";;") + backup, &selected);
     if (file_path.isEmpty())
     {
         LOG(LS_INFO) << "No selected file path";
         return;
     }
 
-    SettingsUtil::exportToFile(file_path.toStdU16String(), false, this);
+    const bool portable = selected == profile;
+    const auto suffix = portable ? QStringLiteral(".aspia-profile") : QStringLiteral(".json");
+    if (!file_path.endsWith(suffix, Qt::CaseInsensitive)) file_path += suffix;
+    SettingsUtil::exportToFile(file_path.toStdU16String(), false, this, portable);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -799,6 +836,7 @@ void ConfigDialog::onButtonBoxClicked(QAbstractButton* button)
         settings.setTrafficCatalogEnabled(traffic_catalog_->isChecked());
         settings.setTrafficToolsEnabled(traffic_tools_->isChecked());
         settings.setTrafficSplitEnabled(traffic_split_->isChecked());
+        settings.setRemoteJournalEnabled(remote_journal_->isChecked());
         settings.setAutomaticCleanupEnabled(automatic_cleanup_->isChecked());
         settings.flush();
 
@@ -899,6 +937,7 @@ void ConfigDialog::reloadAll()
     diagnostic_disk_->setValue(settings.diagnosticDiskPercent());
     diagnostic_shadows_->setValue(settings.diagnosticShadowDays());
     traffic_split_->setChecked(settings.trafficSplitEnabled());
+    remote_journal_->setChecked(settings.remoteJournalEnabled());
     traffic_catalog_->setChecked(settings.trafficCatalogEnabled());
     traffic_catalog_->setEnabled(traffic_split_->isChecked());
     traffic_tools_->setChecked(settings.trafficToolsEnabled());

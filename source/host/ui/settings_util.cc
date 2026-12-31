@@ -21,6 +21,7 @@
 #include "base/settings/json_settings.h"
 #include "base/logging.h"
 #include "host/system_settings.h"
+#include "host/settings_transfer.h"
 
 #include <QAbstractButton>
 #include <QMessageBox>
@@ -35,7 +36,7 @@ bool SettingsUtil::importFromFile(const std::filesystem::path& path, bool silent
 
     LOG(LS_INFO) << "Import settings from '" << path << "' to '" << target_path << "'";
 
-    bool result = copySettings(path, target_path, silent, parent);
+    bool result = copySettings(path, target_path, true, false, silent, parent);
 
     if (!silent && result)
     {
@@ -50,13 +51,13 @@ bool SettingsUtil::importFromFile(const std::filesystem::path& path, bool silent
 
 //--------------------------------------------------------------------------------------------------
 // static
-bool SettingsUtil::exportToFile(const std::filesystem::path& path, bool silent, QWidget* parent)
+bool SettingsUtil::exportToFile(const std::filesystem::path& path, bool silent, QWidget* parent, bool portable)
 {
     std::filesystem::path source_path = SystemSettings().filePath();
 
     LOG(LS_INFO) << "Export settings from '" << source_path << "' to '" << path << "'";
 
-    bool result = copySettings(source_path, path, silent, parent);
+    bool result = copySettings(source_path, path, false, portable, silent, parent);
 
     if (!silent && result)
     {
@@ -73,84 +74,67 @@ bool SettingsUtil::exportToFile(const std::filesystem::path& path, bool silent, 
 // static
 bool SettingsUtil::copySettings(const std::filesystem::path& source_path,
                                 const std::filesystem::path& target_path,
+                                bool importing, bool portable,
                                 bool silent,
                                 QWidget* parent)
 {
     std::error_code error_code;
-    if (!std::filesystem::exists(source_path, error_code))
-    {
-        LOG(LS_ERROR) << "Source settings file does't exist ("
-                      << base::utf16FromLocal8Bit(error_code.message()) << ")";
-
-        if (!silent)
-        {
-            QMessageBox::warning(parent,
-                                 tr("Warning"),
-                                 tr("Source settings file does not exist."),
-                                 QMessageBox::Ok);
-        }
-
+    using Json = base::JsonSettings;
+    using Map = Json::Map;
+    auto fail = [&](const QString& text) {
+        LOG(LS_ERROR) << "Settings transfer rejected";
+        if (!silent) QMessageBox::warning(parent, tr("Warning"), text);
         return false;
-    }
-    else
-    {
-        uintmax_t file_size = std::filesystem::file_size(source_path, error_code);
-        if (error_code)
-        {
-            LOG(LS_ERROR) << "Failed to get settings file size ("
-                          << base::utf16FromLocal8Bit(error_code.message()) << ")";
+    };
+    const QString invalid = tr("Unable to read the source file: the file is damaged or has an unknown format.");
+    const bool exists = std::filesystem::exists(target_path, error_code);
+    if (error_code || (exists && (std::filesystem::equivalent(source_path, target_path, error_code) || error_code)))
+        return fail(tr("Select a different file."));
+    Map settings_map, original;
+    if (!Json::readFile(source_path, settings_map, Json::Encrypted::NO, false)) return fail(invalid);
+    QString question;
+    if (importing) {
+        if (exists && !Json::readFile(target_path, original, Json::Encrypted::NO, false))
+            return fail(invalid);
+        portable = settings_map.count(transfer::marker) != 0;
+        Map merged = original;
+        if (!transfer::merge(merged, settings_map)) return fail(invalid);
+        question = portable
+            ? tr("Apply diagnostics, traffic, remote journal and cleanup settings? Accounts and connections will stay unchanged.")
+            : tr("Replace Host settings, including accounts and connection settings, from this backup?");
+        const auto cleanup = merged.find("AutomaticCleanupEnabled");
+        if (cleanup == merged.end() || cleanup->second == "true" || cleanup->second == "1")
+            question += QStringLiteral("\n\n") + tr("Weekly cleanup will be enabled.");
+        settings_map.swap(merged);
+    } else {
+        // Export effective defaults as well, including on an upgraded, untouched Host.
+        SystemSettings host;
+        auto flag = [](bool on) { return on ? "true" : "false"; };
+        settings_map["DiagnosticPolicyVersion"] = "1";
+        settings_map["DiagnosticModules"] = std::to_string(host.diagnosticModules());
+        settings_map["DiagnosticDiskPercent"] = std::to_string(host.diagnosticDiskPercent());
+        settings_map["DiagnosticShadowDays"] = std::to_string(host.diagnosticShadowDays());
+        settings_map["TrafficSplitEnabled"] = flag(host.trafficSplitEnabled());
+        settings_map["TrafficToolsEnabled"] = flag(host.trafficToolsEnabled());
+        settings_map["TrafficCatalogEnabled"] = flag(host.trafficCatalogEnabled());
+        settings_map["AutomaticCleanupEnabled"] = flag(host.automaticCleanupEnabled());
+        settings_map["RemoteJournalEnabled"] = flag(host.remoteJournalEnabled());
+        if (portable) settings_map = transfer::profile(settings_map);
+        else {
+            settings_map["TcpPort"] = std::to_string(host.tcpPort());
+            question = tr("A full backup contains confidential account and connection settings. Save it in a protected location. Continue?");
         }
-
-        LOG(LS_INFO) << "Source settings file exist (" << file_size << " bytes)";
+        if (exists) question += QStringLiteral("\n") + tr("The existing settings will be overwritten. Continue?");
     }
-
-    base::JsonSettings::Map settings_map;
-    if (!base::JsonSettings::readFile(source_path, settings_map))
-    {
-        LOG(LS_ERROR) << "Failed to read source file: " << source_path;
-
-        if (!silent)
-        {
-            QMessageBox::warning(
-                parent,
-                tr("Warning"),
-                tr("Unable to read the source file: the file is damaged or has an unknown format."),
-                QMessageBox::Ok);
-        }
-
+    if (!silent && !question.isEmpty() && QMessageBox::question(parent, tr("Settings"),
+        question.trimmed(), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return false;
+    if (importing) {
+        Map fresh;
+        if (std::filesystem::exists(target_path, error_code) != exists || error_code ||
+            (exists && (!Json::readFile(target_path, fresh, Json::Encrypted::NO, false) || fresh != original)))
+            return fail(tr("Settings changed. Reload and try again."));
     }
-    else
-    {
-        LOG(LS_INFO) << "File read successfully: " << source_path;
-    }
-
-    if (std::filesystem::exists(target_path, error_code))
-    {
-        if (!silent)
-        {
-            QMessageBox message_box(QMessageBox::Warning,
-                tr("Warning"),
-                tr("The existing settings will be overwritten. Continue?"),
-                QMessageBox::Yes | QMessageBox::No,
-                parent);
-            message_box.button(QMessageBox::Yes)->setText(tr("Yes"));
-            message_box.button(QMessageBox::No)->setText(tr("No"));
-
-            if (message_box.exec() == QMessageBox::No)
-            {
-                LOG(LS_INFO) << "Copy settings canceled by user";
-                return false;
-            }
-        }
-
-        LOG(LS_INFO) << "Target settings file already exist and will be overwritten";
-    }
-    else
-    {
-        LOG(LS_INFO) << "Target settings file does't exist. New file will be created";
-    }
-
     if (!base::JsonSettings::writeFile(target_path, settings_map))
     {
         LOG(LS_ERROR) << "Failed to write destination file: " << target_path;

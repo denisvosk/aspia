@@ -451,6 +451,7 @@ void Server::start()
     user_session_manager_->start(this);
 
     reloadUserList();
+    MonitorService::instance().setRemoteJournalEnabled(settings_.remoteJournalEnabled());
     MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled(), settings_.trafficCatalogEnabled());
     MonitorService::instance().start();
     cleanup_service_ = std::make_unique<CleanupService>();
@@ -907,6 +908,7 @@ void Server::updateConfiguration(const std::filesystem::path& path, bool error)
         if (!manual_update_ && update_launch_ && !settings_.isAutoUpdateEnabled())
             update_launch_->cancel();
 #endif
+        MonitorService::instance().setRemoteJournalEnabled(settings_.remoteJournalEnabled());
         MonitorService::instance().setTrafficSplit(settings_.trafficSplitEnabled(), settings_.trafficToolsEnabled(), settings_.trafficCatalogEnabled());
 
         // Apply settings for user sessions BEFORE reloading the user list.

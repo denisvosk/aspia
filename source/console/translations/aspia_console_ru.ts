@@ -2438,6 +2438,74 @@
     </message>
     <message><source>Action</source><translation>Что делать</translation></message>
     <message><source>Review files on selected computer...</source><translation>Анализ файлов выбранного компьютера…</translation></message>
+    <message><source>Settings password…</source><translation>Пароль настроек…</translation></message>
+    <message><source>Set or replace the local settings password for the checked computers or selected rows.</source><translation>Задать или заменить пароль настроек Host на отмеченных компьютерах или выделенных строках.</translation></message>
+    <message>
+        <source>KES notices</source>
+        <translation>Уведомления KES</translation>
+    </message>
+    <message>
+        <source>Windows uptime</source>
+        <translation>Без перезапуска</translation>
+    </message>
+    <message>
+        <source>Previous data</source>
+        <translation>Прежние данные</translation>
+    </message>
+    <message>
+        <source>KES</source>
+        <translation>KES</translation>
+    </message>
+    <message>
+        <source>Program versions</source>
+        <translation>Версии программ</translation>
+    </message>
+    <message>
+        <source>Selected computers…</source>
+        <translation>Опросить выделенные…</translation>
+    </message>
+    <message>
+        <source>This list…</source>
+        <translation>Опросить весь список…</translation>
+    </message>
+    <message>
+        <source>Read installed programs and save a local HTML report. Includes computer names and software versions.</source>
+        <translation>Опросить компьютеры и сохранить локальный HTML-отчёт с именами ПК и версиями программ.</translation>
+    </message>
+    <message>
+        <source>Select computers to check.</source>
+        <translation>Выберите компьютеры для опроса.</translation>
+    </message>
+    <message>
+        <source>Save computer names and software versions</source>
+        <translation>Сохранить отчёт с именами ПК и версиями программ</translation>
+    </message>
+    <message>
+        <source>HTML report (*.html)</source>
+        <translation>Отчёт HTML (*.html)</translation>
+    </message>
+    <message>
+        <source>Collection limit reached</source>
+        <translation>Достигнут лимит сбора данных</translation>
+    </message>
+    <message>
+        <source>Empty application list</source>
+        <translation>Пустой список программ</translation>
+    </message>
+    <message>
+        <source>Programs %1 / %2</source>
+        <translation>Программы %1 / %2</translation>
+    </message>
+    <message>
+        <source>Could not save the software report.</source>
+        <translation>Не удалось сохранить отчёт о программах.</translation>
+    </message>
+    <message>
+        <source>Report saved. Open it in your browser.
+%1</source>
+        <translation>Отчёт сохранён. Откройте его в браузере.
+%1</translation>
+    </message>
 </context>
 <context>
     <name>console::DiagnosticRequest</name>
@@ -2451,6 +2519,10 @@
     <message><source>Router connection failed</source><translation>Не удалось подключиться к Router</translation></message>
     <message><source>Router connection timed out</source><translation>Истекло время подключения к Router</translation></message>
     <message><source>This Host does not support diagnostics, or returned an invalid response</source><translation>Host не поддерживает диагностику или вернул некорректный ответ</translation></message>
+    <message>
+        <source>Invalid or oversized application list</source>
+        <translation>Список программ повреждён или слишком велик</translation>
+    </message>
 </context>
 <context>
     <name>Diagnostics</name>
@@ -2592,6 +2664,142 @@ System: %5 (%6)
     <message><source>Update signatures</source><translation>Обновить базы</translation></message>
     <message><source>Restart PC</source><translation>Перезагрузить</translation></message>
     <message><source>Details in Computer diagnostics</source><translation>Подробнее на вкладке «Диагностика компьютеров»</translation></message>
+    <message>
+        <source>KES modules</source>
+        <translation>KES · модули</translation>
+    </message>
+    <message>
+        <source>KES restart</source>
+        <translation>KES · перезагрузка</translation>
+    </message>
+    <message>
+        <source>Windows uptime</source>
+        <translation>Время работы Windows</translation>
+    </message>
+    <message>
+        <source>%1 d %2 h %3 min</source>
+        <translation>%1 дн. %2 ч %3 мин</translation>
+    </message>
+    <message>
+        <source>Approval requested</source>
+        <translation>Запрос подтверждения</translation>
+    </message>
+    <message>
+        <source>Restart requested</source>
+        <translation>Запрос перезагрузки</translation>
+    </message>
+    <message>
+        <source>Installation reported</source>
+        <translation>Сообщение об установке</translation>
+    </message>
+    <message>
+        <source>Update declined</source>
+        <translation>Установка отклонена</translation>
+    </message>
+    <message>
+        <source>Installation failed</source>
+        <translation>Ошибка установки</translation>
+    </message>
+    <message>
+        <source>Update available</source>
+        <translation>Доступно обновление</translation>
+    </message>
+    <message>
+        <source>Log unavailable</source>
+        <translation>Журнал недоступен</translation>
+    </message>
+    <message>
+        <source>No matching notice</source>
+        <translation>Нет данных о запросе</translation>
+    </message>
+    <message>
+        <source>Antivirus event collection is disabled on the Host.</source>
+        <translation>Сбор журналов антивируса выключен на Host.</translation>
+    </message>
+    <message>
+        <source>Elapsed system time, including sleep.</source>
+        <translation>Время с запуска системы, включая сон.</translation>
+    </message>
+    <message>
+        <source>Check KES</source>
+        <translation>Проверить KES</translation>
+    </message>
+    <message>
+        <source>Check KES approval</source>
+        <translation>Открыть KES</translation>
+    </message>
+    <message>
+        <source>Check KES restart</source>
+        <translation>Сверить с KES</translation>
+    </message>
+    <message>
+        <source>No recognized KES notification in the available records. Current status unknown.</source>
+        <translation>В журнале нет подходящего сообщения. Текущий статус неизвестен.</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · event %3.</source>
+        <translation>%1 · %2 · событие %3.</translation>
+    </message>
+    <message>
+        <source> The log read was incomplete.</source>
+        <translation> Журнал прочитан частично.</translation>
+    </message>
+    <message>
+        <source>Approve?</source>
+        <translation>Подтвердить?</translation>
+    </message>
+    <message>
+        <source>Restart?</source>
+        <translation>Перезапуск?</translation>
+    </message>
+    <message>
+        <source>Available</source>
+        <translation>Доступно</translation>
+    </message>
+    <message>
+        <source>Declined</source>
+        <translation>Отклонено</translation>
+    </message>
+    <message>
+        <source>Install logged</source>
+        <translation>Установка</translation>
+    </message>
+    <message>
+        <source>No log</source>
+        <translation>Нет журнала</translation>
+    </message>
+    <message>
+        <source>Two notices</source>
+        <translation>2 сообщения</translation>
+    </message>
+    <message>
+        <source>KES reported a module update. Open KES to see if you still need to approve installation.</source>
+        <translation>KES запросил подтверждение установки модулей. Проверьте в KES, осталось ли обновление на согласовании.</translation>
+    </message>
+    <message>
+        <source>KES asked for a restart to finish updating. Check the current prompt in KES before scheduling a restart.</source>
+        <translation>KES запросил перезагрузку для завершения обновления модулей. Проверьте, остался ли запрос в KES, и согласуйте перезагрузку.</translation>
+    </message>
+    <message>
+        <source>KES reported an available update. There is no separate approval request in this message.</source>
+        <translation>KES сообщил о доступном обновлении. В этом сообщении нет запроса на подтверждение установки.</translation>
+    </message>
+    <message>
+        <source>KES reported an installation error. Check the update report in KES for the cause and any subsequent retry.</source>
+        <translation>KES сообщил об ошибке установки. В отчёте об обновлении проверьте причину и результат повторной попытки.</translation>
+    </message>
+    <message>
+        <source>KES reported an installation. Check the restart notice separately.</source>
+        <translation>В журнале KES есть запись об установке. Отдельно проверьте, требуется ли перезагрузка.</translation>
+    </message>
+    <message>
+        <source>The update was declined or cancelled. Check in KES whether it is still offered.</source>
+        <translation>Установку отклонили или отменили. Проверьте в KES, доступно ли обновление сейчас.</translation>
+    </message>
+    <message>
+        <source>The message is a past observation. Check the current status in KES.</source>
+        <translation>Событие отражает состояние на момент записи. Текущий статус уточните в KES.</translation>
+    </message>
 </context>
 <context>
     <name>ComputerItem</name>
@@ -2653,6 +2861,15 @@ System: %5 (%6)
 </context>
 <context>
     <name>console::MonitoringWidget</name>
+    <message><source>Application activity detected</source><translation>Обнаружена активность программы</translation></message>
+    <message><source>Application activity ended</source><translation>Признаки активности исчезли</translation></message>
+    <message><source>Observation interrupted</source><translation>Наблюдение прервано</translation></message>
+    <message><source>Connection journal</source><translation>Журнал подключений</translation></message>
+    <message><source>No recent snapshot</source><translation>Нет свежего замера</translation></message>
+    <message><source>Detection disabled</source><translation>Наблюдение выключено</translation></message>
+    <message><source>Some signals unavailable</source><translation>Часть сигналов недоступна</translation></message>
+    <message><source>Host needs an update</source><translation>Требуется обновить Host</translation></message>
+    <message><source>History has gaps</source><translation>В истории есть пропуски</translation></message>
     <message><source>Archive</source><translation>Архив</translation></message>
     <message><source> | Console archive: %1 MiB</source><translation> | Архив Console: %1 МиБ</translation></message>
     <message><source> | Host history: %1 MiB</source><translation> | История Host: %1 МиБ</translation></message>
@@ -3159,6 +3376,8 @@ First observed: %4 on timeline, %5 on Host.</source><translation>На компь
         <source>System</source>
         <translation>Системный</translation>
     </message>
+    <message><source>Settings password…</source><translation>Пароль настроек…</translation></message>
+    <message><source>Set or replace the local settings password for the checked computers or selected rows.</source><translation>Задать или заменить пароль настроек Host на отмеченных компьютерах или выделенных строках.</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -4550,6 +4769,8 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
 </context>
 <context>
     <name>console::HostPreferencesDialog</name>
+    <message><source>Remote connection journal</source><translation>Журнал подключений других программ и RDP</translation></message>
+    <message><source>Records application signals and active RDP sessions without recording input or window titles.</source><translation>В журнал попадают признаки активности программ и сеансы RDP. Текст ввода и заголовки окон не записываются.</translation></message>
     <message><source>Reload</source><translation>Перечитать</translation></message>
     <message><source>Saving settings on Host…</source><translation>Сохраняю параметры на Host…</translation></message>
     <message><source>Checking saved settings…</source><translation>Проверяю сохранённые параметры…</translation></message>
@@ -4558,7 +4779,7 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>Result not confirmed. Reload settings.</source><translation>Результат не подтверждён. Перечитайте параметры.</translation></message>
     <message><source>Router administrator access required</source><translation>Нужны права администратора Router</translation></message>
     <message><source>Settings changed on Host. Reload before editing.</source><translation>На Host настройки уже изменились. Перечитайте их перед редактированием.</translation></message>
-    <message><source>Password-protected settings. Read only.</source><translation>Настройки защищены паролем. Доступен только просмотр.</translation></message>
+    <message><source>Password-protected settings. Read only.</source><translation>На этой версии Host настройки защищены паролем. Для редактирования обновите Host.</translation></message>
     <message><source>Host is busy. Try again.</source><translation>Host занят. Повторите попытку.</translation></message>
     <message><source>Invalid settings. Reload settings.</source><translation>Некорректные значения. Перечитайте параметры.</translation></message>
     <message><source>Could not verify settings on Host. Reload settings.</source><translation>Не удалось проверить сохранение на Host. Перечитайте параметры.</translation></message>
@@ -4591,6 +4812,107 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>Weekly cleanup: ETLLogs and Windows Temp</source><translation>Раз в неделю очищать ETLLogs и Windows Temp</translation></message>
     <message><source>Unused files older than 7 days.</source><translation>Неиспользуемые файлы старше 7 дней.</translation></message>
     <message><source>Allow on-demand file review (names, sizes and duplicates)</source><translation>Разрешить анализ файлов по запросу (имена, размеры и дубли)</translation></message>
+    <message><source>Desktop control</source><translation>Управление рабочим столом</translation></message>
+    <message><source>Desktop view</source><translation>Просмотр рабочего стола</translation></message>
+    <message><source>File transfer</source><translation>Передача файлов</translation></message>
+    <message><source>System information</source><translation>Сведения о системе</translation></message>
+    <message><source>Text chat</source><translation>Текстовый чат</translation></message>
+    <message><source>Add Host user</source><translation>Добавление пользователя Host</translation></message>
+    <message><source>Edit Host user</source><translation>Изменение пользователя Host</translation></message>
+    <message><source>Leave blank to keep the current password</source><translation>Оставьте пустым, чтобы сохранить текущий пароль</translation></message>
+    <message><source>User name</source><translation>Имя пользователя</translation></message>
+    <message><source>New password</source><translation>Новый пароль</translation></message>
+    <message><source>Repeat password</source><translation>Повторите пароль</translation></message>
+    <message><source>Account enabled</source><translation>Учётная запись включена</translation></message>
+    <message><source>Allowed sessions</source><translation>Разрешённые сеансы</translation></message>
+    <message><source>Cancel</source><translation>Отмена</translation></message>
+    <message><source>Invalid user name.</source><translation>Недопустимое имя пользователя.</translation></message>
+    <message><source>This name already exists on Host.</source><translation>Пользователь с таким именем уже есть на Host.</translation></message>
+    <message><source>Passwords do not match.</source><translation>Пароли не совпадают.</translation></message>
+    <message><source>A new or renamed account needs a password of 1–64 characters.</source><translation>Для новой учётной записи или смены имени задайте пароль длиной от 1 до 64 символов.</translation></message>
+    <message><source>This password is weak. Use it anyway?</source><translation>Слабый пароль. Всё равно использовать?</translation></message>
+    <message><source>Could not prepare credentials.</source><translation>Не удалось подготовить данные для смены пароля.</translation></message>
+    <message><source>Enabled</source><translation>Включена</translation></message>
+    <message><source>Disabled</source><translation>Отключена</translation></message>
+    <message><source>Host TCP port</source><translation>Порт TCP хоста</translation></message>
+    <message><source>Custom update server</source><translation>Свой сервер обновлений</translation></message>
+    <message><source>Server URL</source><translation>Адрес сервера</translation></message>
+    <message><source>A new TCP port takes effect after the Host service restarts.</source><translation>Новый порт TCP начнёт действовать после перезапуска службы Host.</translation></message>
+    <message><source>Security</source><translation>Безопасность</translation></message>
+    <message><source>Local access to Host settings</source><translation>Вход в настройки на самом Host</translation></message>
+    <message><source>Require a password to open settings on this computer</source><translation>Запрашивать пароль при открытии настроек на этом компьютере</translation></message>
+    <message><source>One-time connection password</source><translation>Одноразовый пароль для подключения</translation></message>
+    <message><source>Enable one-time passwords</source><translation>Использовать одноразовый пароль</translation></message>
+    <message><source>On reboot</source><translation>При перезагрузке</translation></message>
+    <message><source>Every %1 min</source><translation>Каждые %1 мин</translation></message>
+    <message><source>Every %1 h</source><translation>Каждые %1 ч</translation></message>
+    <message><source>Change password</source><translation>Менять пароль</translation></message>
+    <message><source>Letters and digits</source><translation>Буквы и цифры</translation></message>
+    <message><source>Letters</source><translation>Буквы</translation></message>
+    <message><source>Digits</source><translation>Цифры</translation></message>
+    <message><source>Characters</source><translation>Символы</translation></message>
+    <message><source>Length</source><translation>Длина пароля</translation></message>
+    <message><source>Connection confirmation</source><translation>Подтверждение подключения</translation></message>
+    <message><source>Require confirmation</source><translation>Запрашивать подтверждение</translation></message>
+    <message><source>Never</source><translation>Никогда</translation></message>
+    <message><source>After %1 s</source><translation>Через %1 с</translation></message>
+    <message><source>Accept automatically</source><translation>Принимать автоматически</translation></message>
+    <message><source>Accept connection</source><translation>Принять подключение</translation></message>
+    <message><source>Reject connection</source><translation>Отклонить подключение</translation></message>
+    <message><source>When nobody is logged in</source><translation>Если в Windows никто не вошёл</translation></message>
+    <message><source>Prevent closing the Host application</source><translation>Запретить закрытие приложения Host</translation></message>
+    <message><source>Router</source><translation>Роутер</translation></message>
+    <message><source>Connect to Router</source><translation>Подключаться к роутеру</translation></message>
+    <message><source>Address and port</source><translation>Адрес и порт</translation></message>
+    <message><source>Public key (hex)</source><translation>Открытый ключ (HEX)</translation></message>
+    <message><source>Changing the Router address, key or connection state may disconnect this computer.</source><translation>Изменение адреса, ключа или состояния подключения к роутеру может прервать связь с компьютером.</translation></message>
+    <message><source>Users</source><translation>Пользователи</translation></message>
+    <message><source>Host accounts only. Router accounts are managed separately.</source><translation>Здесь показаны учётные записи Host. Пользователи роутера настраиваются отдельно.</translation></message>
+    <message><source>Status</source><translation>Состояние</translation></message>
+    <message><source>Add…</source><translation>Добавить…</translation></message>
+    <message><source>Edit…</source><translation>Изменить…</translation></message>
+    <message><source>Delete</source><translation>Удалить</translation></message>
+    <message><source>Delete %1 from Host when saving?</source><translation>При сохранении удалить пользователя %1 с Host?</translation></message>
+    <message><source>Screen</source><translation>Экран</translation></message>
+    <message><source>Screen capture</source><translation>Захват экрана</translation></message>
+    <message><source>Set a local settings password</source><translation>Задайте пароль входа в настройки</translation></message>
+    <message><source>Automatic</source><translation>Автоматически</translation></message>
+    <message><source>Enter the same non-empty password twice.</source><translation>Дважды введите один и тот же непустой пароль.</translation></message>
+    <message><source>Check the Router address and 64 hexadecimal key characters.</source><translation>Проверьте адрес роутера и открытый ключ из 64 шестнадцатеричных символов.</translation></message>
+    <message><source>Use an HTTPS update address without credentials or URL parameters.</source><translation>Укажите адрес обновлений HTTPS без логина, пароля и параметров запроса.</translation></message>
+    <message><source>Router changes can interrupt access to this computer.</source><translation>Изменение подключения к роутеру может прервать доступ к компьютеру.</translation></message>
+    <message><source>The new TCP port requires a service restart.</source><translation>Для смены порта TCP потребуется перезапустить службу.</translation></message>
+    <message><source>The source of future Host updates will change.</source><translation>Источник последующих обновлений Host изменится.</translation></message>
+    <message><source>Local password protection will be removed.</source><translation>Защита локальных настроек паролем будет отключена.</translation></message>
+    <message><source>The current local settings password will be replaced.</source><translation>Текущий пароль входа в настройки Host будет заменён.</translation></message>
+    <message><source>Check your own account. Changed credentials or permissions can prevent reconnection.</source><translation>Проверьте свою учётную запись. После изменения пароля или прав повторное подключение может стать недоступно.</translation></message>
+    <message><source>Apply these changes?</source><translation>Сохранить изменения?</translation></message>
+    <message><source>You can grant this permission now. Recording requires traffic measurement.</source><translation>Разрешение можно задать заранее. Для записи требуется включить учёт трафика.</translation></message>
+    <message><source>Update Host to manage this permission.</source><translation>Чтобы изменить это разрешение, обновите Host.</translation></message>
+    <message><source>This Host supports basic settings only. Update Host for full access.</source><translation>Доступны только основные параметры. Для полного управления обновите Host.</translation></message>
+    <message><source>Local settings are password protected. Administrator access confirmed.</source><translation>Локальные настройки защищены паролем. Права администратора подтверждены.</translation></message>
+    <message><source>Discard unsaved changes?</source><translation>Отменить несохранённые изменения?</translation></message>
+    <message><source>Save</source><translation>Сохранить</translation></message>
+    <message><source>Close</source><translation>Закрыть</translation></message>
+    <message><source>Set password on all listed computers</source><translation>Задать пароль всем в списке</translation></message>
+    <message><source>Password replaced and verified.</source><translation>Пароль заменён и проверен.</translation></message>
+    <message><source>New: %1. Replaced: %2. Not confirmed: %3. Not processed: %4.</source><translation>Установлено впервые — %1. Заменено — %2. Не подтверждено — %3. Не обработано — %4.</translation></message>
+    <message><source>Access denied</source><translation>В доступе отказано</translation></message>
+    <message><source>Could not read settings.</source><translation>Не удалось прочитать параметры.</translation></message>
+    <message><source>Update Host for this operation.</source><translation>Для этой операции обновите Host.</translation></message>
+    <message><source>Not changed</source><translation>Без изменений</translation></message>
+    <message><source>Stopping after the current request…</source><translation>Остановка после текущего запроса…</translation></message>
+    <message><source>Local Host settings password</source><translation>Пароль входа в настройки Host</translation></message>
+    <message><source>The new local settings password will replace any existing one on every computer listed below. Connection accounts will not change.</source><translation>Новый пароль входа в настройки будет задан всем компьютерам в списке. Действующие пароли настроек заменятся. Учётные записи для подключения сохранятся.</translation></message>
+    <message><source>Computer</source><translation>Компьютер</translation></message>
+    <message><source>Address / ID</source><translation>Адрес / ID</translation></message>
+    <message><source>Result</source><translation>Результат</translation></message>
+    <message><source>Not processed</source><translation>Не обработано</translation></message>
+    <message><source>Stop</source><translation>Остановить</translation></message>
+    <message><source>Check computers or select rows first.</source><translation>Поставьте галочки или выделите строки компьютеров.</translation></message>
+    <message><source>Password set and verified.</source><translation>Пароль установлен и проверен.</translation></message>
+    <message><source>Checked computers (%1)</source><translation>Отмечены галочкой (%1)</translation></message>
+    <message><source>Selected rows (%1)</source><translation>Выделены мышью или клавиатурой (%1)</translation></message>
 </context>
 <context>
     <name>console::DiskReviewDialog</name>
@@ -4621,5 +4943,81 @@ Approximate clock offset: %3 (Host minus Console)</source><translation>Врем�
     <message><source>Reviewing local profile folders and caches. No files are deleted.</source><translation>Проверяем локальные папки пользователей и кэш. Файлы не удаляются.</translation></message>
     <message><source>Identical files were compared byte by byte. Similar folders match by file paths and sizes only. User files: from 10 MiB, other large files: from 100 MiB. Cache and temporary files: older than 7 days. Categories overlap.</source><translation>Одинаковые файлы сверены побайтно. У похожих папок совпадают пути внутри папок и размеры файлов. Поиск копий, видео и архивов — от 10 МиБ, прочих крупных файлов — от 100 МиБ. Кэш и временные файлы — старше 7 дней. Категории пересекаются.</translation></message>
     <message><source>Copy path</source><translation>Копировать путь</translation></message>
+</context>
+<context>
+    <name>console::ShadowCopiesPane</name>
+    <message>
+        <source>Select a computer.</source>
+        <translation>Выберите компьютер.</translation>
+    </message>
+    <message>
+        <source>Loading shadow copies for %1…</source>
+        <translation>Получение списка теневых копий для %1…</translation>
+    </message>
+    <message>
+        <source>Waiting for the operation on %1 to finish…</source>
+        <translation>Ожидание завершения операции на %1…</translation>
+    </message>
+    <message>
+        <source>%1 is offline.</source>
+        <translation>%1 сейчас не в сети.</translation>
+    </message>
+    <message>
+        <source>%1 — Host credentials are missing in the address book.</source>
+        <translation>%1 — в адресной книге нет логина или пароля Host.</translation>
+    </message>
+    <message>
+        <source>Selection changed. Refresh the selected computer.</source>
+        <translation>Выбор изменился. Обновите данные выбранного компьютера.</translation>
+    </message>
+</context>
+<context>
+    <name>console::RemoteJournal</name>
+    <message><source>Time</source><translation>Время</translation></message>
+    <message><source>Computer</source><translation>Компьютер</translation></message>
+    <message><source>Application</source><translation>Программа</translation></message>
+    <message><source>Event</source><translation>Событие</translation></message>
+    <message><source>Duration</source><translation>Длительность</translation></message>
+    <message><source>Evidence</source><translation>Основание</translation></message>
+    <message><source>Unknown</source><translation>Неизвестно</translation></message>
+    <message><source>Desktop control</source><translation>Управление экраном</translation></message>
+    <message><source>View only</source><translation>Только просмотр</translation></message>
+    <message><source>File transfer</source><translation>Передача файлов</translation></message>
+    <message><source>Aspia audit</source><translation>Журнал Aspia</translation></message>
+    <message><source>Windows session (WTS)</source><translation>Сеанс Windows (WTS)</translation></message>
+    <message><source>Incoming TCP</source><translation>Входящий TCP</translation></message>
+    <message><source>process</source><translation>процесс</translation></message>
+    <message><source>window</source><translation>окно</translation></message>
+    <message><source>No matching events. Check the period, filters and Host availability.</source><translation>Нет записей. Проверьте период, фильтры и доступность компьютеров.</translation></message>
+    <message><source>%1–%2 of %3</source><translation>%1–%2 из %3</translation></message>
+    <message><source>Export journal</source><translation>Экспорт журнала</translation></message>
+    <message><source>Cannot save the journal.</source><translation>Не удалось сохранить журнал.</translation></message>
+    <message><source>Connection journal</source><translation>Журнал подключений</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
+    <message><source>Search computer, application or event</source><translation>Компьютер, программа или событие</translation></message>
+    <message><source>All entries</source><translation>Все записи</translation></message>
+    <message><source>Active · Aspia and RDP</source><translation>Активные · Aspia и RDP</translation></message>
+    <message><source>Indirect evidence</source><translation>Косвенные признаки</translation></message>
+    <message><source>Event history</source><translation>История событий</translation></message>
+    <message><source>Incomplete data</source><translation>Неполные данные</translation></message>
+    <message><source>Amber means indirect evidence. Neither screen access nor the source of input is confirmed.</source><translation>Жёлтый цвет обозначает косвенные признаки. Доступ к экрану и источник ввода не подтверждены.</translation></message>
+    <message><source>Check data</source><translation>Нужна проверка</translation></message>
+    <message><source>Active</source><translation>Активно</translation></message>
+    <message><source>Possible session</source><translation>Признаки сеанса</translation></message>
+    <message><source>Connected</source><translation>Подключение</translation></message>
+    <message><source>Disconnected</source><translation>Отключение</translation></message>
+    <message><source>End uncertain</source><translation>Конец неясен</translation></message>
+    <message><source>Observation lost</source><translation>Наблюдение прервано</translation></message>
+    <message><source>RDP detected</source><translation>Обнаружен RDP</translation></message>
+    <message><source>RDP ended</source><translation>Завершён RDP</translation></message>
+    <message><source>Evidence appeared</source><translation>Есть признаки</translation></message>
+    <message><source>Evidence ended</source><translation>Признаки исчезли</translation></message>
+    <message><source>Connections   ·   %1 PCs   /   %2</source><translation>Подключения   ·   %1 ПК   /   %2</translation></message>
+    <message><source>Day</source><translation>Сутки</translation></message>
+    <message><source>Week</source><translation>Неделя</translation></message>
+    <message><source>Month</source><translation>Месяц</translation></message>
+    <message><source>%1    Active sessions</source><translation>%1    Сеансы Aspia и RDP</translation></message>
+    <message><source>%1    Possible now</source><translation>%1    Есть признаки сейчас</translation></message>
+    <message><source>%1    PCs to check</source><translation>%1    ПК с неполными данными</translation></message>
 </context>
 </TS>

@@ -647,7 +647,16 @@ void UserSession::onIpcMessageReceived(const base::ByteArray& buffer)
     {
         const auto& observation = incoming_message_.input_observation();
         // Identity comes from the authenticated local IPC session, never from the message.
-        MonitorService::instance().observeInput(session_id_, observation.known(), observation.idle_ms());
+        auto& monitor = MonitorService::instance();
+        monitor.observeInput(session_id_, observation.known(), observation.idle_ms(),
+                             observation.remote_windows());
+        const bool enabled = monitor.remoteJournalEnabled();
+        if (enabled != (observation.remote_windows() != 0))
+        {
+            proto::internal::ServiceToUi request;
+            request.set_remote_window_mode(enabled ? 2 : 1);
+            channel_->send(serializer_.serialize(request));
+        }
         return;
     }
 

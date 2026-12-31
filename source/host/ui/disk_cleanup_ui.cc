@@ -1,6 +1,7 @@
 // Aspia Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/ui/disk_cleanup_ui.h"
+#include "host/ui/disk_review_window.h"
 #include "base/win/session_info.h"
 #include "common/diagnostic_policy.h"
 #include "host/disk_cleanup.h"
@@ -9,23 +10,17 @@
 #include <memory>
 #include <QAction>
 #include <QApplication>
-#include <QCheckBox>
-#include <QClipboard>
-#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QGridLayout>
-#include <QHeaderView>
 #include <QLabel>
-#include <QLocale>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
 #include <QThread>
 #include <QTimer>
-#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <qt_windows.h>
 #include <shlobj.h>
@@ -35,9 +30,20 @@ namespace host {
 namespace {
 using namespace disk_review;
 
+// Reading the label of a sleeping hard disk can take seconds.
+class DriveListJob final : public QThread {
+public:
+    std::vector<Volume> volumes;
+    ~DriveListJob() override { wait(); }
+private:
+    void run() override { volumes = localVolumes(); }
+};
+
 class ReviewJob final : public QThread {
 public:
-    explicit ReviewJob(bool background) : automatic(background) {}
+    ReviewJob(const Volume& target, bool background) : requested(target), automatic(background) {}
+    const Volume requested;
+    Volume after;
     const bool automatic;
     std::atomic_bool stop{false};
     LocalReview result;
@@ -52,7 +58,8 @@ private:
         const bool lowered = automatic && SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
         QElapsedTimer timer;
         timer.start();
-        result = reviewSystemDrive(stop, automatic);
+        result = reviewLocalDrive(requested, stop, automatic);
+        if (!stop.load()) after = localVolume(requested.letter);
         elapsed = timer.elapsed();
         if (lowered) SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
     }
@@ -68,7 +75,6 @@ bool canNotify() {
 
 // Empty vector = open this directory. Otherwise select the requested
 // items together in one Explorer window per directory, without running them.
-using Locations = std::map<std::wstring, std::vector<std::wstring>>;
 bool reveal(const std::wstring& directory, const std::vector<std::wstring>& files) {
     constexpr DWORD skip = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE;
     const auto attr = GetFileAttributesW(directory.c_str());
@@ -121,47 +127,13 @@ public:
 private:
     QWidget* owner_;
     QPointer<QDialog> notice_;
-    QPointer<QDialog> review_;
+    QPointer<DiskReviewWindow> review_;
     std::unique_ptr<ReviewJob> job_;
+    std::unique_ptr<DriveListJob> drives_job_;
+    bool list_pending_ = false;
+    Volume wanted_;
     LocalReview result_;
     qint64 elapsed_ = 0;
-    QComboBox* categories_ = nullptr;
-    QTreeWidget* list_ = nullptr;
-    QLabel* space_ = nullptr;
-    QLabel* status_ = nullptr;
-    QLabel* hint_ = nullptr;
-    QPushButton* group_ = nullptr;
-    QPushButton* refresh_ = nullptr;
-
-    static QString bytes(uint64_t n) {
-        double size = static_cast<double>(n);
-        int unit = 0;
-        while (size >= 1024 && unit < 4) { size /= 1024; ++unit; }
-        const QString units[] = {tr("B"), tr("KB"), tr("MB"), tr("GB"), tr("TB")};
-        return QLocale().toString(size, 'f', unit && size < 100 ? 1 : 0) +
-            QLatin1Char(' ') + units[unit];
-    }
-    static QString label(Kind kind) {
-        switch (kind) {
-            case Kind::Duplicate: return tr("Identical files");
-            case Kind::SimilarFolder: return tr("Similar folders");
-            case Kind::Large: return tr("Large files");
-            case Kind::Video: return tr("Videos");
-            case Kind::Photos: return tr("Photo folders");
-            case Kind::Archive: return tr("Archives and images");
-            case Kind::OldArchive: return tr("Old archives");
-            case Kind::Installer: return tr("Installers");
-            case Kind::Old: return tr("Over 3 years old");
-            case Kind::Temp: return tr("Temporary files");
-            case Kind::Cache: return tr("Browser cache");
-            case Kind::SameSize: return tr("Same size only");
-        }
-        return {};
-    }
-    static QString spaceText(const Volume& v) {
-        return tr("%1 free of %2").arg(bytes(v.available), bytes(v.total));
-    }
-
     // Persist only notification state, never names, paths or review results.
     QSettings prefs_{QSettings::IniFormat, QSettings::UserScope, "aspia", "host"};
     Reminder read(const Volume& v) {
@@ -201,24 +173,52 @@ private:
             save(v, r);
         }
         if (!r.due(level, QDateTime::currentSecsSinceEpoch(), v.available) || !canNotify()) return;
-        start(true);
+        start(v, true);
     }
 
-    void start(bool automatic) {
-        if (job_) return;
-        job_ = std::make_unique<ReviewJob>(automatic);
+    void loadDrives() {
+        if (!review_) return;
+        if (drives_job_) { list_pending_ = true; return; }
+        drives_job_ = std::make_unique<DriveListJob>();
+        connect(drives_job_.get(), &QThread::finished, this, [this] {
+            auto job = std::move(drives_job_);
+            job->wait();
+            if (list_pending_) { list_pending_ = false; loadDrives(); return; }
+            if (!review_) return;
+            if (wanted_.letter && std::none_of(job->volumes.begin(), job->volumes.end(),
+                    [this](const Volume& v) { return wanted_.sameMedia(v); }))
+                unavailable(wanted_.letter);
+            review_->setDrives(std::move(job->volumes));
+        }, Qt::QueuedConnection);
+        drives_job_->start(QThread::LowPriority);
+    }
+    void unavailable(wchar_t letter) {
+        if (job_) job_->stop.store(true);
+        wanted_ = {};
+        result_ = {};
+        if (review_) review_->unavailable(letter);
+    }
+    void start(const Volume& target, bool automatic) {
+        // Only one disk walk at a time. A run that is stopping yields to
+        // the latest selection, even after several rapid changes.
+        if (job_) { job_->stop.store(true); return; }
+        job_ = std::make_unique<ReviewJob>(target, automatic);
         connect(job_.get(), &QThread::finished, this, [this] {
             auto job = std::move(job_);
             job->wait();
-            if (job->stop.load()) {
-                if (review_) start(false);
+            if (job->stop.load() || (review_ && !wanted_.sameMedia(job->requested))) {
+                if (review_ && wanted_.canReview(false)) start(wanted_, false);
                 return;
             }
-            const auto v = systemVolume();
+            const auto& v = job->after;
+            if (!job->requested.sameMedia(v) || job->result.unavailable) {
+                if (review_) { unavailable(job->requested.letter); loadDrives(); }
+                return;
+            }
             elapsed_ = job->elapsed;
             if (review_) {
                 // A user who just inspected the files does not need a second popup.
-                if (v.total) {
+                if (v.system) {
                     const int severity = v.level(SystemSettings().diagnosticDiskPercent());
                     auto state = read(v);
                     if (severity) {
@@ -231,7 +231,7 @@ private:
                 render(v);
                 return;
             }
-            if (!job->automatic || !v.total) return;
+            if (!job->automatic || !v.system) return;
             // Do not show a stale warning after cleanup, logout or a settings change.
             SystemSettings settings;
             if (!(settings.diagnosticModules() & common::diagnostics::kDisk)) return;
@@ -248,6 +248,7 @@ private:
             r.notified(level, now, v.available);
             save(v, r);
             result_ = std::move(job->result);
+            wanted_ = v;
             prompt(v, level);
         }, Qt::QueuedConnection);
         job_->start(automatic ? QThread::LowPriority : QThread::NormalPriority);
@@ -270,15 +271,15 @@ private:
         title->setFont(heading);
         if (level == 2) title->setStyleSheet("color: #bc3026;");
         layout->addWidget(title);
-        layout->addWidget(new QLabel(spaceText(v), dialog));
+        layout->addWidget(new QLabel(DiskReviewWindow::spaceText(v), dialog));
         layout->addSpacing(4);
         layout->addWidget(new QLabel(tr("Found:"), dialog));
         auto* summary = new QGridLayout;
         int line = 0;
         for (const auto& pair : result_.sizes) {
             if (!LocalReview::suggestible(pair.first) || !pair.second) continue;
-            summary->addWidget(new QLabel(label(pair.first), dialog), line, 0);
-            summary->addWidget(new QLabel(bytes(pair.second), dialog), line++, 1, Qt::AlignRight);
+            summary->addWidget(new QLabel(DiskReviewWindow::label(pair.first), dialog), line, 0);
+            summary->addWidget(new QLabel(DiskReviewWindow::bytes(pair.second), dialog), line++, 1, Qt::AlignRight);
         }
         layout->addLayout(summary);
         auto* note = new QLabel(tr("Categories may overlap. No files are deleted automatically."), dialog);
@@ -313,32 +314,17 @@ private:
         dialog->show();
     }
 
-    Locations locations(QTreeWidgetItem* row, bool entireGroup) const {
-        Locations result;
-        if (!row) return result;
-        const auto add = [&result](QTreeWidgetItem* item) {
-            const auto path = item->data(0, Qt::UserRole).toString().toStdWString();
-            if (item->data(1, Qt::UserRole).toBool()) {
-                result.try_emplace(path);
-            } else {
-                const auto split = path.rfind(L'\\');
-                if (split != std::wstring::npos)
-                    result[path.substr(0, split == 2 ? 3 : split)].push_back(path);
-            }
-        };
-        if (!entireGroup) add(row);
-        else for (int i = 0; i < list_->topLevelItemCount(); ++i) {
-            auto* item = list_->topLevelItem(i);
-            if (item->text(0) == row->text(0)) add(item);
-        }
-        return result;
-    }
-
-    void openLocations(QTreeWidgetItem* row, bool entireGroup) {
-        const auto paths = locations(row, entireGroup);
+    void openLocations(Locations paths) {
+        const auto expected = wanted_;
         if (paths.size() > 5 && QMessageBox::question(review_, tr("Free up disk space"),
             tr("Open %1 Explorer windows?").arg(int(paths.size())), QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No) != QMessageBox::Yes) return;
+        if (!review_ || !wanted_.sameMedia(expected)) return;
+        if (!expected.sameMedia(localVolume(expected.letter))) {
+            unavailable(expected.letter);
+            loadDrives();
+            return;
+        }
         bool ok = true;
         for (const auto& pair : paths)
             if (!reveal(pair.first, pair.second)) ok = false;
@@ -353,185 +339,54 @@ private:
             review_->activateWindow();
             return;
         }
-        auto* dialog = new QDialog(owner_);
+        auto* dialog = new DiskReviewWindow(owner_, !prefs_.value("DiskCleanup/Muted", false).toBool());
         review_ = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(tr("Free up disk space"));
-        dialog->resize(960, 520);
-        auto* layout = new QVBoxLayout(dialog);
-        auto* top = new QHBoxLayout;
-        categories_ = new QComboBox(dialog);
-        space_ = new QLabel(dialog);
-        refresh_ = new QPushButton(tr("Check again"), dialog);
-        top->addWidget(categories_);
-        top->addStretch();
-        top->addWidget(space_);
-        top->addWidget(refresh_);
-        layout->addLayout(top);
-        hint_ = new QLabel(dialog);
-        hint_->setWordWrap(true);
-        layout->addWidget(hint_);
-        list_ = new QTreeWidget(dialog);
-        list_->setRootIsDecorated(false);
-        list_->setUniformRowHeights(false);
-        list_->setHeaderLabels({tr("Group"), tr("Name"), QString(), tr("Size"), tr("Modified"), tr("Folder")});
-        list_->setColumnWidth(0, 68);
-        list_->setColumnWidth(1, 260);
-        list_->setColumnWidth(2, 155);
-        list_->setColumnWidth(3, 96);
-        list_->setColumnWidth(4, 110);
-        list_->header()->setStretchLastSection(false);
-        list_->setColumnWidth(5, 540);
-        layout->addWidget(list_);
-        status_ = new QLabel(dialog);
-        status_->setWordWrap(true);
-        layout->addWidget(status_);
-        auto* controls = new QHBoxLayout;
-        auto* reminders = new QCheckBox(tr("Show low space reminders"), dialog);
-        reminders->setChecked(!prefs_.value("DiskCleanup/Muted", false).toBool());
-        auto* copy = new QPushButton(tr("Copy path"), dialog);
-        group_ = new QPushButton(dialog);
-        group_->hide();
-        auto* close = new QPushButton(tr("Close"), dialog);
-        controls->addWidget(reminders);
-        controls->addStretch();
-        controls->addWidget(copy);
-        controls->addWidget(group_);
-        controls->addWidget(close);
-        layout->addLayout(controls);
-        copy->setEnabled(false);
-        connect(reminders, &QCheckBox::toggled, dialog, [this](bool on) {
+        dialog->remindersChanged = [this](bool on) {
             prefs_.setValue("DiskCleanup/Muted", !on);
             prefs_.sync();
+        };
+        dialog->reveal = [this](const Locations& paths) { openLocations(paths); };
+        dialog->selectDrive = [this](Volume v) { refresh(v); };
+        dialog->reloadDrives = [this] { loadDrives(); };
+        dialog->rescan = [this] {
+            if (wanted_.canReview(false)) refresh(wanted_);
+            loadDrives();
+        };
+        auto* changes = new QTimer(dialog);
+        connect(changes, &QTimer::timeout, dialog, [this, mask = GetLogicalDrives()]() mutable {
+            const DWORD current = GetLogicalDrives();
+            if (current != mask) { mask = current; loadDrives(); }
         });
-        connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
-        connect(categories_, QOverload<int>::of(&QComboBox::currentIndexChanged), dialog,
-                [this] { showCategory(); });
-        connect(refresh_, &QPushButton::clicked, dialog, [this] { refresh(); });
-        connect(list_, &QTreeWidget::itemSelectionChanged, dialog, [this, copy] {
-            const bool enabled = !list_->selectedItems().isEmpty();
-            copy->setEnabled(enabled);
-            group_->setVisible(enabled && !list_->isColumnHidden(0));
-            if (enabled && !list_->isColumnHidden(0)) {
-                const int count = int(locations(list_->currentItem(), true).size());
-                group_->setText(count == 1 ? tr("Show all in one folder") : tr("Open all folders (%1)").arg(count));
-            }
-        });
-        connect(copy, &QPushButton::clicked, dialog, [this] {
-            if (const auto* row = list_->currentItem(); row && row->isSelected())
-                QApplication::clipboard()->setText(row->data(0, Qt::UserRole).toString());
-        });
-        connect(group_, &QPushButton::clicked, dialog, [this] {
-            openLocations(list_->currentItem(), true);
-        });
-        connect(list_, &QTreeWidget::itemDoubleClicked, dialog, [this](QTreeWidgetItem* row) {
-            openLocations(row, false);
-        });
+        changes->start(2000);
         connect(dialog, &QDialog::finished, this, [this] {
             if (job_) job_->stop.store(true);
             review_ = nullptr;
+            wanted_ = {};
             result_ = {};
         });
         if (notice_) {
             notice_->accept();
-            render(systemVolume());
+            const auto v = systemVolume();
+            if (wanted_.sameMedia(v)) render(v);
+            else refresh(v);
         } else {
-            refresh();
+            refresh(systemVolume());
         }
+        loadDrives();
         dialog->show();
     }
 
-    void refresh() {
-        refresh_->setEnabled(false);
-        categories_->setEnabled(false);
-        list_->clear();
-        hint_->setText(tr("Checking your folders on the Windows drive. No files are deleted."));
-        status_->setText(tr("Closing the window stops the search."));
-        start(false);
+    void refresh(const Volume& v) {
+        if (!review_) return;
+        if (!v.canReview(false)) { unavailable(v.letter); return; }
+        wanted_ = v;
+        review_->searching(wanted_);
+        start(wanted_, false);
     }
-
     void render(const Volume& v) {
-        space_->setText(v.total ? tr("Drive %1:  %2").arg(QChar(v.letter)).arg(spaceText(v)) :
-                                 tr("System drive unavailable"));
-        const int previous = categories_->currentIndex() < 0 ? -1 : categories_->currentData().toInt();
-        categories_->blockSignals(true);
-        categories_->clear();
-        for (const auto& pair : result_.sizes) {
-            const auto title = tr("%1 — %2").arg(label(pair.first), bytes(pair.second));
-            categories_->addItem(title, int(pair.first));
-        }
-        int index = categories_->findData(previous);
-        if (index < 0) index = categories_->findData(int(Kind::Duplicate));
-        categories_->setCurrentIndex(index < 0 ? 0 : index);
-        categories_->blockSignals(false);
-        categories_->setEnabled(categories_->count() != 0);
-        refresh_->setEnabled(true);
-        showCategory();
-        QString text = tr("Checked in %1 s. Skipped: %2.")
-            .arg(QLocale().toString(elapsed_ / 1000.0, 'f', 1)).arg(result_.skipped);
-        if (result_.limited) text += QLatin1Char(' ') + tr("Partial review: some results or comparisons were omitted.");
-        status_->setText(text);
-    }
-
-    void showCategory() {
-        list_->clear();
-        if (categories_->currentIndex() < 0) {
-            hint_->setText(tr("Nothing to suggest in the folders checked."));
-            return;
-        }
-        const auto kind = static_cast<Kind>(categories_->currentData().toInt());
-        const bool folder = kind == Kind::Temp || kind == Kind::Cache ||
-            kind == Kind::SimilarFolder || kind == Kind::Photos;
-        QString tip;
-        switch (kind) {
-            case Kind::Duplicate:
-                tip = tr("Files in each group matched byte for byte. Keep at least one copy. The total excludes one copy per group.");
-                break;
-            case Kind::SimilarFolder:
-                tip = tr("Only file names, relative paths and sizes match. Check the contents before deciding.");
-                break;
-            case Kind::SameSize:
-                tip = tr("These files have the same size. Their contents were not confirmed to match.");
-                break;
-            case Kind::Temp: case Kind::Cache:
-                tip = tr("Only files older than 7 days are counted. The folder can contain newer files too. Do not remove the whole folder.");
-                break;
-            case Kind::Photos:
-                tip = tr("Only photos in each folder are counted. Other files may be present.");
-                break;
-            default:
-                tip = tr("Review these files in Explorer. A large or old file can still be important.");
-                break;
-        }
-        hint_->setText(tip);
-        const bool grouped = kind == Kind::Duplicate || kind == Kind::SimilarFolder || kind == Kind::SameSize;
-        list_->setColumnHidden(0, !grouped);
-        int group = 0;
-        for (const auto& g : result_.groups) {
-            if (g.kind != kind) continue;
-            ++group;
-            for (const auto& f : g.rows) {
-                const auto path = QString::fromStdWString(f.path);
-                const auto split = path.lastIndexOf(QLatin1Char('\\'));
-                const auto date = f.modified > 0 ? QLocale().toString(
-                    QDateTime::fromSecsSinceEpoch(f.modified).date(), QLocale::ShortFormat) : QString();
-                auto* item = new QTreeWidgetItem(list_, {QString::number(group), path.mid(split + 1),
-                    QString(), bytes(f.bytes), date, path.left(split == 2 ? 3 : split)});
-                auto* open = new QPushButton(tr("Open folder"), list_);
-                open->setAutoDefault(false);
-                connect(open, &QPushButton::clicked, list_, [this, item] {
-                    list_->setCurrentItem(item);
-                    openLocations(item, false);
-                });
-                list_->setItemWidget(item, 2, open);
-                item->setData(0, Qt::UserRole, path);
-                item->setData(1, Qt::UserRole, folder);
-                item->setToolTip(1, QStringLiteral("<qt>%1</qt>").arg(path.toHtmlEscaped()));
-                if (group % 2) for (int col = 0; col < list_->columnCount(); ++col)
-                    item->setBackground(col, list_->palette().alternateBase());
-            }
-        }
-        if (list_->topLevelItemCount()) list_->setCurrentItem(list_->topLevelItem(0));
+        wanted_ = v;
+        review_->display(std::move(result_), wanted_, elapsed_);
     }
 };
 

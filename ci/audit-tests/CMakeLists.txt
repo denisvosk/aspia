@@ -54,6 +54,7 @@ add_executable(audit_inventory_tests
     ${ROOT}/source/common/session_audit_store.cc
     ${ROOT}/source/common/session_audit_store_unittest.cc
     ${ROOT}/source/common/router_authorization_unittest.cc
+    ${ROOT}/source/common/host_preferences_unittest.cc
     ${ROOT}/source/common/shadow_copies_policy_unittest.cc
     ${ROOT}/source/host/update_control.cc
     ${ROOT}/source/host/update_control_unittest.cc
@@ -113,8 +114,9 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/host/ui/shadow_copies_dialog.h
     ${ROOT}/source/console/shadow_copies_request.cc
     ${ROOT}/source/console/shadow_copies_request.h
-    ${ROOT}/source/console/shadow_copies_dialog.cc
+    ${ROOT}/source/console/shadow_copies_pane.cc
     ${ROOT}/source/qt_base/shadow_copies_widget.cc
+    ${ROOT}/source/qt_base/shadow_copies_local.cc
     ${ROOT}/source/qt_base/shadow_copies_widget.h
     ${ROOT}/source/console/network_resources_request.cc
     ${ROOT}/source/console/network_resources_request.h
@@ -126,9 +128,11 @@ add_library(audit_widget_syntax OBJECT
     ${ROOT}/source/console/diagnostic_request.cc
     ${ROOT}/source/console/diagnostic_request.h
     ${ROOT}/source/console/diagnostic_widget.cc
+    ${ROOT}/source/console/host_preferences_dialog.cc
     ${ROOT}/source/console/diagnostic_widget.h
     ${ROOT}/source/host/diagnostic_collector.cc
     ${ROOT}/source/host/client_session_system_info.cc
+    ${ROOT}/source/host/host_preferences_service.cc
     ${ROOT}/source/console/inventory_dialog.h
     ${ROOT}/source/client/router.cc
     ${ROOT}/source/client/router_proxy.cc
@@ -210,6 +214,7 @@ add_library(diagnostic_ui_syntax OBJECT ${DIAGNOSTIC_UI_HEADERS}
     ${ROOT}/source/console/main_window.h
     ${ROOT}/source/console/computer_item.cc
     ${ROOT}/source/host/ui/config_dialog.cc
+    ${ROOT}/source/host/ui/settings_util.cc
     ${ROOT}/source/host/ui/config_dialog.h
     ${ROOT}/source/host/ui/user_dialog.cc
     ${ROOT}/source/host/ui/user_dialog.h)
@@ -263,6 +268,7 @@ add_test(NAME network_diagnostics_policy_tests COMMAND network_diagnostics_polic
 add_executable(shadow_copies_widget_tests
     ${CMAKE_CURRENT_BINARY_DIR}/proto/shadow_copies.pb.cc
     ${ROOT}/source/qt_base/shadow_copies_widget.cc
+    ${ROOT}/source/qt_base/shadow_copies_local.cc
     ${ROOT}/source/qt_base/shadow_copies_widget.h
     ${ROOT}/source/qt_base/shadow_copies_widget_unittest.cc)
 set_target_properties(shadow_copies_widget_tests PROPERTIES AUTOMOC ON)
@@ -270,3 +276,23 @@ target_include_directories(shadow_copies_widget_tests PRIVATE "${ROOT}/source" "
 target_link_libraries(shadow_copies_widget_tests PRIVATE Qt5::Widgets protobuf::libprotobuf-lite GTest::gtest)
 add_test(NAME shadow_copies_widget_tests COMMAND shadow_copies_widget_tests)
 set_tests_properties(shadow_copies_widget_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(disk_review_window_tests
+    ${ROOT}/source/host/ui/disk_review_window.cc
+    ${ROOT}/source/host/ui/disk_review_window_unittest.cc)
+target_include_directories(disk_review_window_tests PRIVATE "${ROOT}/source")
+target_link_libraries(disk_review_window_tests PRIVATE Qt5::Widgets GTest::gtest)
+add_test(NAME disk_review_window_tests COMMAND disk_review_window_tests)
+set_tests_properties(disk_review_window_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(remote_journal_tests
+    ${CMAKE_CURRENT_BINARY_DIR}/proto/system_info.pb.cc
+    ${CMAKE_CURRENT_BINARY_DIR}/proto/inventory.pb.cc
+    ${CMAKE_CURRENT_BINARY_DIR}/proto/network_diagnostics.pb.cc
+    ${CMAKE_CURRENT_BINARY_DIR}/proto/shadow_copies.pb.cc
+    ${ROOT}/ci/remote-journal-test.cc)
+target_include_directories(remote_journal_tests PRIVATE "${ROOT}/source" "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(remote_journal_tests PRIVATE Qt5::Widgets protobuf::libprotobuf-lite GTest::gtest)
+add_dependencies(remote_journal_tests audit_inventory_tests)
+add_test(NAME remote_journal_tests COMMAND remote_journal_tests)
+set_tests_properties(remote_journal_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

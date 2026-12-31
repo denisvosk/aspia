@@ -53,6 +53,9 @@ QString diagnosticStatus(int s) {
     }
 }
 QString diagnosticCheckName(const QString& key) {
+    if (key == QStringLiteral("kes_update")) return QCoreApplication::translate("Diagnostics", "KES modules");
+    if (key == QStringLiteral("kes_restart")) return QCoreApplication::translate("Diagnostics", "KES restart");
+    if (key == QStringLiteral("system_uptime")) return QCoreApplication::translate("Diagnostics", "Windows uptime");
     if (key == QStringLiteral("antivirus")) return QCoreApplication::translate("Diagnostics", "Antivirus");
     if (key == QStringLiteral("antivirus_signatures")) return QCoreApplication::translate("Diagnostics", "Antivirus signatures");
     if (key == QStringLiteral("windows_update_restart")) return QStringLiteral("Windows Update");
@@ -290,6 +293,29 @@ int diagnosticSeverity(const QJsonObject& result) {
     }
     return severity;
 }
+QString diagnosticKesSummary(const QJsonObject& modules, const QJsonObject& restart) {
+    if (diagnosticKesReview(restart)) {
+        if (diagnosticKesReview(modules)) return QCoreApplication::translate("Diagnostics", "Two notices");
+        return QCoreApplication::translate("Diagnostics", "Restart?");
+    }
+    const auto code = modules.value(QStringLiteral("detail")).toString().section(QLatin1Char(';'), 0, 0);
+    if (code == QStringLiteral("approval")) return QCoreApplication::translate("Diagnostics", "Approve?");
+    if (code == QStringLiteral("installed")) return QCoreApplication::translate("Diagnostics", "Install logged");
+    if (code == QStringLiteral("available")) return QCoreApplication::translate("Diagnostics", "Available");
+    if (code == QStringLiteral("failed")) return QCoreApplication::translate("Diagnostics", "Error");
+    if (code == QStringLiteral("declined")) return QCoreApplication::translate("Diagnostics", "Declined");
+    if (code == QStringLiteral("unavailable")) return QCoreApplication::translate("Diagnostics", "No log");
+    if (code == QStringLiteral("disabled")) return QCoreApplication::translate("Diagnostics", "Disabled");
+    return QCoreApplication::translate("Diagnostics", "No data");
+}
+bool diagnosticKesReview(const QJsonObject& c) {
+    const auto key = c.value(QStringLiteral("key")).toString();
+    if (key != QStringLiteral("kes_update") && key != QStringLiteral("kes_restart")) return false;
+    const auto code = c.value(QStringLiteral("detail")).toString().section(QLatin1Char(';'), 0, 0);
+    return c.value(QStringLiteral("value")).toString().toLongLong() > 0 &&
+        (code == QStringLiteral("approval") || code == QStringLiteral("restart") || code == QStringLiteral("declined") ||
+         code == QStringLiteral("failed") || code == QStringLiteral("available"));
+}
 DiagnosticAction diagnosticAction(const QJsonObject& result) {
     using Check = proto::system_info::DiagnosticCheck;
     const auto av = diagnosticCheck(result, QStringLiteral("antivirus"));
@@ -305,6 +331,14 @@ DiagnosticAction diagnosticAction(const QJsonObject& result) {
     tips << diagnosticCheckName(QStringLiteral("antivirus")) + QStringLiteral(": ") + diagnosticCheckValue(av)
          << diagnosticCheckName(QStringLiteral("antivirus_signatures")) + QStringLiteral(": ") + diagnosticCheckValue(signatures)
          << QStringLiteral("Windows Update: ") + diagnosticCheckValue(update);
+    const auto kes = diagnosticCheck(result, QStringLiteral("kes_update"));
+    const auto kes_restart = diagnosticCheck(result, QStringLiteral("kes_restart"));
+    const auto uptime = diagnosticCheck(result, QStringLiteral("system_uptime"));
+    for (const auto& c : {kes, kes_restart, uptime}) {
+        if (c.isEmpty()) continue;
+        tips << diagnosticCheckName(c.value(QStringLiteral("key")).toString()) + QStringLiteral(": ") +
+                diagnosticCheckValue(c) + QStringLiteral(" · ") + diagnosticCheckDetail(c);
+    }
     if (result.value(QStringLiteral("showing_previous_observations")).toBool()) {
         tips.prepend(QCoreApplication::translate("Diagnostics", "Previous observations; latest request failed"));
         return {QCoreApplication::translate("Diagnostics", "Previous data"), tips.join(QLatin1Char('\n')), 0};
@@ -324,6 +358,18 @@ DiagnosticAction diagnosticAction(const QJsonObject& result) {
         action.severity = Check::OK;
     } else {
         action.text = QCoreApplication::translate("Diagnostics", "No data");
+    }
+    // The operator may need to review a notice. This does not change the
+    // confirmed protection state, Windows Update status or health severity.
+    const bool approval = diagnosticKesReview(kes);
+    const bool check_restart = diagnosticKesReview(kes_restart);
+    if (approval || check_restart) {
+        const auto prompt = check_restart && !approval ? QCoreApplication::translate("Diagnostics", "Check KES restart") :
+            !check_restart && kes.value(QStringLiteral("detail")).toString().startsWith(QStringLiteral("approval"))
+            ? QCoreApplication::translate("Diagnostics", "Check KES approval") : QCoreApplication::translate("Diagnostics", "Check KES");
+        if (action.severity >= Check::WARNING) action.text += QStringLiteral(" + KES");
+        else action.text = prompt;
+        action.severity = qMax(action.severity, int(Check::WARNING));
     }
     return action;
 }
@@ -386,6 +432,22 @@ QString diagnosticCheckValue(const QJsonObject& c) {
     const auto value = c.value(QStringLiteral("value")).toString().toDouble();
     const int state = c.value(QStringLiteral("state")).toInt();
     using Check = proto::system_info::DiagnosticCheck;
+    if (key == QStringLiteral("system_uptime")) {
+        const auto secs = c.value(QStringLiteral("value")).toString().toULongLong();
+        return QCoreApplication::translate("Diagnostics", "%1 d %2 h %3 min").arg(secs / 86400).arg(secs / 3600 % 24).arg(secs / 60 % 60);
+    }
+    if (key == QStringLiteral("kes_update") || key == QStringLiteral("kes_restart")) {
+        const auto code = c.value(QStringLiteral("detail")).toString().section(QLatin1Char(';'), 0, 0);
+        if (code == QStringLiteral("approval")) return QCoreApplication::translate("Diagnostics", "Approval requested");
+        if (code == QStringLiteral("restart")) return QCoreApplication::translate("Diagnostics", "Restart requested");
+        if (code == QStringLiteral("installed")) return QCoreApplication::translate("Diagnostics", "Installation reported");
+        if (code == QStringLiteral("declined")) return QCoreApplication::translate("Diagnostics", "Update declined");
+        if (code == QStringLiteral("failed")) return QCoreApplication::translate("Diagnostics", "Installation failed");
+        if (code == QStringLiteral("available")) return QCoreApplication::translate("Diagnostics", "Update available");
+        if (code == QStringLiteral("unavailable")) return QCoreApplication::translate("Diagnostics", "Log unavailable");
+        if (code == QStringLiteral("disabled")) return QCoreApplication::translate("Diagnostics", "Disabled");
+        return QCoreApplication::translate("Diagnostics", "No matching notice");
+    }
     if (key == QStringLiteral("antivirus_signatures")) {
         if (state == Check::WARNING) return QCoreApplication::translate("Diagnostics", "Outdated");
         if (state == Check::OK) return QCoreApplication::translate("Diagnostics", "Up to date");
@@ -411,6 +473,36 @@ QString diagnosticCheckValue(const QJsonObject& c) {
 }
 QString diagnosticCheckDetail(const QJsonObject& c) {
     const QString key = c.value(QStringLiteral("key")).toString();
+    if (key == QStringLiteral("system_uptime")) return QCoreApplication::translate("Diagnostics", "Elapsed system time, including sleep.");
+    if (key == QStringLiteral("kes_update") || key == QStringLiteral("kes_restart")) {
+        const auto detail = c.value(QStringLiteral("detail")).toString();
+        if (detail == QStringLiteral("disabled")) return QCoreApplication::translate("Diagnostics", "Antivirus event collection is disabled on the Host.");
+        const auto stamp = c.value(QStringLiteral("value")).toString().toLongLong();
+        QString text;
+        if (stamp > 0) {
+            text = QCoreApplication::translate("Diagnostics", "%1 · %2 · event %3.")
+                .arg(QDateTime::fromSecsSinceEpoch(stamp).toString(QStringLiteral("dd.MM.yyyy HH:mm:ss")),
+                    diagnosticChannel(c.value(QStringLiteral("maximum")).toString().toInt()),
+                    c.value(QStringLiteral("total")).toString());
+            const auto code = detail.section(QLatin1Char(';'), 0, 0);
+            text += QLatin1Char('\n');
+            if (code == QStringLiteral("approval"))
+                text += QCoreApplication::translate("Diagnostics", "KES reported a module update. Open KES to see if you still need to approve installation.");
+            else if (code == QStringLiteral("restart"))
+                text += QCoreApplication::translate("Diagnostics", "KES asked for a restart to finish updating. Check the current prompt in KES before scheduling a restart.");
+            else if (code == QStringLiteral("available"))
+                text += QCoreApplication::translate("Diagnostics", "KES reported an available update. There is no separate approval request in this message.");
+            else if (code == QStringLiteral("failed"))
+                text += QCoreApplication::translate("Diagnostics", "KES reported an installation error. Check the update report in KES for the cause and any subsequent retry.");
+            else if (code == QStringLiteral("installed"))
+                text += QCoreApplication::translate("Diagnostics", "KES reported an installation. Check the restart notice separately.");
+            else if (code == QStringLiteral("declined"))
+                text += QCoreApplication::translate("Diagnostics", "The update was declined or cancelled. Check in KES whether it is still offered.");
+            else text += QCoreApplication::translate("Diagnostics", "The message is a past observation. Check the current status in KES.");
+        } else text = QCoreApplication::translate("Diagnostics", "No recognized KES notification in the available records. Current status unknown.");
+        if (detail.endsWith(QStringLiteral(";partial"))) text += QCoreApplication::translate("Diagnostics", " The log read was incomplete.");
+        return text;
+    }
     if (key == QStringLiteral("cleanup")) {
         QMap<QString, QString> values;
         for (const auto& part : c.value(QStringLiteral("detail")).toString().split(QLatin1Char(';')))

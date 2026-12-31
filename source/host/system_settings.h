@@ -132,6 +132,8 @@ public:
     void setTrafficCatalogEnabled(bool enabled);
     bool trafficToolsEnabled() const;
     void setTrafficToolsEnabled(bool enabled);
+    bool remoteJournalEnabled() const;
+    void setRemoteJournalEnabled(bool enabled);
     bool trafficSplitEnabled() const;
     void setTrafficSplitEnabled(bool enabled);
     bool automaticCleanupEnabled() const;

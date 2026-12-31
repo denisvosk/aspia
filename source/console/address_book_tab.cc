@@ -43,7 +43,6 @@
 #include "console/network_resources_widget.h"
 #include "console/network_diagnostics_widget.h"
 #include "console/host_update_request.h"
-#include "console/shadow_copies_dialog.h"
 #include <QTabBar>
 #include <QSettings>
 #include "qt_base/application.h"
@@ -1389,7 +1388,6 @@ void AddressBookTab::ensureDiagnostics()
     connect(network_diagnostics_, &NetworkDiagnosticsWidget::connectRequested, this, &AddressBookTab::connectEndpoint);
     connect(network_diagnostics_, &NetworkDiagnosticsWidget::updateHostRequested, this, &AddressBookTab::requestHostUpdate);
     connect(diagnostics_, &DiagnosticWidget::updateHostRequested, this, &AddressBookTab::requestHostUpdate);
-    connect(diagnostics_, &DiagnosticWidget::shadowCopiesRequested, this, &AddressBookTab::requestShadowCopies);
     connect(this, &AddressBookTab::sig_targetsChanged, monitoring_, &MonitoringController::setTargets);
     connect(this, &AddressBookTab::sig_targetsChanged, statistics_, &MonitoringWidget::setTargets);
     connect(this, &AddressBookTab::sig_endpointSelected, statistics_, &MonitoringWidget::selectEndpoint);
@@ -1631,8 +1629,10 @@ void AddressBookTab::requestHostUpdate(const QString& key)
 }
 void AddressBookTab::requestShadowCopies(const QString& key)
 {
-    const auto targets = inventoryTargets(*rootComputerGroup(), routerConfig(), displayName());
-    for (const auto& target : targets) if (target.key == key) { showShadowCopiesDialog(target, this); return; }
+    ensureDiagnostics();
+    refreshToolTargets();
+    if (diagnostics_->showShadowCopies(key))
+        openTool(diagnostics_, tr("Computer diagnostics"));
 }
 void AddressBookTab::connectEndpoint(const QString& key)
 {

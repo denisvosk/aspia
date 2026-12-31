@@ -533,6 +533,14 @@ void SystemSettings::setTrafficToolsEnabled(bool enabled)
 {
     settings_.set<bool>("TrafficToolsEnabled", enabled);
 }
+bool SystemSettings::remoteJournalEnabled() const
+{
+    return settings_.get<bool>("RemoteJournalEnabled", diagnosticModules() != 0);
+}
+void SystemSettings::setRemoteJournalEnabled(bool enabled)
+{
+    settings_.set<bool>("RemoteJournalEnabled", enabled);
+}
 bool SystemSettings::trafficSplitEnabled() const
 {
     return settings_.get<bool>("TrafficSplitEnabled", true);

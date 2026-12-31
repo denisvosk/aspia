@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/monitoring_widget.h"
+#include "console/remote_journal.h"
 #include "console/program_panel.h"
 #include "console/usage_panel.h"
 #include "console/monitoring_controller.h"
@@ -136,6 +137,9 @@ QString markerText(const Event& event) {
     case Event::SUSPEND:return MonitoringWidget::tr("Sleep");case Event::RESUME:return MonitoringWidget::tr("Wake");
     case Event::BOOT:return MonitoringWidget::tr("OS boot observed");
     case Event::SHUTDOWN:return MonitoringWidget::tr("Windows shutdown");
+    case Event::TOOL_START:return MonitoringWidget::tr("Application activity detected");
+    case Event::TOOL_END:return MonitoringWidget::tr("Application activity ended");
+    case Event::TOOL_GAP:return MonitoringWidget::tr("Observation interrupted");
     case Event::REMOTE_START:return MonitoringWidget::tr("Remote session started");
     case Event::REMOTE_END:return MonitoringWidget::tr("Remote session ended");default:return MonitoringWidget::tr("Event");}
 }
@@ -1041,6 +1045,61 @@ MonitoringWidget::MonitoringWidget(MonitoringController* controller,QWidget* par
     polling_interval_=new QSpinBox(controls_);polling_interval_->setRange(1,3600);polling_interval_->setSuffix(tr(" s"));
     polling_interval_->setValue(controller_->historyIntervalSeconds());polling_interval_->setFixedHeight(28);controls->addWidget(polling_interval_);
     connect(polling_interval_,QOverload<int>::of(&QSpinBox::valueChanged),controller_,&MonitoringController::setHistoryIntervalSeconds);
+    auto* journalButton=new QPushButton(tr("Connection journal"),controls_);
+    journalButton->setMinimumHeight(28);
+    journalButton->setStyleSheet(QStringLiteral(
+        "QPushButton{background:#0b7067;color:white;font-weight:600;padding:3px 10px;border-radius:4px;}"
+        "QPushButton:hover{background:#0a5d55;}"));
+    controls->addWidget(journalButton);
+    connect(journalButton,&QPushButton::clicked,this,[this]{
+        RemoteJournal dialog(this);
+        QTimer debounce;
+        debounce.setSingleShot(true);
+        auto fill=[&]{
+            dialog.clearRows();
+            const auto until=QDateTime::currentSecsSinceEpoch();
+            const auto since=until-qint64(period_days_)*86400;
+            for(const auto& target:targets_){
+                const auto& key=target.key;
+                QString name=target.name;
+                if(name.isEmpty())name=target.address;
+                const auto age=controller_->liveAgeSeconds(key);
+                const auto report=controller_->latest(key);
+                QStringList issues;
+                if(age<0||age>90||!report.has_current()||!controller_->status(key).isEmpty()) {
+                    issues<<tr("No recent snapshot");
+                }else {
+                    const auto& current=report.current();
+                    dialog.current(name,current);
+                    switch(current.remote_probe()){
+                    case 1:issues<<tr("Detection disabled");break;
+                    case 2:break;
+                    case 3:issues<<tr("Some signals unavailable");break;
+                    default:issues<<tr("Host needs an update");break;
+                    }
+                }
+                if(controller_->historyGap(key))issues<<tr("History has gaps");
+                const auto status=controller_->historyStatus(key);
+                if(!status.isEmpty())issues<<status;
+                if(!issues.isEmpty())dialog.issue(name,issues.join(QStringLiteral(" · ")));
+                const auto markers=controller_->markers(key);
+                for(const auto& mark:markers)if(mark.utc>=since&&mark.utc<=until)
+                    dialog.eventRow(name,mark.utc,mark.event);
+            }
+            dialog.updateRows(targets_.size(),period_days_);
+        };
+        connect(&debounce,&QTimer::timeout,&dialog,fill);
+        connect(controller_,&MonitoringController::resultChanged,&dialog,[&]{
+            if(!debounce.isActive())debounce.start(350);
+        });
+        connect(controller_,&MonitoringController::monitoringDenied,&dialog,[&]{dialog.reject();});
+        QTimer freshness;
+        connect(&freshness,&QTimer::timeout,&dialog,fill);
+        freshness.start(15000);
+        dialog.reload=[&]{controller_->refresh(true);fill();};
+        dialog.reload();
+        dialog.exec();
+    });
     auto* export_button=new QPushButton(tr("Export report"),controls_);export_button->setFixedHeight(28);
     export_button->setToolTip(tr("Export this group for the full selected day, week or month."));
     auto* export_menu=new QMenu(export_button);

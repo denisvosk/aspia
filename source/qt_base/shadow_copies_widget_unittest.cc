@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QCheckBox>
 #include <QDoubleSpinBox>
+#include <QProgressBar>
 #include <QTimeEdit>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -28,6 +29,47 @@ QPushButton* button(QWidget* widget, const QString& text) {
     for (auto* candidate : widget->findChildren<QPushButton*>())
         if (candidate->text() == text) return candidate;
     return nullptr;
+}
+TEST(ShadowCopiesWidget, LocalDriveSelectionUsesKnownDataAndNeverWrites) {
+    auto report = snapshotList();
+    auto* volume = report.mutable_volumes(0);
+    volume->set_storage_known(true);
+    volume->set_used_bytes(5ull << 30);
+    volume->set_maximum_bytes(20ull << 30);
+    auto* other = report.add_volumes();
+    other->set_id("{33333333-3333-3333-3333-333333333333}");
+    other->add_paths("D:\\");
+    other->set_snapshots_known(true);
+    int reads = 0;
+    ShadowCopiesWidget widget(true, [&](const Request& request, auto callback) {
+        EXPECT_EQ(request.action(), Request::LIST); ++reads;
+        callback(report, {});
+    });
+    widget.refresh();
+    auto* drives = widget.findChild<QTreeWidget*>(QStringLiteral("driveList"));
+    auto* copies = widget.findChild<QTreeWidget*>(QStringLiteral("history"));
+    auto* usage = widget.findChild<QProgressBar*>();
+    ASSERT_TRUE(drives && copies && usage);
+    EXPECT_EQ(usage->value(), 250);
+    EXPECT_FALSE(usage->isHidden());
+    EXPECT_EQ(copies->topLevelItemCount(), 1);
+    drives->setCurrentItem(drives->topLevelItem(1));
+    EXPECT_TRUE(usage->isHidden());
+    EXPECT_EQ(copies->topLevelItemCount(), 0);
+    EXPECT_FALSE(button(&widget, QStringLiteral("Open in Explorer"))->isEnabled());
+    EXPECT_EQ(reads, 1);
+    other->set_storage_known(true); other->set_unlimited(true);
+    widget.refresh();
+    EXPECT_EQ(drives->currentItem()->text(0), QStringLiteral("D:\\"));
+    EXPECT_TRUE(usage->isHidden());
+    drives->setCurrentItem(drives->topLevelItem(0));
+    EXPECT_FALSE(usage->isHidden());
+    report.set_status(Report::ACCESS_DENIED); widget.refresh();
+    EXPECT_TRUE(usage->isHidden());
+    for (auto* field : widget.findChildren<QLabel*>()) {
+        EXPECT_FALSE(field->text().contains(QString::fromLatin1(kSnapshot)));
+        EXPECT_FALSE(field->toolTip().contains(QString::fromLatin1(kVolume)));
+    }
 }
 TEST(ShadowCopiesWidget, LocalBrowseDenialKeepsListedCopiesAndSelection) {
     int opens = 0;

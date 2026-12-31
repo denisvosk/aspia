@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/diagnostic_report.h"
+#include "host/kes_notifications.h"
 #include <gtest/gtest.h>
 #include <QJsonArray>
 #include <limits>
@@ -329,4 +330,73 @@ TEST(DiagnosticReport, HardwareAndVolumeLabelsAreEscapedInStandaloneHtml) {
     EXPECT_TRUE(diagnosticDetails(host).contains(QStringLiteral("cores: 4; threads: 8")));
 }
 
+}
+
+namespace console {
+TEST(KesNotices, RequireSpecificProductAndUpdateMessage) {
+    using namespace host::kes;
+    EXPECT_TRUE(provider(L"Kaspersky Endpoint Security for Windows"));
+    EXPECT_FALSE(provider(L"Kaspersky Security Center"));
+    EXPECT_FALSE(provider(L"Fake Kaspersky Endpoint Security"));
+    EXPECT_EQ(classify(L"Обновление модулей программы. Необходимо подтвердить установку"), Notice::Approval);
+    EXPECT_EQ(classify(L"Для завершения обновления программы требуется перезагрузка"), Notice::Restart);
+    EXPECT_EQ(classify(L"Application update: restart is required"), Notice::Restart);
+    EXPECT_EQ(classify(L"Module update: pending approval"), Notice::Approval);
+    EXPECT_EQ(classify(L"Application update available"), Notice::Available);
+    EXPECT_EQ(classify(L"Installation failed: application update"), Notice::Failed);
+    EXPECT_EQ(classify(L"Обновление модулей программы отклонено"), Notice::Declined);
+    EXPECT_EQ(classify(L"Application update installed successfully"), Notice::Installed);
+    EXPECT_EQ(classify(L"Application update: restart not required"), Notice::None);
+    EXPECT_EQ(classify(L"Для обновления программы может потребоваться перезагрузка"), Notice::None);
+    EXPECT_EQ(classify(L"Database update: restart required"), Notice::None);
+    EXPECT_EQ(classify(L"Обновление баз и модулей программы. Требуется перезагрузка"), Notice::None);
+    EXPECT_EQ(classify(L"Требуется перезагрузка"), Notice::None);
+    EXPECT_EQ(classify(L"Object: application update pending approval"), Notice::None);
+}
+TEST(KesNotices, RebootAndOrderSuppressStalePrompts) {
+    using namespace host::kes;
+    History h;
+    h.add({Notice::Restart, 10}, 200, 15);
+    h.add({Notice::Approval, 100}, 200, 15);
+    h.add({Notice::Installed, 150}, 200, 15);
+    h.add({Notice::Approval, 110}, 200, 15);
+    h.add({Notice::Restart, 300}, 200, 15);
+    EXPECT_EQ(h.update.kind, Notice::Installed);
+    EXPECT_EQ(h.restart.time, 0);
+    h.add({Notice::Restart, 175}, 200, 15);
+    h.add({Notice::Installed, 180}, 200, 15);
+    EXPECT_EQ(h.restart.time, 175);
+    EXPECT_EQ(h.update.time, 180);
+}
+TEST(DiagnosticReport, KesNotificationsAreSeparateFromCurrentHealthAndWindowsUpdate) {
+    using Check = proto::system_info::DiagnosticCheck;
+    proto::system_info::DiagnosticsReport r;
+    r.set_status(proto::system_info::DiagnosticsReport::SUCCESS);
+    auto* c = r.add_checks(); c->set_key("kes_update"); c->set_detail("approval;partial");
+    c->set_value(1798607100); c->set_total(253); c->set_maximum(4);
+    auto* uptime = r.add_checks(); uptime->set_key("system_uptime"); uptime->set_value(75*86400+123);
+    QJsonObject result;
+    result.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
+    const auto approval = diagnosticCheck(result, QStringLiteral("kes_update"));
+    EXPECT_EQ(diagnosticKesSummary(approval, {}), QStringLiteral("Approve?"));
+    EXPECT_TRUE(diagnosticCheckDetail(approval).contains(QStringLiteral("approve installation")));
+    EXPECT_EQ(diagnosticAction(result).text, QStringLiteral("Check KES approval"));
+    EXPECT_TRUE(diagnosticAction(result).detail.contains(QStringLiteral("Kaspersky Event Log")));
+    EXPECT_TRUE(diagnosticAction(result).detail.contains(QStringLiteral("event 253")));
+    EXPECT_TRUE(diagnosticAction(result).detail.contains(QStringLiteral("incomplete")));
+    EXPECT_TRUE(diagnosticAction(result).detail.contains(QStringLiteral("75 d 0 h 2 min")));
+    EXPECT_EQ(diagnosticSeverity(result), 0);
+    c->set_key("kes_restart"); c->set_detail("restart");
+    result.insert(QStringLiteral("pages"), QJsonArray{diagnosticPage(r)});
+    const auto restart = diagnosticCheck(result, QStringLiteral("kes_restart"));
+    EXPECT_EQ(diagnosticKesSummary({}, restart), QStringLiteral("Restart?"));
+    EXPECT_EQ(diagnosticKesSummary(approval, restart), QStringLiteral("Two notices"));
+    EXPECT_EQ(diagnosticKesSummary({}, {}), QStringLiteral("No data"));
+    EXPECT_TRUE(diagnosticCheckDetail(restart).contains(QStringLiteral("finish updating")));
+    EXPECT_EQ(diagnosticAction(result).text, QStringLiteral("Check KES restart"));
+    EXPECT_TRUE(diagnosticAction(result).detail.contains(QStringLiteral("Windows Update: No data")));
+    result.insert(QStringLiteral("showing_previous_observations"), true);
+    EXPECT_EQ(diagnosticAction(result).text, QStringLiteral("Previous data"));
+    EXPECT_EQ(diagnosticAction(result).severity, 0);
+}
 }

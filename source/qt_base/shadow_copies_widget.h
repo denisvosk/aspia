@@ -11,6 +11,7 @@ class QPushButton;
 class QLabel;
 class QDoubleSpinBox;
 class QComboBox;
+class QProgressBar;
 namespace qt_base {
 class ShadowCopiesWidget final : public QWidget {
     Q_OBJECT
@@ -23,6 +24,9 @@ public:
     bool mutationRunning() const { return busy_ && mutation_; }
     void refresh();
 private:
+    void layoutConsole();
+    void layoutHost();
+    void updateHost();
     void send(const Request& request);
     void receive(const Request&, const Report&, const QString&);
     void rebuild(const Report& report);
@@ -50,6 +54,12 @@ private:
     QPushButton* browse_ = nullptr;
     QLabel* status_ = nullptr;
     QLabel* summary_ = nullptr;
+    QLabel* drive_name_ = nullptr;
+    QLabel* drive_status_ = nullptr;
+    QLabel* storage_ = nullptr;
+    QLabel* allocated_ = nullptr;
+    QProgressBar* usage_ = nullptr;
+    QLabel* empty_ = nullptr;
 };
 }
 #endif

@@ -22,8 +22,7 @@
 #include "base/strings/unicode.h"
 #include "base/win/registry.h"
 
-#include <fmt/format.h>
-#include <fmt/xchar.h>
+#include <string>
 
 namespace base {
 
@@ -40,12 +39,12 @@ const wchar_t kParentKeyName[] = L"ParentKeyName";
 
 //--------------------------------------------------------------------------------------------------
 bool addApplication(
-    proto::system_info::Applications* message, const wchar_t* key_name, REGSAM access)
+    proto::system_info::Applications* message, HKEY root, const wchar_t* key_name, REGSAM access)
 {
-    std::wstring key_path = fmt::format(L"{}\\{}", kUninstallKeyPath, key_name);
+    const std::wstring key_path = std::wstring(kUninstallKeyPath) + L"\\" + key_name;
     win::RegistryKey key;
 
-    LONG status = key.open(HKEY_LOCAL_MACHINE, key_path.c_str(), access | KEY_READ);
+    LONG status = key.open(root, key_path.c_str(), access | KEY_READ);
     if (status != ERROR_SUCCESS)
     {
         LOG(LS_ERROR) << "Unable to open registry key: "
@@ -92,77 +91,35 @@ bool addApplication(
     return true;
 }
 
+// Keep enumeration and value lookup in the same hive and registry view.
+// A per-user entry need not have an equivalent machine-wide entry.
+void readView(proto::system_info::Applications* applications, HKEY root, REGSAM view)
+{
+    win::RegistryKeyIterator keys(root, kUninstallKeyPath, view);
+    while (keys.valid())
+    {
+        addApplication(applications, root, keys.name(), view);
+        ++keys;
+    }
+}
+
 } // namespace
 
 //--------------------------------------------------------------------------------------------------
 void readApplicationsInformation(proto::system_info::Applications* applications)
 {
-    win::RegistryKeyIterator machine_key_iterator(HKEY_LOCAL_MACHINE, kUninstallKeyPath);
-
-    while (machine_key_iterator.valid())
-    {
-        addApplication(applications, machine_key_iterator.name(), 0);
-        ++machine_key_iterator;
-    }
-
-    win::RegistryKeyIterator user_key_iterator(HKEY_CURRENT_USER, kUninstallKeyPath);
-
-    while (user_key_iterator.valid())
-    {
-        addApplication(applications, user_key_iterator.name(), 0);
-        ++user_key_iterator;
-    }
+    readView(applications, HKEY_LOCAL_MACHINE, 0);
+    // HKCU\Software\...\Uninstall is shared between WOW64 views.
+    readView(applications, HKEY_CURRENT_USER, 0);
 
 #if (ARCH_CPU_X86 == 1)
-
     BOOL is_wow64;
-
-    // If the x86 application is running in a x64 system.
     if (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64)
     {
-        win::RegistryKeyIterator machine64_key_iterator(HKEY_LOCAL_MACHINE,
-                                                        kUninstallKeyPath,
-                                                        KEY_WOW64_64KEY);
-
-        while (machine64_key_iterator.valid())
-        {
-            addApplication(applications, machine64_key_iterator.name(), KEY_WOW64_64KEY);
-            ++machine64_key_iterator;
-        }
-
-        win::RegistryKeyIterator user64_key_iterator(HKEY_CURRENT_USER,
-                                                     kUninstallKeyPath,
-                                                     KEY_WOW64_64KEY);
-
-        while (user64_key_iterator.valid())
-        {
-            addApplication(applications, user64_key_iterator.name(), KEY_WOW64_64KEY);
-            ++user64_key_iterator;
-        }
+        readView(applications, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY);
     }
-
 #elif (ARCH_CPU_X86_64 == 1)
-
-    win::RegistryKeyIterator machine32_key_iterator(HKEY_LOCAL_MACHINE,
-                                                    kUninstallKeyPath,
-                                                    KEY_WOW64_32KEY);
-
-    while (machine32_key_iterator.valid())
-    {
-        addApplication(applications, machine32_key_iterator.name(), KEY_WOW64_32KEY);
-        ++machine32_key_iterator;
-    }
-
-    win::RegistryKeyIterator user32_key_iterator(HKEY_CURRENT_USER,
-                                                 kUninstallKeyPath,
-                                                 KEY_WOW64_32KEY);
-
-    while (user32_key_iterator.valid())
-    {
-        addApplication(applications, user32_key_iterator.name(), KEY_WOW64_32KEY);
-        ++user32_key_iterator;
-    }
-
+    readView(applications, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY);
 #else
 #error Unknown Architecture
 #endif

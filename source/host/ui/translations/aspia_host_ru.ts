@@ -442,6 +442,13 @@
 </context>
 <context>
     <name>SettingsUtil</name>
+    <message><source>Select a different file.</source><translation>Выберите другой файл.</translation></message>
+    <message><source>Apply diagnostics, traffic, remote journal and cleanup settings? Accounts and connections will stay unchanged.</source><translation>Применить параметры диагностики, трафика, журнала подключений и очистки? Учётные записи и настройки подключения останутся прежними.</translation></message>
+    <message><source>Replace Host settings, including accounts and connection settings, from this backup?</source><translation>Заменить параметры Host, включая учётные записи и настройки подключения, данными из этой копии?</translation></message>
+    <message><source>Weekly cleanup will be enabled.</source><translation>Еженедельная очистка будет включена.</translation></message>
+    <message><source>A full backup contains confidential account and connection settings. Save it in a protected location. Continue?</source><translation>Полная копия содержит конфиденциальные данные учётных записей и подключения. Храните её в защищённом месте. Продолжить?</translation></message>
+    <message><source>Settings</source><translation>Параметры</translation></message>
+    <message><source>Settings changed. Reload and try again.</source><translation>Параметры успели измениться. Обновите их и повторите попытку.</translation></message>
     <message>
         <location filename="../settings_util.cc" line="43"/>
         <location filename="../settings_util.cc" line="64"/>
@@ -594,6 +601,16 @@
 </context>
 <context>
     <name>host::ConfigDialog</name>
+    <message><source>Remote connection journal</source><translation>Журнал подключений других программ и RDP</translation></message>
+    <message><source>Records application signals and active RDP sessions without recording input or window titles.</source><translation>В журнал попадают признаки активности программ и сеансы RDP. Текст ввода и заголовки окон не записываются.</translation></message>
+    <message><source>Monitoring and maintenance</source><translation>Наблюдение и обслуживание</translation></message>
+    <message><source>Restore a Host backup or apply a diagnostic profile</source><translation>Восстановить копию Host или применить профиль диагностики</translation></message>
+    <message><source>Save a diagnostic profile or a full Host backup</source><translation>Сохранить профиль диагностики или полную копию Host</translation></message>
+    <message><source>Settings</source><translation>Параметры</translation></message>
+    <message><source>Apply pending changes before transferring settings.</source><translation>Сначала нажмите «Применить», чтобы сохранить изменения.</translation></message>
+    <message><source>Host settings (*.aspia-profile *.json)</source><translation>Параметры Host (*.aspia-profile *.json)</translation></message>
+    <message><source>Diagnostics and cleanup only (*.aspia-profile)</source><translation>Диагностика, журнал и очистка (*.aspia-profile)</translation></message>
+    <message><source>Full backup with confidential settings (*.json)</source><translation>Полная копия с конфиденциальными данными (*.json)</translation></message>
     <message><source>Allow Console to manage application tracks</source><translation>Разрешить консоли управлять записью дорожек приложений</translation></message>
     <message><source>Router administrators can see EXE paths, PIDs, SHA-256 and live leaders, and select tracks. Daily traffic totals by EXE are kept for 30 days. No packet contents.</source><translation>Администраторы Router видят пути EXE, PID, SHA-256, лидеров трафика и выбирают дорожки для записи. Суточные объёмы по EXE хранятся 30 дней. Без содержимого пакетов.</translation></message>
     <message>
@@ -1217,7 +1234,7 @@ Windows error %1: %2</source><translation>
     <message><source>Administrator access required</source><translation>Нужны права администратора</translation></message>
     <message><source>Allocated</source><translation>Выделено</translation></message>
     <message><source>Another shadow copy operation is running</source><translation>Уже выполняется операция с теневыми копиями</translation></message>
-    <message><source>Apply schedule</source><translation>Сохранить расписание</translation></message>
+    <message><source>Apply schedule</source><translation>Сохранить</translation></message>
     <message><source>Aspia schedule</source><translation>Расписание Aspia</translation></message>
     <message><source>B</source><translation>Б</translation></message>
     <message><source>Copies</source><translation>Копий</translation></message>
@@ -1226,7 +1243,7 @@ Windows error %1: %2</source><translation>
     <message><source>Create a copy of the selected volume now? Open databases may require their own backup tools.</source><translation>Создать копию выбранного тома? Для открытых баз данных может требоваться штатное резервное копирование.</translation></message>
     <message><source>Create now</source><translation>Создать сейчас</translation></message>
     <message><source>Create shadow copy</source><translation>Создать теневую копию</translation></message>
-    <message><source>Created</source><translation>Создан</translation></message>
+    <message><source>Created</source><translation>Дата создания</translation></message>
     <message><source>Creating shadow copy...</source><translation>Создание теневой копии…</translation></message>
     <message><source>Daily %1</source><translation>Ежедневно %1</translation></message>
     <message><source>Daily at</source><translation>Ежедневно в</translation></message>
@@ -1277,7 +1294,7 @@ Windows error %1: %2</source><translation>
     <message><source>Unavailable</source><translation>Недоступно</translation></message>
     <message><source>Updated</source><translation>Обновлено</translation></message>
 
-    <message><source>% of volume</source><translation>% объёма тома</translation></message>
+    <message><source>% of volume</source><translation>% диска</translation></message>
     <message><source>Save storage limit</source><translation>Сохранить лимит</translation></message>
     <message><source>Storage limit:</source><translation>Лимит хранилища:</translation></message>
     <message><source>Run after a missed start</source><translation>Выполнить пропущенный запуск</translation></message>
@@ -1303,6 +1320,84 @@ Windows error %1: %2</source><translation>
     <message><source>Created by Aspia, manually or by its schedule.</source><translation>Создано Aspia вручную или по расписанию.</translation></message>
     <message><source>No Aspia creation record. Includes older copies and copies made by Windows or other software.</source><translation>Отметки Aspia нет. Сюда входят старые копии и копии Windows или других программ.</translation></message>
     <message><source>Copy created, but its Aspia source label could not be saved.</source><translation>Копия создана, но сохранить отметку источника Aspia не удалось.</translation></message>
+    <message>
+        <source>Shadow copies</source>
+        <translation>Теневые копии</translation>
+    </message>
+    <message>
+        <source>Drives</source>
+        <translation>Диски</translation>
+    </message>
+    <message>
+        <source>Snapshot history</source>
+        <translation>История копий</translation>
+    </message>
+    <message>
+        <source>Copy storage</source>
+        <translation>Хранилище копий</translation>
+    </message>
+    <message>
+        <source>Storage usage</source>
+        <translation>Заполнение хранилища</translation>
+    </message>
+    <message>
+        <source>Local time</source>
+        <translation>Местное время</translation>
+    </message>
+    <message>
+        <source>Storage is shared. Turning off the schedule keeps your copies.</source>
+        <translation>Место общее для всех копий диска. При отключении расписания копии сохранятся.</translation>
+    </message>
+    <message>
+        <source>Select a drive to view its copies.</source>
+        <translation>Выберите диск для просмотра копий.</translation>
+    </message>
+    <message>
+        <source>There are no copies on this drive yet.</source>
+        <translation>На этом диске пока нет теневых копий.</translation>
+    </message>
+    <message>
+        <source>Storage unknown</source>
+        <translation>Нет данных о хранилище</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 из %2</translation>
+    </message>
+    <message>
+        <source>Used %1 · Allocated %2</source>
+        <translation>Занято %1 · Выделено %2</translation>
+    </message>
+    <message>
+        <source>Success</source>
+        <translation>Успешно</translation>
+    </message>
+    <message>
+        <source>Next run   %1
+Last run    %2  ·  %3</source>
+        <translation>Следующий    %1
+Последний      %2  ·  %3</translation>
+    </message>
+    <message>
+        <source>Allocated by Windows: %1</source>
+        <translation>Windows выделила %1</translation>
+    </message>
+    <message>
+        <source>Schedule not verified. Editing is locked. See details in the tooltip.</source>
+        <translation>Расписание не проверено. Изменения заблокированы. Подробности при наведении.</translation>
+    </message>
+    <message>
+        <source>Creation not verified</source>
+        <translation>Создание не проверено</translation>
+    </message>
+    <message>
+        <source>Creation available</source>
+        <translation>Можно создать копию</translation>
+    </message>
+    <message>
+        <source>Creation unavailable</source>
+        <translation>Создание недоступно</translation>
+    </message>
 </context>
 <context>
     <name>ShadowCopiesWidget</name>
@@ -1450,14 +1545,126 @@ Windows error %1: %2</source><translation>
     <message><source>Drive %1:  %2</source><translation>Диск %1:  %2</translation></message>
     <message><source>System drive unavailable</source><translation>Системный диск недоступен</translation></message>
     <message><source>%1 — %2</source><translation>%1 — %2</translation></message>
-    <message><source>Checked in %1 s. Skipped: %2.</source><translation>Проверка заняла %1 с. Пропущено: %2.</translation></message>
+    <message><source>Checked in %1 s. Skipped: %2.</source><translation>Проверка за %1 с. Пропущено %2.</translation></message>
     <message><source>Partial review: some results or comparisons were omitted.</source><translation>Проверка неполная. Часть результатов или сравнений пропущена.</translation></message>
     <message><source>Nothing to suggest in the folders checked.</source><translation>В проверенных папках подходящих файлов не найдено.</translation></message>
-    <message><source>Files in each group matched byte for byte. Keep at least one copy. The total excludes one copy per group.</source><translation>Файлы в каждой группе совпадают побайтно. Сохраните хотя бы одну копию. В объёме учтены только дополнительные копии.</translation></message>
-    <message><source>Only file names, relative paths and sizes match. Check the contents before deciding.</source><translation>Совпали имена, пути внутри папок и размеры файлов. Прежде чем что-то удалить, проверьте содержимое.</translation></message>
+    <message><source>Files in each group matched byte for byte. Keep at least one copy. The total excludes one copy per group.</source><translation>Файлы в группе совпадают побайтно. Оставьте хотя бы одну копию. В расчёт входят только остальные.</translation></message>
+    <message><source>Only file names, relative paths and sizes match. Check the contents before deciding.</source><translation>Совпали имена, пути и размеры файлов. Содержимое не сравнивалось. Проверьте обе папки перед удалением.</translation></message>
     <message><source>These files have the same size. Their contents were not confirmed to match.</source><translation>Размеры файлов одинаковые. Совпадение содержимого не подтверждено.</translation></message>
     <message><source>Only files older than 7 days are counted. The folder can contain newer files too. Do not remove the whole folder.</source><translation>Учтены только файлы старше 7 дней. В папке могут быть и новые файлы. Не удаляйте папку целиком.</translation></message>
     <message><source>Only photos in each folder are counted. Other files may be present.</source><translation>В объёме учтены только фотографии. В этих папках могут быть и другие файлы.</translation></message>
     <message><source>Review these files in Explorer. A large or old file can still be important.</source><translation>Посмотрите файлы в Проводнике. Даже старый или большой файл может быть нужен.</translation></message>
+    <message>
+        <source>Categories</source>
+        <translation>Категории</translation>
+    </message>
+    <message>
+        <source>A file may appear in several categories.</source>
+        <translation>Один файл может встречаться в нескольких категориях.</translation>
+    </message>
+    <message>
+        <source>Drive %1:</source>
+        <translation>Диск %1:</translation>
+    </message>
+    <message>
+        <source>Checking folders…</source>
+        <translation>Идёт проверка папок…</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>Ничего не найдено</translation>
+    </message>
+    <message>
+        <source>Potential saving: %1</source>
+        <translation>Можно освободить %1</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>Объём %1</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>Группа %1</translation>
+    </message>
+    <message>
+        <source>Folders: %1</source>
+        <translation>Папок %1</translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>Файлов %1</translation>
+    </message>
+    <message>
+        <source>Extra copies: %1</source>
+        <translation>Можно освободить %1</translation>
+    </message>
+    <message>
+        <source>Show together</source>
+        <translation>Выделить вместе</translation>
+    </message>
+    <message>
+        <source>Open folders (%1)</source>
+        <translation>Открыть папки (%1)</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Показать в папке</translation>
+    </message>
+    <message>
+        <source>Partial results.</source>
+        <translation>Показаны не все результаты.</translation>
+    </message>
+    <message>
+        <source>Choose a drive</source>
+        <translation>Выберите диск</translation>
+    </message>
+    <message>
+        <source>Remind me about the Windows drive</source>
+        <translation>Напоминать о месте на диске Windows</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Системный</translation>
+    </message>
+    <message>
+        <source>Removable</source>
+        <translation>Съёмный</translation>
+    </message>
+    <message>
+        <source>Drive %1: unavailable</source>
+        <translation>Диск %1: недоступен</translation>
+    </message>
+    <message>
+        <source>Refresh drive list</source>
+        <translation>Обновить список дисков</translation>
+    </message>
+    <message>
+        <source>Choose a drive to start checking it.</source>
+        <translation>Выберите диск, чтобы сразу начать проверку.</translation>
+    </message>
+    <message>
+        <source>Drive unavailable</source>
+        <translation>Диск недоступен</translation>
+    </message>
+    <message>
+        <source>Check the connection and permissions. Select a drive again to start a new check.</source>
+        <translation>Проверьте подключение и права доступа. Для новой проверки выберите диск ещё раз.</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Проверка…</translation>
+    </message>
+    <message>
+        <source>Checking drive %1:</source>
+        <translation>Проверяем диск %1:</translation>
+    </message>
+    <message>
+        <source>Only accessible folders on the selected drive are checked. No files are deleted.</source>
+        <translation>Проверяем доступные папки на выбранном диске. Файлы остаются на месте.</translation>
+    </message>
+    <message>
+        <source>Choose another drive or close the window to stop this check.</source>
+        <translation>Для остановки выберите другой диск или закройте окно.</translation>
+    </message>
 </context>
 </TS>

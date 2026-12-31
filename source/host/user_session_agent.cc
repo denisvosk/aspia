@@ -17,6 +17,7 @@
 //
 
 #include "host/user_session_agent.h"
+#include "host/remote_activity_win.h"
 
 #include "base/logging.h"
 #include "base/message_loop/message_loop.h"
@@ -85,6 +86,7 @@ void UserSessionAgent::onIpcDisconnected()
     input_timer_.reset();
     file_clipboard_.reset();
     file_clipboard_peers_.clear();
+    remote_windows_enabled_ = false;
     LOG(LS_INFO) << "IPC channel disconncted";
     window_proxy_->onStatusChanged(Status::DISCONNECTED_FROM_SERVICE);
 }
@@ -100,6 +102,11 @@ void UserSessionAgent::onIpcMessageReceived(const base::ByteArray& buffer)
         return;
     }
 
+    if (incoming_message_.remote_window_mode())
+    {
+        remote_windows_enabled_ = incoming_message_.remote_window_mode() == 2;
+        return;
+    }
     if (incoming_message_.has_file_clipboard_event())
     {
 #if defined(OS_WIN)
@@ -214,6 +221,11 @@ void UserSessionAgent::sendInputObservation()
     const bool known = GetLastInputInfo(&input) != FALSE;
     proto::internal::UiToService message;
     message.mutable_input_observation()->set_known(known);
+    if (remote_windows_enabled_)
+    {
+        try { message.mutable_input_observation()->set_remote_windows(activity::visibleWindows()); }
+        catch (...) { /* A missing scan is not an empty desktop. */ }
+    }
     if (known) message.mutable_input_observation()->set_idle_ms(DWORD(GetTickCount() - input.dwTime));
     ipc_channel_->send(serializer_.serialize(message));
 #endif

@@ -17,6 +17,8 @@ class DiagnosticRequest final : public QObject, public client::StatusWindow, pub
     Q_OBJECT
 public:
     using Callback = std::function<void(const proto::system_info::DiagnosticsReport&, const QString&)>;
+    using ApplicationsCallback = std::function<void(const proto::system_info::Applications&, const QString&)>;
+    DiagnosticRequest(const client::Config&, ApplicationsCallback, QObject*);
     using PreferencesCallback = std::function<void(const proto::system_info::HostPreferencesReport&, const QString&)>;
     DiagnosticRequest(const client::Config&, const proto::system_info::HostPreferencesRequest&, PreferencesCallback, QObject*);
     DiagnosticRequest(const client::Config&, const proto::system_info::DiagnosticsRequest&, Callback, QObject*);
@@ -42,6 +44,8 @@ private:
     void finish(const proto::system_info::DiagnosticsReport&, const QString&);
     proto::system_info::DiagnosticsRequest request_;
     Callback callback_;
+    ApplicationsCallback applicationsCallback_;
+    proto::system_info::Applications applications_;
     proto::system_info::HostPreferencesRequest preferences_;
     proto::system_info::HostPreferencesReport response_;
     PreferencesCallback preferencesCallback_;

@@ -8,6 +8,7 @@
 #include "client/system_info_window_proxy.h"
 #include "client/system_info_control_proxy.h"
 #include "common/diagnostic_policy.h"
+#include "common/system_info_constants.h"
 #include "common/host_preferences.h"
 #include "qt_base/application.h"
 
@@ -33,6 +34,10 @@ DiagnosticRequest::DiagnosticRequest(const client::Config& config,
     preferences_ = q;
     preferencesCallback_ = std::move(callback);
 }
+DiagnosticRequest::DiagnosticRequest(const client::Config& config, ApplicationsCallback cb, QObject* parent)
+    : DiagnosticRequest(config, proto::system_info::DiagnosticsRequest{}, Callback{}, parent) {
+    applicationsCallback_ = std::move(cb);
+}
 DiagnosticRequest::~DiagnosticRequest() {
     status_->dettach(); window_->dettach(); client_.reset();
 }
@@ -40,6 +45,12 @@ void DiagnosticRequest::begin() { timer_.start(20000); client_->start(); }
 void DiagnosticRequest::start(std::shared_ptr<client::SystemInfoControlProxy> control) {
     if (done_) return;
     proto::system_info::SystemInfoRequest request;
+    if (applicationsCallback_) {
+        request.set_category(common::kSystemInfo_Applications);
+        timer_.start(30000);
+        control->onSystemInfoRequest(request);
+        return;
+    }
     if (preferencesCallback_) {
         request.set_category(common::host_preferences::kCategory);
         *request.mutable_host_preferences() = preferences_;
@@ -52,8 +63,19 @@ void DiagnosticRequest::start(std::shared_ptr<client::SystemInfoControlProxy> co
 }
 void DiagnosticRequest::setSystemInfo(const proto::system_info::SystemInfo& info) {
     if (done_) return;
+    if (applicationsCallback_) {
+        if (!info.has_applications() || info.footer().category() != common::kSystemInfo_Applications ||
+            info.ByteSizeLong() > common::diagnostics::kMaxResponseBytes ||
+            info.applications().application_size() > 10000) {
+            finish({}, tr("Invalid or oversized application list"));
+            return;
+        }
+        applications_ = info.applications();
+        finish({}, {});
+        return;
+    }
     if (preferencesCallback_) {
-        if (info.ByteSizeLong() <= 1024 && info.has_host_preferences() &&
+        if (info.ByteSizeLong() <= common::host_preferences::kMaxResponse && info.has_host_preferences() &&
             info.footer().category() == common::host_preferences::kCategory)
             response_ = info.host_preferences();
         finish({}, QString());
@@ -81,7 +103,9 @@ void DiagnosticRequest::finish(const proto::system_info::DiagnosticsReport& repo
     auto preferencesCallback = std::move(preferencesCallback_);
     // The owner may remove the task in callback. Defer deletion first.
     deleteLater();
-    if (preferencesCallback) preferencesCallback(response_, error);
+    auto applicationsCallback = std::move(applicationsCallback_);
+    if (applicationsCallback) applicationsCallback(applications_, error);
+    else if (preferencesCallback) preferencesCallback(response_, error);
     else if (callback) callback(report, error);
 }
 void DiagnosticRequest::onStopped() { finish({}, tr("Diagnostic session ended")); }

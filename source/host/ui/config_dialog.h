@@ -68,6 +68,7 @@ private:
 
     Ui::ConfigDialog ui;
     QCheckBox* diagnostic_modules_[7] = {};
+    QCheckBox* remote_journal_ = nullptr;
     QCheckBox* traffic_split_ = nullptr;
     QCheckBox* traffic_catalog_ = nullptr;
     QCheckBox* traffic_tools_ = nullptr;

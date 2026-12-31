@@ -21,6 +21,8 @@ QString diagnosticAdvice(const QJsonObject& event);
 QString diagnosticAdviceSource(const QJsonObject& event);
 QString diagnosticCheckName(const QString& key);
 QString diagnosticCheckState(int state);
+QString diagnosticKesSummary(const QJsonObject& modules, const QJsonObject& restart);
+bool diagnosticKesReview(const QJsonObject& check);
 QString diagnosticCheckValue(const QJsonObject& check);
 QString diagnosticCheckDetail(const QJsonObject& check);
 QString diagnosticNote(const QString& note);

@@ -21,6 +21,8 @@ public:
     using Callback = std::function<void(Report)>;
     static MonitorService& instance();
     void start();
+    void setRemoteJournalEnabled(bool enabled) { remote_enabled_.store(enabled); }
+    bool remoteJournalEnabled() const { return remote_enabled_.load(); }
     void setTrafficSplit(bool enabled, bool tools = false, bool catalog = false) {
         traffic_enabled_.store(enabled ? (1u | (tools ? 2u : 0u) | (catalog ? 4u : 0u)) : 0u);
     }
@@ -30,15 +32,16 @@ public:
     common::monitor_clock::Reading routerClock();
     int64_t routerTimeAt(uint64_t uptime_ms);
     void stampDiagnosticTime(proto::system_info::DiagnosticsReport& report);
-    void observeInput(uint32_t session_id, bool known, uint64_t idle_ms);
+    void observeInput(uint32_t session_id, bool known, uint64_t idle_ms, uint64_t windows = 0);
     void sessionEvent(uint32_t kind, uint32_t session_id);
     void recordRemote(const proto::SessionAuditRecord& record, uint32_t session_id);
 private:
     MonitorService() = default;
     ~MonitorService();
     void run();
-    struct Input { bool known=false; uint64_t idle=0; std::chrono::steady_clock::time_point received; };
+    struct Input { bool known=false; uint64_t idle=0; std::chrono::steady_clock::time_point received; uint64_t windows=0; };
     struct Query { Request request; uint32_t session; Callback callback; };
+    std::atomic<bool> remote_enabled_{false};
     std::atomic<unsigned> traffic_enabled_{0}; // configured before start: 1 traffic, 2 tool tracks, 4 admin catalog
     std::mutex mutex_;
     std::condition_variable wake_;

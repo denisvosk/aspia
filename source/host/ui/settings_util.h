@@ -35,11 +35,13 @@ public:
     static bool importFromFile(
         const std::filesystem::path& path, bool silent, QWidget* parent = nullptr);
     static bool exportToFile(
-        const std::filesystem::path& path, bool silent, QWidget* parent = nullptr);
+        const std::filesystem::path& path, bool silent, QWidget* parent = nullptr,
+        bool portable = false);
 
 private:
     static bool copySettings(const std::filesystem::path& source_path,
                              const std::filesystem::path& target_path,
+                             bool importing, bool portable,
                              bool silent,
                              QWidget* parent);
 

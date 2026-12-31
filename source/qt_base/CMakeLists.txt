@@ -20,6 +20,7 @@ include(translations)
 
 list(APPEND SOURCE_QT_BASE
     shadow_copies_widget.cc
+    shadow_copies_local.cc
     shadow_copies_widget.h
     application.cc
     application.h

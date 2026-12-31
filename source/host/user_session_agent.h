@@ -91,6 +91,7 @@ private:
 
     std::shared_ptr<UserSessionWindowProxy> window_proxy_;
     std::unique_ptr<base::IpcChannel> ipc_channel_;
+    bool remote_windows_enabled_ = false;
     std::unique_ptr<base::WaitableTimer> input_timer_;
 
     base::Serializer serializer_;

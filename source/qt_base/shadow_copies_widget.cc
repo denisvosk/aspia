@@ -51,43 +51,40 @@ QString errorText(const proto::system_info::ShadowCopiesReport& report) {
 }
 ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* parent)
     : QWidget(parent), sender_(std::move(sender)), local_(local) {
-    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(6, 6, 6, 6);
-    auto* controls = new QHBoxLayout;
     refresh_ = new QPushButton(tr("Refresh"), this); create_ = new QPushButton(tr("Create now"), this);
     browse_ = new QPushButton(tr("Open in Explorer"), this); browse_->setVisible(local_);
-    controls->addWidget(refresh_); controls->addWidget(create_); controls->addWidget(browse_); controls->addStretch();
-    layout->addLayout(controls);
-    auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split, 1);
-    volumes_ = new QTreeWidget(split);
+    volumes_ = new QTreeWidget(this);
     volumes_->setHeaderLabels({tr("Volume"), tr("Label"), tr("Copies"), tr("Used"), tr("Allocated"), tr("Limit"), tr("Aspia schedule"), tr("Status")});
     volumes_->setRootIsDecorated(false); volumes_->setUniformRowHeights(true); volumes_->setAllColumnsShowFocus(true);
-    const int widths[] = {120, 160, 65, 100, 100, 100, 145, 180};
-    for (int i = 0; i < 8; ++i) volumes_->setColumnWidth(i, widths[i]);
-    auto* lower = new QWidget(split); auto* lower_layout = new QVBoxLayout(lower); lower_layout->setContentsMargins(0, 4, 0, 0);
-    auto* storage = new QHBoxLayout;
     limit_ = new QDoubleSpinBox(this); limit_->setDecimals(2); limit_->setRange(1, 1048576); limit_->setValue(20);
     limit_unit_ = new QComboBox(this); limit_unit_->addItems({tr("GB"), tr("% of volume")});
     save_limit_ = new QPushButton(tr("Save storage limit"), this);
-    storage->addWidget(new QLabel(tr("Storage limit:"), this)); storage->addWidget(limit_); storage->addWidget(limit_unit_);
-    storage->addWidget(save_limit_); storage->addStretch(); lower_layout->addLayout(storage);
-    auto* schedule = new QHBoxLayout;
     enabled_ = new QCheckBox(tr("Daily at"), this); time_ = new QTimeEdit(QTime(12, 0), this); time_->setDisplayFormat(QStringLiteral("HH:mm"));
     apply_ = new QPushButton(tr("Apply schedule"), this);
-    schedule->addWidget(enabled_); schedule->addWidget(time_); schedule->addWidget(new QLabel(tr("Host local time"), this));
     catch_up_ = new QCheckBox(tr("Run after a missed start"), this);
     delete_schedule_ = new QPushButton(tr("Delete schedule"), this);
-    schedule->addWidget(catch_up_); schedule->addWidget(apply_); schedule->addWidget(delete_schedule_);
-    schedule->addStretch(); lower_layout->addLayout(schedule);
-    schedule_info_ = new QLabel(this); schedule_info_->setTextInteractionFlags(Qt::TextSelectableByMouse); schedule_info_->setWordWrap(true); schedule_info_->setTextFormat(Qt::PlainText); lower_layout->addWidget(schedule_info_);
-    summary_ = new QLabel(this); summary_->setWordWrap(true); summary_->setTextFormat(Qt::PlainText); lower_layout->addWidget(summary_);
-    snapshots_ = new QTreeWidget(lower);
+    schedule_info_ = new QLabel(this); schedule_info_->setTextInteractionFlags(Qt::TextSelectableByMouse); schedule_info_->setWordWrap(true); schedule_info_->setTextFormat(Qt::PlainText);
+    summary_ = new QLabel(this); summary_->setWordWrap(true); summary_->setTextFormat(Qt::PlainText);
+    snapshots_ = new QTreeWidget(this);
+    auto readable = font();
+    readable.setPointSizeF(qMax(10.0, readable.pointSizeF()));
+    setFont(readable);
+    for (auto* view : {volumes_, snapshots_}) {
+        view->setAlternatingRowColors(true);
+        view->header()->setMinimumHeight(32);
+        view->setStyleSheet(QStringLiteral(
+            "QTreeWidget{background:white;color:#263e51;alternate-background-color:#f1f7fa;"
+            "selection-color:#163a52;selection-background-color:#d1ebfa;border:1px solid #d1dfe7;}"
+            "QTreeWidget::item{padding:5px 3px;}"
+            "QHeaderView::section{padding:6px;background:#e1edf4;color:#23455e;font-weight:600;border:none;}"));
+    }
+    summary_->setStyleSheet(QStringLiteral("font-weight:600;color:#194660;padding:5px;"));
+
     snapshots_->setHeaderLabels({tr("Created"), tr("Source"), tr("Type"), tr("Snapshot ID")});
     snapshots_->setRootIsDecorated(false); snapshots_->setUniformRowHeights(true);
-    snapshots_->setColumnWidth(0, 190); snapshots_->setColumnWidth(1, 100); snapshots_->setColumnWidth(2, 200); lower_layout->addWidget(snapshots_, 1);
-    split->setStretchFactor(0, 1); split->setStretchFactor(1, 2);
-    auto* note = new QLabel(tr("Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies."), this);
-    note->setWordWrap(true); layout->addWidget(note);
-    status_ = new QLabel(this); status_->setTextFormat(Qt::PlainText); status_->setWordWrap(true); layout->addWidget(status_);
+    status_ = new QLabel(this); status_->setTextFormat(Qt::PlainText); status_->setWordWrap(true);
+    if (local_) layoutHost();
+    else layoutConsole();
     connect(refresh_, &QPushButton::clicked, this, [this]() { refresh(); });
     connect(volumes_, &QTreeWidget::currentItemChanged, this, [this]() { showVolume(); });
     connect(snapshots_, &QTreeWidget::currentItemChanged, this, [this]() { updateControls(); });
@@ -135,6 +132,34 @@ ShadowCopiesWidget::ShadowCopiesWidget(bool local, Sender sender, QWidget* paren
         Request request; request.set_action(Request::OPEN_LOCAL); request.set_volume_id(snapshot->volume_id()); request.set_snapshot_id(snapshot->id()); send(request);
     });
     updateControls();
+}
+void ShadowCopiesWidget::layoutConsole() {
+    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(6, 6, 6, 6);
+    auto* controls = new QHBoxLayout;
+    controls->addWidget(refresh_); controls->addWidget(create_); controls->addWidget(browse_); controls->addStretch();
+    layout->addLayout(controls);
+    auto* split = new QSplitter(Qt::Vertical, this); layout->addWidget(split, 1);
+    split->addWidget(volumes_);
+    const int widths[] = {120, 160, 65, 100, 100, 100, 145, 180};
+    for (int i = 0; i < 8; ++i) volumes_->setColumnWidth(i, widths[i]);
+    auto* lower = new QWidget(split); auto* lower_layout = new QVBoxLayout(lower); lower_layout->setContentsMargins(0, 4, 0, 0);
+    auto* storage = new QHBoxLayout;
+    storage->addWidget(new QLabel(tr("Storage limit:"), this)); storage->addWidget(limit_); storage->addWidget(limit_unit_);
+    storage->addWidget(save_limit_); storage->addStretch(); lower_layout->addLayout(storage);
+    auto* schedule = new QHBoxLayout;
+    schedule->addWidget(enabled_); schedule->addWidget(time_); schedule->addWidget(new QLabel(tr("Host local time"), this));
+    schedule->addWidget(catch_up_); schedule->addWidget(apply_); schedule->addWidget(delete_schedule_);
+    schedule->addStretch(); lower_layout->addLayout(schedule);
+    lower_layout->addWidget(schedule_info_);
+    lower_layout->addWidget(summary_);
+    snapshots_->setColumnWidth(0, 190);
+    snapshots_->setColumnWidth(1, 128);
+    snapshots_->setColumnWidth(2, 290);
+    lower_layout->addWidget(snapshots_, 1);
+    split->setStretchFactor(0, 1); split->setStretchFactor(1, 2);
+    auto* note = new QLabel(tr("Includes existing Windows and other software copies. Storage is shared per volume. Turning off the Aspia schedule keeps existing copies."), this);
+    note->setWordWrap(true); layout->addWidget(note);
+    layout->addWidget(status_);
 }
 void ShadowCopiesWidget::refresh() { Request request; send(request); }
 void ShadowCopiesWidget::send(const Request& request) {
@@ -216,6 +241,13 @@ void ShadowCopiesWidget::rebuild(const Report& report) {
         if (volume.support_error()) item->setToolTip(7, tr("Creation capability check failed: 0x%1").arg(volume.support_error(), 8, 16, QLatin1Char('0')));
         if (volume.native_error()) item->setToolTip(6, tr("Schedule could not be read (0x%1)").arg(volume.native_error(), 8, 16, QLatin1Char('0')));
         if (volume.schedule_last_result_known()) item->setToolTip(6, tr("Last Aspia task result: 0x%1").arg(volume.schedule_last_result(), 8, 16, QLatin1Char('0')));
+        if (local_) {
+            item->setData(0, Qt::UserRole+1, QStringLiteral("%1  ·  %2").arg(tr("Copies: %1").arg(item->text(2)), item->text(3)));
+            item->setData(0, Qt::AccessibleTextRole, QStringList{item->text(0), item->text(1), item->text(2),
+                item->text(3), item->text(5), schedule, support}.join(QStringLiteral(", ")));
+            item->setToolTip(0, QStringList{item->text(0), item->text(1), item->toolTip(0), item->toolTip(6),
+                item->toolTip(7)}.join(QLatin1Char('\n')).trimmed().toHtmlEscaped());
+        }
         if (QString::fromStdString(volume.id()) == current) restore = item;
     }
     volumes_->sortItems(0, Qt::AscendingOrder);
@@ -250,7 +282,7 @@ void ShadowCopiesWidget::showVolume() {
         .arg(volume->next_run_local().empty() ? tr("Unknown") : QString::fromStdString(volume->next_run_local()))
         .arg(volume->last_run_local().empty() ? tr("Never") : QString::fromStdString(volume->last_run_local()))
         .arg(volume->schedule_last_result_known() ? QStringLiteral("0x%1").arg(volume->schedule_last_result(), 8, 16, QLatin1Char('0')) : tr("Unknown")));
-    if (!volume) { summary_->clear(); updateControls(); return; }
+    if (!volume) { summary_->clear(); if (local_) updateHost(); updateControls(); return; }
     summary_->setText(volume->snapshots_known() ? tr("Copies: %1").arg(volume->snapshot_count()) : tr("Snapshot list is incomplete"));
     for (const auto& snapshot : report_.snapshots()) {
         if (snapshot.volume_id() != volume->id()) continue;
@@ -258,6 +290,7 @@ void ShadowCopiesWidget::showVolume() {
             snapshot.origin() == proto::system_info::ShadowCopyEntry::ASPIA ? QStringLiteral("Aspia") : tr("Unknown"),
             snapshot.writers_involved() ? tr("With application writers") : tr("Without application writers"), QString::fromStdString(snapshot.id())});
         item->setData(0, Qt::UserRole, QString::fromStdString(snapshot.id()));
+        if (local_) item->setToolTip(3, item->text(3));
         item->setToolTip(1, snapshot.origin() == proto::system_info::ShadowCopyEntry::ASPIA ?
             tr("Created by Aspia, manually or by its schedule.") :
             tr("No Aspia creation record. Includes older copies and copies made by Windows or other software."));
@@ -267,6 +300,7 @@ void ShadowCopiesWidget::showVolume() {
         }
     }
     snapshots_->sortItems(0, Qt::DescendingOrder);
+    if (local_) updateHost();
     if (snapshots_->topLevelItemCount()) snapshots_->setCurrentItem(snapshots_->topLevelItem(0));
     updateControls();
 }

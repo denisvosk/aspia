@@ -39,4 +39,7 @@
         <file>export.png</file>
         <file>import.png</file>
     </qresource>
+    <qresource prefix="/reports">
+        <file alias="programs.html">../../../ops/programs/AspiaPlus-Programs.html</file>
+    </qresource>
 </RCC>

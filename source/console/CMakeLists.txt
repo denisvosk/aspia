@@ -31,6 +31,7 @@ list(APPEND SOURCE_CONSOLE
     monitoring_report.h
     monitoring_widget.cc
     monitoring_widget.h
+    remote_journal.h
     program_panel.h
     usage_panel.h
     live_network.h
@@ -109,8 +110,8 @@ list(APPEND SOURCE_CONSOLE
     host_update_request.h
     shadow_copies_request.cc
     shadow_copies_request.h
-    shadow_copies_dialog.cc
-    shadow_copies_dialog.h
+    shadow_copies_pane.cc
+    shadow_copies_pane.h
     network_resources_widget.cc
     network_resources_widget.h
     network_resources_model.cc
@@ -125,6 +126,7 @@ list(APPEND SOURCE_CONSOLE
     diagnostic_report.h
     diagnostic_widget.cc
     host_preferences_dialog.h
+    host_preferences_dialog.cc
     disk_review_dialog.h
     diagnostic_widget.h
     inventory_dialog.cc

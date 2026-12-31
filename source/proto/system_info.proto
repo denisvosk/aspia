@@ -615,7 +615,44 @@ message SystemInfo
     SystemInfoFooter footer           = 128000;
 }
 
-// Only ordinary maintenance settings. No credentials, connection policy or URLs.
+// Legacy consoles only see the first eight fields. Full settings are requested explicitly.
+// Never return credential records in a report or put them in the comparison snapshot.
+message HostAccountInfo {
+    string name = 1;
+    bool enabled = 2;
+    uint32 sessions = 3;
+}
+message HostAdminSettings {
+    bool catalog = 1;
+    bool protected_settings = 2;
+    bool disable_shutdown = 3;
+    uint32 tcp_port = 4;
+    string update_server = 5;
+    bool one_time = 6;
+    uint32 expire_ms = 7;
+    uint32 characters = 8;
+    uint32 length = 9;
+    bool confirm_connection = 10;
+    uint32 confirm_ms = 11;
+    bool reject_without_user = 12;
+    bool router_enabled = 13;
+    string router = 14;
+    bytes router_public_key = 15;
+    uint32 capturer = 16;
+    repeated HostAccountInfo accounts = 17;
+    uint32 remote_journal = 18; // 0 legacy, 1 disabled, 2 enabled
+}
+// Write-only credential changes. Unchanged account credentials stay on Host.
+message HostAccountChange {
+    string name = 1;
+    bytes salt = 2;
+    bytes verifier = 3;
+}
+message HostSettingsProtection {
+    bytes salt = 1;
+    bytes password_hash = 2;
+}
+
 message HostPreferences {
     uint32 diagnostic_modules = 1;
     uint32 disk_percent = 2;
@@ -625,13 +662,18 @@ message HostPreferences {
     bool weekly_cleanup = 6;
     bool auto_update = 7;
     uint32 update_days = 8;
+    HostAdminSettings admin = 9;
 }
 
 message HostPreferencesRequest {
-    enum Action { UNKNOWN = 0; READ = 1; APPLY = 2; }
+    enum Action { UNKNOWN = 0; READ = 1; APPLY = 2; APPLY_ADMIN = 3; PROTECT_IF_UNSET = 4; }
     Action action = 1;
     HostPreferences expected = 2;
     HostPreferences desired = 3;
+    uint32 settings_version = 4;
+    bytes revision = 5;
+    HostSettingsProtection protection = 6;
+    repeated HostAccountChange changes = 7;
 }
 
 message HostPreferencesReport {
@@ -644,6 +686,9 @@ message HostPreferencesReport {
     bool catalog_allowed = 3;
     bool password_protected = 4;
     bool supports_disk_review = 5;
+    uint32 settings_version = 6;
+    bytes revision = 7;
+    bool supports_mirror = 8;
 }
 
 // Read-only administrative diagnostics. Never accepts scripts, paths or XPath from a peer.
@@ -833,6 +878,12 @@ message NetworkTrack {
     uint64 tx = 4;
     uint32 active_5s = 5;
 }
+// One observation per product. No user names, endpoints, window titles or input.
+message RemoteObservation {
+    uint32 tool = 1;
+    uint32 hints = 2;
+    uint32 age_seconds = 3;
+}
 message MonitoringSnapshot {
     int64 time_utc = 1;
     uint32 duration_ms = 2;
@@ -853,17 +904,21 @@ message MonitoringSnapshot {
     MonitoringMeter meter = 16;
     repeated NetworkTrack tracks = 17; // no paths / PID; <=32 per minute
     bool tracks_partial = 18;
+    repeated RemoteObservation remote_observations = 19;
+    uint32 remote_probe = 20; // 0 legacy, 1 disabled, 2 available, 3 partial
 }
 message MonitoringRemote {
     bytes connection_id = 1;
     uint32 session_id = 2;
     uint32 router_role = 3;
     int64 started_at = 4;
+    uint32 aspia_mode = 5;
 }
 message MonitoringEvent {
     enum Kind { UNKNOWN = 0; HOST_START = 1; HOST_STOP = 2;
         LOGON = 3; LOGOFF = 4; LOCK = 5; UNLOCK = 6; SUSPEND = 7; RESUME = 8;
-        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; SHUTDOWN = 12; CLOCK_CHANGE = 13; }
+        REMOTE_START = 9; REMOTE_END = 10; BOOT = 11; SHUTDOWN = 12; CLOCK_CHANGE = 13;
+        TOOL_START = 14; TOOL_END = 15; TOOL_GAP = 16; }
     Kind kind = 1;
     uint32 session_id = 2;
     bytes connection_id = 3;
@@ -874,6 +929,8 @@ message MonitoringEvent {
     int64 previous_clock_utc = 7;
     int64 observed_clock_utc = 8;
     sint64 clock_step_seconds = 9;
+    RemoteObservation observation = 10;
+    uint32 aspia_mode = 11;
 }
 message MonitoringRecord {
     uint64 seq = 1;

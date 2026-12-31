@@ -139,6 +139,7 @@ message UiToService
 message InputObservation {
     bool known = 1;
     uint64 idle_ms = 2;
+    uint64 remote_windows = 3;
 }
 
 message ServiceToUi
@@ -151,4 +152,5 @@ message ServiceToUi
     VideoRecordingState video_recording_state = 6;
     TextChat text_chat = 7;
     ClipboardEvent file_clipboard_event = 8;
+    uint32 remote_window_mode = 9; // Ask for counts only on enabled Hosts.
 }

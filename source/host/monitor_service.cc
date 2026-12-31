@@ -1,5 +1,6 @@
 // Aspia+ -- SPDX-License-Identifier: GPL-3.0-or-later
 #include "host/monitor_service.h"
+#include "host/remote_activity_win.h"
 #include "host/meter_history.h"
 #include "proto/common.pb.h"
 #include "base/logging.h"
@@ -267,12 +268,12 @@ void MonitorService::stampDiagnosticTime(proto::system_info::DiagnosticsReport& 
     (void)report;
 #endif
 }
-void MonitorService::observeInput(uint32_t session,bool known,uint64_t idle){
+void MonitorService::observeInput(uint32_t session,bool known,uint64_t idle,uint64_t windows){
     std::lock_guard<std::mutex>lock(mutex_);if(stopping_)return;
     const auto now=Clock::now();
     for(auto i=inputs_.begin();i!=inputs_.end();)if(now-i->second.received>std::chrono::minutes(1))i=inputs_.erase(i);else ++i;
     if(inputs_.size()>=64 && inputs_.find(session)==inputs_.end())return;
-    inputs_[session]={known,idle,now};
+    inputs_[session]={known,idle,now,windows};
 }
 void MonitorService::sessionEvent(uint32_t kind,uint32_t session){
     if(kind>Event::SHUTDOWN)return;
@@ -287,6 +288,7 @@ void MonitorService::recordRemote(const proto::SessionAuditRecord& source,uint32
     Record record;record.set_time_utc(QDateTime::currentSecsSinceEpoch());auto* event=record.mutable_event();
     event->set_kind(source.state()==proto::SessionAuditRecord::ACTIVE?Event::REMOTE_START:Event::REMOTE_END);
     event->set_session_id(session_id);
+    event->set_aspia_mode(source.session_type());
     event->set_connection_id(source.event_id());event->set_router_role(source.router_identity_verified()?source.router_operator_role():proto::ROUTER_OPERATOR_UNKNOWN);
     event->set_duration_s(source.duration_seconds());event->set_exact_end(source.state()==proto::SessionAuditRecord::FINISHED);
     // No audit grants, addresses, credentials or client-supplied names are persisted here.
@@ -295,6 +297,7 @@ void MonitorService::recordRemote(const proto::SessionAuditRecord& source,uint32
         if(active_remote_.count(source.event_id()))return;
         if(active_remote_.size()<128) {
             auto& active=active_remote_[source.event_id()];active.set_connection_id(source.event_id());
+            active.set_aspia_mode(source.session_type());
             active.set_session_id(session_id);active.set_router_role(event->router_role());active.set_started_at(source.started_at());
         }
     }else active_remote_.erase(source.event_id());
@@ -385,6 +388,7 @@ void MonitorService::run(){
     // Only actual Windows session events establish a lock-state timestamp. Service
     // startup or first polling observation must never be presented as an unlock.
     std::map<uint32_t,std::pair<uint32_t,qint64>> state_changes;
+    activity::Observer remote_probe;
     std::map<std::string,qint64> remote_starts;
     while(true) {
         std::deque<Record> events;std::deque<Query> queries;std::map<uint32_t,Input> inputs;std::map<std::string,proto::system_info::MonitoringRemote> remote;
@@ -502,6 +506,43 @@ void MonitorService::run(){
                 e->set_observed_clock_utc(step.after);
                 e->set_clock_step_seconds(step.seconds);
                 write(std::move(change));
+            }
+            const bool journal_enabled=remoteJournalEnabled();
+            activity::Result observations;
+            if(journal_enabled) {
+                try { observations=activity::observe(); }
+                catch(...) { observations={}; }
+                for(const auto& entry:inputs) {
+                    const auto& input=entry.second;
+                    if(now-input.received>=std::chrono::seconds(12) ||
+                       !(input.windows&activity::knownWindows))continue;
+                    for(unsigned id=1;id<activity::Rdp;++id) {
+                        auto& count=observations.counts[id];
+                        count.windowsKnown=true;
+                        count.windows+=unsigned((input.windows>>(id*4))&15u);
+                    }
+                }
+            }
+            current.set_remote_probe(!journal_enabled?1:
+                observations.network&&observations.wts&&observations.counts[1].windowsKnown?2:3);
+            auto describe=[](proto::system_info::RemoteObservation* out,unsigned id,
+                             activity::Span span,int64_t until) {
+                out->set_tool(id);
+                out->set_hints(span.hints);
+                out->set_age_seconds(uint32_t(std::clamp<int64_t>(until-span.start,0,UINT32_MAX)));
+            };
+            remote_probe.sample(current.time_utc(),observations.counts,observations.network,
+                observations.wts,stalled,[&](unsigned id,activity::Span span,int64_t end,bool gap){
+                    Record rec;
+                    rec.set_time_utc(current.host_time_utc());
+                    auto* e=rec.mutable_event();
+                    e->set_kind(gap?Event::TOOL_GAP:end?Event::TOOL_END:Event::TOOL_START);
+                    describe(e->mutable_observation(),id,span,end?end:current.time_utc());
+                    write(std::move(rec));
+                });
+            for(unsigned id=1;id<activity::Size;++id) {
+                const auto& span=remote_probe.active(id);
+                if(span.start)describe(current.add_remote_observations(),id,span,current.time_utc());
             }
             for (auto it=remote_starts.begin(); it!=remote_starts.end();) {
                 if (!remote.count(it->first)) it=remote_starts.erase(it);
@@ -682,6 +723,20 @@ void MonitorService::run(){
             }else{if(report.note().empty())report.set_note("history.journal");if(query.request.history())report.set_gap(true);}
             if(query.callback)query.callback(std::move(report));
         }
+    }
+    // A Host stop ends our observation, not necessarily the remote session.
+    for(unsigned id=1;id<activity::Size;++id) {
+        const auto& span=remote_probe.active(id);
+        if(!span.start)continue;
+        Record rec;
+        rec.set_time_utc(QDateTime::currentSecsSinceEpoch());
+        auto* e=rec.mutable_event();
+        e->set_kind(Event::TOOL_GAP);
+        e->mutable_observation()->set_tool(id);
+        e->mutable_observation()->set_hints(span.hints);
+        e->mutable_observation()->set_age_seconds(
+            uint32_t(std::clamp<int64_t>(current.time_utc()-span.start,0,UINT32_MAX)));
+        write(std::move(rec));
     }
     if(sample_slots){minute.set_cpu_known(cpu_count!=0);if(cpu_count)minute.set_cpu_permille(uint32_t(cpu_sum/cpu_count));Record r;r.set_time_utc(minute.time_utc());*r.mutable_sample()=minute;write(std::move(r));}
     usage.flush();

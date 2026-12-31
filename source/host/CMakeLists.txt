@@ -46,6 +46,7 @@ list(APPEND SOURCE_HOST_CORE
     client_session_file_transfer.cc
     client_session_file_transfer.h
     client_session_system_info.cc
+    host_preferences_service.cc
     client_session_system_info.h
     client_session_text_chat.cc
     client_session_text_chat.h
@@ -127,9 +128,12 @@ list(APPEND SOURCE_HOST_CORE
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE
         diagnostic_windows.cc
+        kes_notifications.h
         disk_cleanup.h
         ui/disk_cleanup_ui.cc
         ui/disk_cleanup_ui.h
+        ui/disk_review_window.cc
+        ui/disk_review_window.h
         disk_review.h
         disk_review_windows.cc
         host_core.rc
@@ -193,6 +197,7 @@ list(APPEND SOURCE_HOST_CORE_UI
 
 if (WIN32)
     list(APPEND SOURCE_HOST_CORE_WIN
+        remote_activity_win.cc
         win/com_imported_mstscax.h
         win/rdp_client.cc
         win/rdp_client.h
@@ -278,6 +283,7 @@ if(Qt5LinguistTools_FOUND)
     # Keep shared shadow-copy strings active when refreshing this application's catalog.
     list(APPEND HOST_TR_SOURCES
         ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.cc
+        ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_local.cc
         ${PROJECT_SOURCE_DIR}/source/qt_base/shadow_copies_widget.h)
     create_translation(TS_HOST_UPDATE ${HOST_TR_SOURCES} ${HOST_TS_FILES})
     add_custom_target(aspia_host_ts_update DEPENDS ${TS_HOST_UPDATE})

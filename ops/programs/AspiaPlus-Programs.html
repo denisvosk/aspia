@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Программы на компьютерах · Aspia+</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1a334d;background:#f3f6fa;font:14px/1.45 'Segoe UI',Arial,sans-serif}
+header{background:white;border-bottom:1px solid #d5e0ea}main,.bar{width:96%;max-width:1800px;margin:auto}
+.bar,.row,.end,.control{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{padding:18px 0}.brand{display:flex;align-items:center;gap:14px;margin-right:auto}
+.logo{display:grid;place-items:center;background:#d9f3f0;color:#05786f;border-radius:12px;width:50px;height:50px}
+h1{font-size:clamp(19px,2.1vw,25px);line-height:1.2;margin:0 0 3px;letter-spacing:-.4px}
+small,.sub,.hint{color:#596e87}small{font-size:13px}b{font-weight:600}
+button,input,select{font:inherit;border:1px solid #bfcede;color:#214562;background:white;padding:8px 13px;border-radius:7px;min-height:37px}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover,select:hover{border-color:#087970;background:#eef9f8}
+button.primary{background:#087970;border-color:#087970;color:white}button.primary:hover{background:#065f59}
+button:disabled{opacity:.42;cursor:default}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4fb6af;outline-offset:1px}
+details{margin:13px 0}summary{color:#175e79;font-weight:600}details p{max-width:960px;margin:6px 0}
+.card{background:#fff;border:1px solid #d9e3ee;border-radius:12px;overflow:hidden;box-shadow:0 3px 9px #16335504}
+.metrics{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 18px 9px}
+.metrics b{font-size:19px;color:#0b4b55;margin-right:4px}.metrics span{white-space:nowrap}
+#mode{font-weight:600;font-size:13px;border-radius:6px;color:#865718;background:#fff0d3;padding:5px 10px}
+#mode.live{background:#def5f0;color:#08665d}
+.control{padding:8px 18px 15px;gap:10px}
+input[type=search]{flex:1;min-width:190px}
+label.controlbox{display:flex;align-items:center;gap:5px;user-select:none;cursor:pointer}
+input[type=checkbox]{min-height:16px;accent-color:#087970;width:16px;height:16px}
+#grid{max-height:calc(100vh - 350px);min-height:210px;overflow:auto;border-block:1px solid #dbe5ed;scrollbar-color:#b9c9d8 #eef3f8}
+table{width:100%;border-spacing:0;border-collapse:separate;color:#203954;font-size:14px}
+th,td{text-align:center;border-right:1px solid #e6ecf3;border-bottom:1px solid #e6ecf3;padding:8px 10px;min-width:120px;max-width:215px;overflow-wrap:anywhere}
+th:last-child,td:last-child{border-right:0}tbody tr:last-child>*{border-bottom:0}
+thead th{position:sticky;top:0;background:#edf3f9;z-index:2;color:#335471;font-weight:600;padding:11px 9px;white-space:normal}
+thead small{font-weight:400;display:block;font-size:12px;margin-top:3px}
+tr>*:first-child{position:sticky;left:0;min-width:240px;max-width:380px;text-align:left;padding-left:18px;box-shadow:2px 0 3px #29456a08}
+thead tr>*:first-child{z-index:3}tbody th{font-weight:600;z-index:1}
+tbody th small{display:block;font-size:12px;font-weight:400}
+tbody tr>*{background:white}tbody tr:nth-child(even)>*{background:#f8fafc}tbody tr:hover>*{background:#edf8f7}
+tr>*:nth-child(2){min-width:86px;width:96px;color:#266070;font-weight:600}
+td{color:#95a6b8;font-variant-numeric:tabular-nums}td.unknown,th.unknown{color:#856128;background:#fff8e9}
+.check{display:inline-block;color:#006a60;background:#dbf4ee;padding:4px 10px;border-radius:7px;font-size:13px;font-weight:600}
+.different .check{background:#e5edfe;color:#244f9d}
+.badge{color:#006a60;background:#dbf4ee;font-weight:bold;border-radius:5px;padding:1px 5px}
+.blue{color:#244f9d;background:#e5edfe}.amber{background:#fff2d6;color:#825610}
+.end{padding:12px 18px;font-size:13px}.end button{min-height:30px;padding:4px 12px}
+#pages{display:flex;align-items:center;gap:10px;margin-left:auto}
+#feedback{color:#864c14;max-height:115px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px auto}
+#feedback:empty{display:none}.hint{margin:12px 0 16px}.drop{outline:3px dashed #008f84;outline-offset:4px}
+.empty{padding:36px 15px;text-align:center;color:#50657d}
+@media(max-width:700px){.brand{width:100%}.bar{padding:12px 0}tr>*:first-child{min-width:146px;width:146px;padding-left:10px}.control>*{max-width:100%}.metrics,.control,.end{padding:10px}.metrics{gap:9px}.end{gap:6px}#grid{max-height:55vh}.brand .logo{display:none}.bar button{flex:1}.metrics b{font-size:16px}#pages{margin:0}}
+
+.pick{color:#145987;background:none;text-align:left;border:0;padding:0;min-height:22px;border-radius:4px;overflow-wrap:anywhere;max-width:100%}
+.pick:hover{color:#07695e;text-decoration:underline}
+#inspect{margin:0 0 14px;padding:17px 19px}
+#inspect h2{color:#143350;font-size:23px;margin:0;margin-right:auto}
+#chips{margin:14px 0 10px;display:flex;flex-wrap:wrap;gap:8px}
+#chips button{font-weight:500;min-height:34px;padding:6px 12px;border-radius:17px}
+#chips button.on{background:#087970;color:white;border-color:#087970}
+#chips button b{font-size:13px;border-left:1px solid #bbd4da;padding-left:9px;margin-left:9px}
+#inspect input{width:107px;min-height:34px;padding:6px 11px;margin-left:5px}
+#byhost{overflow:auto;max-height:42vh;margin:12px -19px}
+#byhost tr>*{min-width:120px;max-width:370px;text-align:left;color:#213951;font-weight:400;padding:10px 18px;font-size:14px}
+#byhost tr>*:first-child{min-width:150px;max-width:290px;font-weight:600}
+#byhost thead th{background:#edf3f9;font-weight:600;color:#405972}
+#byhost tr>*:nth-child(2){width:18%}
+#byhost td.num{font-family:Consolas,monospace;font-weight:600}
+#byhost .badge{display:inline-block;padding:3px 9px;white-space:nowrap;font-weight:600;font-size:13px}
+.red{background:#fde5db;color:#a1391e}.grey{background:#edf1f7;color:#526781}
+#detailNote{color:#556c83;margin-right:auto;font-size:13px;max-width:750px}
+#saveList{background:#ecf7f5;color:#01655f;border-color:#b0d7d2}
+#close{background:white}
+#sourceTag{font-weight:500;font-size:13px;padding:5px 10px;border-radius:6px;background:#fff0d3;color:#865718}
+#sourceTag.live{background:#def5f0;color:#08665d}
+#inspect .row{gap:10px}
+#inspect .chipalert{border-color:#e4ad97;color:#ab4520}
+#tips{margin-right:auto}.detail-help{margin:0;color:#576d85}
+</style></head>
+<body>
+<header><div class="bar">
+<div class="brand"><div class="logo"><svg width="30" height="30" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="24" height="17" rx="3"/><path d="M10 25h8m-4-4v4M8 12l4 4 8-8"/></svg></div>
+<div><h1>Программы на компьютерах</h1><div class="sub">Aspia+ &nbsp;·&nbsp; Сравнение версий по компьютерам</div></div></div>
+<button id="reset">Очистить</button><button id="demo" hidden>Пример</button><button id="csv">Скачать CSV</button>
+<button class="primary" id="open">＋ Добавить отчёты</button><input id="files" type="file" accept=".htm,.html" multiple hidden>
+</div></header>
+<main>
+<details><summary>Как получить данные из Aspia</summary>
+<p>В обновлённой консоли откройте «Диагностика компьютеров» → «Версии программ» и укажите, какие ПК опросить. Сохраните общий отчёт и откройте его в браузере. Для старых версий Aspia подойдут индивидуальные отчёты.</p>
+<p>1. Для каждого компьютера откройте «Информация о системе» → «Программное обеспечение» → «Приложения». Дождитесь заполнения таблицы и нажмите «Сохранить».</p>
+<p>2. Сохраните HTML под именем компьютера, например <b>DIABLO.html</b>. Имя столбца берётся из названия файла. Если имена совпадут, отчёты получат отдельные столбцы с номерами.</p>
+<p>3. Перетащите файлы на эту страницу или выберите несколько сразу. Пример исчезнет при первом успешном импорте. Пустой отчёт получит отметку «?». При ручном импорте компьютеры без файла в таблицу не входят.</p>
+<p>Добавленные вручную данные остаются в памяти вкладки. Сводный HTML из консоли содержит данные на момент опроса. Храните его как служебный документ. Для сравнения после обновления ПК очистите таблицу и загрузите свежие файлы. CSV включает все строки с учётом поиска и фильтра.</p>
+</details>
+<div id="feedback" role="status"></div>
+<div id="report" hidden></div>
+<section class="card" id="inspect" hidden>
+<div class="row"><h2 id="product"></h2><span id="sourceTag"></span>
+<label>Минимальная версия <input id="minimum" placeholder="Напр. 7.30" maxlength="60" autocomplete="off"></label>
+<button id="close">К общей таблице ↓</button></div>
+<div id="chips"></div>
+<div id="byhost"></div>
+<div class="row"><span id="detailNote"></span><button id="saveList">Список ПК в CSV</button></div>
+</section>
+<section class="card" id="panel">
+<div class="metrics"><span id="mode"></span><span>Программ &nbsp;<b id="tot">0</b></span><span>Компьютеров &nbsp;<b id="pcs">0</b></span>
+<span>С разными версиями &nbsp;<b id="var">0</b></span></div>
+<div class="control">
+<input type="search" id="query" placeholder="Найти программу, издателя или версию" aria-label="Поиск по названию или издателю">
+<select id="view" aria-label="Фильтр программ"><option value="all">Все программы</option><option value="diff">Разные версии</option><option value="some">Не на всех ПК</option><option value="one">Только на одном ПК</option><option value="every">На всех ПК</option></select>
+<select id="sort" aria-label="Сортировка"><option value="count">По числу установок</option><option value="name">По названию</option></select>
+<label class="controlbox"><input type="checkbox" id="versions" checked>Версии</label>
+</div>
+<div id="grid" tabindex="0" aria-label="Таблица программ и компьютеров"></div>
+<div class="end"><span><span class="badge">✓</span> Есть в отчёте</span><span><span class="badge blue">✓</span> Разные версии</span><span>— Нет в списке</span><span><span class="badge amber">?</span> Нет данных</span>
+<div id="pages"><button id="prev" aria-label="Предыдущая страница">←</button><span id="range"></span><button id="next" aria-label="Следующая страница">→</button></div></div>
+</section>
+<div class="hint">Нажмите на название программы для просмотра версий. Одинаковые названия объединены. Переносные программы и установки в других профилях могут отсутствовать в отчёте.</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const ui=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
+const norm=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+const byName=new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+let hosts=[],rows=[],filtered=[],demo=false,page=0,busy=false;
+const limit=80;
+function readReport(source){
+ if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('Неподдерживаемый тип HTML');
+ // Aspia exports its tables with QXmlStreamWriter. Read plain text only.
+ const doc=new DOMParser().parseFromString(source,'application/xml');
+ if(doc.querySelector('parsererror')||doc.querySelectorAll('table').length!==1)throw Error('Нужен HTML из Aspia');
+ const trs=Array.from(doc.querySelectorAll('table tr'));
+ const cells=tr=>Array.from(tr.children,el=>el.textContent.trim());
+ const cols=trs.length?cells(trs.shift()).map(norm).join('|'):'';
+ if(!['имя|версия|издатель|дата установки|место установки','name|version|publisher|install date|install location'].includes(cols))throw Error('Нужен раздел «Приложения»');
+ return trs.map(tr=>{
+   const c=cells(tr);if(c.length!==5||!c[0])throw Error('Повреждённая строка отчёта');
+   return c.slice(0,3);
+ });
+}
+// Treat WinRAR's versioned display names as one product. Never infer the OS
+// architecture from an application's title, or merge unrelated add-ons.
+const numeric=v=>/^\d{1,12}(?:\.\d{1,12}){0,7}$/.test(v);
+function orderVersion(a,b){
+ if(!numeric(a)||!numeric(b))return numeric(a)?-1:numeric(b)?1:byName.compare(a,b);
+ const x=a.split('.').map(Number),y=b.split('.').map(Number);
+ for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);
+ return 0;
+}
+function identify(raw,version){
+ const title=raw.trim(),ver=version.trim();
+ const match=norm(title).match(/^winrar(?:\s+(?:v\.?\s*)?(\d+(?:\.\d+){1,6}(?:\s+(?:beta|rc)\s*\d+)?))?(?:\s*(?:\(|\[)?(?:x(?:86|64)|arm64|(?:32|64)(?:[- ]?(?:bits?|бит(?:ная)?|разрядная))?)(?:\)|\])?)?$/i);
+ if(!match)return {title,ver};
+ const fromName=match[1]||'';
+ if(fromName&&ver&&orderVersion(fromName,ver)!==0)
+    return {title:'WinRAR',ver:'',reason:'В поле версии '+ver+' · расхождение'};
+ return {title:'WinRAR',ver:fromName||ver,reason:fromName&&!ver?'версия из названия':''};
+}
+let active=null,which='all',visible=[];
+const targets=new Map([['winrar','7.30']]);
+function inspect(r,scroll=true){
+ active=r;which='all';$('inspect').hidden=false;
+ $('minimum').value=targets.get(r.key)||'';
+ $('product').textContent=r.title;
+ $('sourceTag').textContent=$('mode').textContent;$('sourceTag').classList.toggle('live',!demo);
+ showVersions();
+ if(scroll)$('inspect').scrollIntoView({block:'start'});
+}
+function showVersions(){
+ const r=active;if(!r)return;
+ const target=$('minimum').value.trim(),valid=numeric(target);
+ $('minimum').setAttribute('aria-invalid',String(!!target&&!valid));
+ const list=hosts.map(pc=>{
+   const rec=pc.list.get(r.key),vs=rec?Array.from(rec.versions).sort(orderVersion):[];
+   const unclear=rec&&(rec.unknown||vs.some(v=>!numeric(v)));
+   const old=valid&&vs.some(v=>numeric(v)&&orderVersion(v,target)<0);
+   const state=!pc.list.size?'missing':!rec?'absent':old?'old':unclear?'check':valid?'current':'known';
+   const display=rec?[...vs,...(rec.unknown?['?']:[])].join(', '):'—';
+   const source=rec?Array.from(rec.labels).join(' / '):pc.error||(!pc.list.size?'Пустой отчёт':'—');
+   return {pc,vs,state,display,source,unclear,old};
+ });
+ const states={old:['Обновить','red'],check:['Проверить','amber'],current:['Не ниже порога',''],known:['Версия указана','blue'],absent:['Нет в списке','grey'],missing:['Нет данных','amber']};
+ const rank=['old','check','current','known','absent','missing'];
+ list.sort((a,b)=>rank.indexOf(a.state)-rank.indexOf(b.state)||orderVersion(a.vs[0]||'',b.vs[0]||'')||byName.compare(a.pc.name,b.pc.name));
+ const chips=$('chips');chips.textContent='';
+ const opts=[['all','Все ПК',list]];
+ if(valid)opts.push(['old','Обновить',list.filter(x=>x.old)]);
+ for(const v of Array.from(r.versions).sort(orderVersion))opts.push(['v:'+v,v,list.filter(x=>x.vs.includes(v))]);
+ for(const k of ['check','absent','missing']){
+   const group=list.filter(x=>k==='check'?x.unclear:x.state===k);
+   if(group.length)opts.push([k,states[k][0],group]);
+ }
+ if(!opts.some(o=>o[0]===which))which='all';
+ for(const [id,title,group] of opts){
+   const b=ui('button',title,id===which?'on':id==='old'?'chipalert':'');
+   b.append(ui('b',group.length));b.setAttribute('aria-pressed',String(id===which));
+   b.onclick=()=>{which=id;showVersions()};chips.append(b);if(id===which)visible=group;
+ }
+ const table=ui('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+ for(const h of ['Компьютер','Версия','Действие','Запись в отчёте'])head.append(ui('th',h));
+ for(const x of visible){
+   const row=body.insertRow(),name=ui('th',x.pc.name),status=ui('td'),[text,style]=states[x.state];
+   if(x.pc.time)name.append(ui('small',x.pc.time));
+   status.append(ui('span',text,'badge '+style));
+   if(x.old&&x.unclear)status.append(ui('small',' + проверить'));
+   row.append(name,ui('td',x.display,'num'),status,ui('td',x.source));
+ }
+ $('byhost').textContent='';$('byhost').append(table);$('byhost').scrollTop=0;
+ if(!visible.length)$('byhost').append(ui('div','Нет компьютеров с известной версией ниже порога.','empty'));
+ $('saveList').disabled=!visible.length;
+ $('detailNote').textContent=target&&!valid?'Введите версию цифрами через точки. Сравнение приостановлено.':
+   valid?(r.key==='winrar'?'Проверьте разрядность Windows перед обновлением. Разрядность WinRAR может отличаться.':'При сравнении учитывается и самая старая версия на ПК.'):'Укажите минимальную версию, чтобы выделить компьютеры для обновления.';
+}
+$('minimum').oninput=()=>{targets.set(active.key,$('minimum').value.trim());which='all';showVersions()};
+$('close').onclick=()=>{$('inspect').hidden=true;active=null;$('panel').scrollIntoView()};
+$('saveList').onclick=()=>{
+ const data=[['Компьютер','Программа','Версия','Минимум','Действие','Запись','Время опроса']];
+ visible.forEach((x,i)=>data.push([x.pc.name,active.title,x.display,$('minimum').value.trim(),$('byhost').querySelector('tbody').rows[i].cells[2].textContent,x.source,x.pc.time]));
+ download(data,'Aspia-Versions');
+};
+
+function host(name,apps,error='',time=''){
+ const list=new Map();
+ for(const [raw,version,pub] of apps){
+   const {title,ver,reason}=identify(raw,version);
+   const key=norm(title);if(!key)continue;
+   if(!list.has(key))list.set(key,{title,versions:new Set(),publishers:new Set(),labels:new Set(),unknown:false});
+   const record=list.get(key);
+   if(ver)record.versions.add(ver);else record.unknown=true;
+   if(pub)record.publishers.add(pub);
+   record.labels.add(raw+(reason?' · '+reason:''));
+ }
+ return {name,list,error,time};
+}
+function build(){
+ $('inspect').hidden=true;active=null;
+ const programs=new Map();
+ for(const pc of hosts)for(const [key,entry] of pc.list){
+   if(!programs.has(key))programs.set(key,{key,title:entry.title,count:0,versions:new Set(),pubs:new Set()});
+   const r=programs.get(key);r.count++;
+   entry.versions.forEach(v=>r.versions.add(v));entry.publishers.forEach(p=>r.pubs.add(p));
+ }
+ rows=Array.from(programs.values());
+ for(const r of rows){
+   r.publisher=Array.from(r.pubs).join(' · ');
+   r.diff=r.versions.size>1;
+ }
+ $('tot').textContent=rows.length;$('pcs').textContent=hosts.length;$('var').textContent=rows.filter(r=>r.diff).length;
+ $('mode').textContent=demo?'Пример · вымышленные данные':hosts.length?'Ваши отчёты':'Нет отчётов';
+ $('mode').classList.toggle('live',!demo&&!!hosts.length);
+ $('reset').hidden=!hosts.length;$('demo').hidden=demo;
+ $('query').value='';$('view').value='all';filter();
+}
+function filter(){
+ const q=norm($('query').value),v=$('view').value,known=hosts.filter(pc=>pc.list.size).length;
+ filtered=rows.filter(r=>(r.key.includes(q)||norm(r.publisher).includes(q)||Array.from(r.versions).some(t=>norm(t).includes(q)))
+ &&(v==='all'||(v==='diff'&&r.diff)||(v==='some'&&r.count<known)||(v==='one'&&r.count===1&&known===hosts.length)||(v==='every'&&r.count===hosts.length)));
+ const count=$('sort').value==='count';
+ filtered.sort((a,b)=>(count?b.count-a.count:0)||byName.compare(a.title,b.title));
+ page=0;draw();
+}
+function mark(pc,r){
+ const v=pc.list.get(r.key);
+ if(!v)return {text:pc.list.size?'—':'?',title:pc.list.size?'Нет в списке':(pc.error||'Нет данных')};
+ const versions=[...Array.from(v.versions).sort(orderVersion),...(v.unknown?['?']:[])].join(', ');
+ return {text:'✓'+($('versions').checked&&versions?'  '+versions:''),title:[r.title,versions||'Версия неизвестна',...v.publishers].join('\n'),found:true};
+}
+function draw(){
+ const grid=$('grid'),start=page*limit,end=Math.min(start+limit,filtered.length),scroll=grid.scrollLeft;
+ grid.textContent='';
+ $('range').textContent=(end?start+1+'–'+end:'0')+' из '+filtered.length;
+ $('prev').disabled=!page;$('next').disabled=end===filtered.length;$('csv').disabled=!filtered.length;
+ if(!hosts.length){grid.append(ui('div','Перетащите сюда HTML-отчёты Aspia или нажмите «Добавить отчёты».','empty'));return}
+ const table=ui('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+ head.append(ui('th','Программа'),ui('th','Всего ПК'));
+ for(const pc of hosts){
+   const th=ui('th',pc.name,pc.list.size?'':'unknown');th.title=[pc.name,pc.error,pc.time].filter(Boolean).join(' · ');
+   th.append(ui('small',pc.list.size?'Программ  '+pc.list.size:'Нет данных'));head.append(th);
+ }
+ for(const r of filtered.slice(start,end)){
+   const tr=body.insertRow();if(r.diff)tr.className='different';
+   const th=ui('th');th.scope='row';
+   const pick=ui('button',r.title,'pick');pick.onclick=()=>inspect(r);pick.title='Показать версии по компьютерам';th.append(pick);if(r.publisher)th.append(ui('small',r.publisher));tr.append(th,ui('td',r.count));
+   for(const pc of hosts){
+     const x=mark(pc,r),td=ui('td');td.title=pc.name+' · '+x.title;
+     if(x.found)td.append(ui('span',x.text,'check'));else {td.textContent=x.text;if(!pc.list.size)td.className='unknown'}
+     tr.append(td);
+   }
+ }
+ grid.append(table);if(!end)grid.append(ui('div',rows.length?'Совпадений нет. Измените поиск или фильтр.':'В отчётах нет строк с программами.','empty'));
+ grid.scrollLeft=scroll;grid.scrollTop=0;
+}
+async function loadFiles(fileList){
+ const files=Array.from(fileList);if(!files.length||busy)return;
+ busy=true;for(const id of ['reset','demo','open'])$(id).disabled=true;
+ const warnings=[],added=[],names=new Set((demo?[]:hosts).map(p=>norm(p.name)));
+ try{
+   $('feedback').textContent='Читаем отчёты…';
+   for(const f of files){
+     try{
+       if(f.size>16*1024*1024||!/.+\.html?$/i.test(f.name))throw Error('Нужен HTML до 16 МБ');
+       const apps=readReport(await f.text());
+       const base=f.name.replace(/\.html?$/i,'').trim()||'Компьютер';
+       let name=base,n=1;while(names.has(norm(name)))name=base+' ('+(++n)+')';
+       names.add(norm(name));added.push(host(name,apps));
+       if(name!==base)warnings.push(f.name+' — добавлен отдельный столбец «'+name+'».');
+       if(!apps.length)warnings.push(f.name+' — список пуст. Сведения об установке неизвестны.');
+     }catch(e){warnings.push(f.name+' — '+e.message)}
+   }
+   if(added.length){hosts=(demo?[]:hosts).concat(added);demo=false;build();const wr=rows.find(r=>r.key==='winrar');if(wr)inspect(wr,false)}
+   $('feedback').textContent=warnings.join('\n');
+ }finally{
+   busy=false;for(const id of ['reset','demo','open'])$(id).disabled=false;
+   $('files').value='';
+ }
+}
+function csvCell(value){
+ let v=String(value).replace(/[\u0000-\u001f]/g,' ');
+ if(/^\s*[=+@\-＝＋－＠]/.test(v))v="'"+v;
+ return '"'+v.replace(/"/g,'""')+'"';
+}
+function exportCsv(){
+ const data=[['Программа','Издатель','Всего ПК',...hosts.map(h=>h.name)]];
+ for(const r of filtered)data.push([r.title,r.publisher,r.count,...hosts.map(pc=>mark(pc,r).text)]);
+ download(data,'Aspia-Programs');
+}
+function download(data,name){
+ const blob=new Blob(['\ufeff',data.map(row=>row.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const url=URL.createObjectURL(blob),a=ui('a');a.href=url;
+ a.download=name+(demo?'-DEMO':'')+'.csv';document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function example(){
+ if(!demo&&hosts.length&&!confirm('Заменить текущую таблицу демонстрационными данными?'))return;
+ const samples=[
+ ['7-Zip','Igor Pavlov','24.09','24.09','24.09','24.09','24.09'],
+ ['Aspia Host','Aspia','2.7.3','2.7.3','2.7.3','2.7.3','2.7.3'],
+ ['Google Chrome','Google','128.0','128.0','126.0','128.0','126.0'],
+ ['LibreOffice','The Document Foundation','24.8','24.8','','24.8','24.8'],
+ ['Kaspersky Endpoint Security','Kaspersky','12.6','12.6','12.6','12.6',''],
+ ['VLC media player','VideoLAN','','3.0.21','','3.0.21','3.0.21'],
+ ['AnyDesk','AnyDesk Software','','8.0','','',''],
+ ['Aspia Console','Aspia','2.7.3','','','',''],
+ ['RustDesk','RustDesk','','','1.3.2','',''],
+ ['Telegram Desktop','Telegram','5.9','','5.7','','5.9']
+ ];
+ demo=true;$('feedback').textContent='';
+ hosts=['ПК-01','ПК-02','ПК-03','ПК-04','Ноутбук'].map((name,i)=>{
+    const apps=samples.filter(a=>a[i+2]).map(a=>[a[0],a[i+2],a[1]]);
+    const v=['5.30','7.02','5.30','7.30','7.02'][i];
+    apps.push(['WinRAR '+v+(i===0?' (32-bit)':' (64-bit)'),i===2?'':v,'win.rar GmbH']);
+    return host(name,apps);
+ });build();inspect(rows.find(r=>r.key==='winrar'),false);
+}
+$('open').onclick=()=>$('files').click();
+$('files').onchange=e=>loadFiles(e.target.files);
+$('reset').onclick=()=>{hosts=[];demo=false;$('feedback').textContent='';build()};
+$('demo').onclick=example;$('query').oninput=filter;$('view').onchange=filter;$('sort').onchange=filter;
+$('versions').onchange=draw;$('csv').onclick=exportCsv;
+$('prev').onclick=()=>{if(page){page--;draw()}};
+$('next').onclick=()=>{if((page+1)*limit<filtered.length){page++;draw()}};
+window.ondragover=e=>{e.preventDefault();$('panel').classList.add('drop')};
+window.ondragleave=e=>{if(!e.relatedTarget)$('panel').classList.remove('drop')};
+window.ondrop=e=>{e.preventDefault();$('panel').classList.remove('drop');loadFiles(e.dataTransfer.files)};
+const payload=$('report').textContent.trim();
+if(payload){
+ try{
+   const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload),x=>x.charCodeAt(0))));
+   hosts=data.map(item=>host(item.name,item.apps,item.error,item.time)).sort((a,b)=>byName.compare(a.name,b.name));build();
+   const wr=rows.find(r=>r.key==='winrar');if(wr)inspect(wr,false);
+   const failures=hosts.filter(pc=>!pc.list.size);
+   if(failures.length)$('feedback').textContent='Нет данных по '+failures.length+' ПК. '+failures.map(x=>x.name+' — '+(x.error||'пустой список')).join(' · ');
+ }catch(e){hosts=[];build();$('feedback').textContent='Ошибка чтения сводного отчёта. Повторите опрос.'}
+}else example();
+</script></body></html>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Read-only Windows diagnostics, run only inside the bounded disposable helper.
 #include "host/system_settings.h"
+#include "host/kes_notifications.h"
 #include "host/cleanup_service.h"
 #include "host/inventory_collector.h"
 #include "build/version.h"
@@ -251,7 +252,7 @@ void shadows(DiagnosticsReport* result, int max_age) {
         });
     if (!storage_complete) check(result, "shadow_storage", DiagnosticCheck::UNKNOWN, "VSS storage query incomplete");
 }
-std::string eventText(EVT_HANDLE event, EVT_HANDLE metadata, bool xml, bool* truncated) {
+std::wstring renderMessage(EVT_HANDLE event, EVT_HANDLE metadata, bool xml, bool* truncated) {
     DWORD size = 0, properties = 0;
     if (xml) EvtRender(nullptr, event, EvtRenderEventXml, 0, nullptr, &size, &properties);
     else EvtFormatMessage(metadata, event, 0, 0, nullptr, EvtFormatMessageEvent, 0, nullptr, &size);
@@ -261,13 +262,106 @@ std::string eventText(EVT_HANDLE event, EVT_HANDLE metadata, bool xml, bool* tru
     const BOOL ok = xml ? EvtRender(nullptr, event, EvtRenderEventXml, size, buffer.data(), &size, &properties) :
         EvtFormatMessage(metadata, event, 0, 0, nullptr, EvtFormatMessageEvent, size, buffer.data(), &size);
     if (!ok) return {};
-    auto text = utf8(buffer.data());
+    return std::wstring(buffer.data());
+}
+std::string eventText(EVT_HANDLE event, EVT_HANDLE metadata, bool xml, bool* truncated) {
+    auto text = utf8(renderMessage(event, metadata, xml, truncated).c_str());
     if (text.size() > policy::kMaxEventText) {
         size_t end = policy::kMaxEventText;
         while (end && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
         text.resize(end); *truncated = true;
     }
     return text;
+}
+// The normal warning/error page misses informational update prompts. Limit
+// this additional local read independently. Never transmit the message body.
+void kesNotifications(DiagnosticsReport* result, uint32_t modules, uint32_t days) {
+    const auto timestamp = result->collected_at();
+    const auto boot = timestamp - static_cast<int64_t>(GetTickCount64() / 1000);
+    bool known = false;
+    for (const auto& c : result->checks())
+        if (c.key() == "antivirus" && c.detail().find("Kaspersky Endpoint Security") != std::string::npos)
+            known = true;
+    if (!(modules & policy::kThreats)) {
+        if (known) check(result, "kes_update", DiagnosticCheck::DISABLED, "disabled");
+        return;
+    }
+    const auto budget = std::chrono::steady_clock::now() + std::chrono::milliseconds(1250);
+    const auto interval = std::to_wstring(policy::days(days) * 86400000ULL);
+    EventHandle context(EvtCreateRenderContext(0, nullptr, EvtRenderContextSystem));
+    kes::History history;
+    bool readable = false;
+    std::map<std::wstring, EventHandle> publishers;
+    auto read = [&](const wchar_t* channel, unsigned number, const wchar_t* condition) {
+        const auto xpath = L"*[System[TimeCreated[timediff(@SystemTime) <= " + interval + L"]" + condition + L"]]";
+        EventHandle query_handle(EvtQuery(nullptr, channel, xpath.c_str(), EvtQueryChannelPath | EvtQueryReverseDirection));
+        if (!context.value || !query_handle.value) {
+            if (number == 4 || known) history.partial = true;
+            return;
+        }
+        if (number == 4) readable = true;
+        for (int i = 0; i < 384 && std::chrono::steady_clock::now() < budget; ++i) {
+            EVT_HANDLE raw = nullptr;
+            DWORD count = 0;
+            if (!EvtNext(query_handle.value, 1, &raw, 100, 0, &count)) {
+                if (GetLastError() != ERROR_NO_MORE_ITEMS) history.partial = true;
+                return;
+            }
+            EventHandle event(raw);
+            DWORD size = 0, props = 0;
+            EvtRender(context.value, raw, EvtRenderEventValues, 0, nullptr, &size, &props);
+            if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || !size || size > 131072) {
+                history.partial = true; continue;
+            }
+            std::vector<EVT_VARIANT> storage((size + sizeof(EVT_VARIANT) - 1) / sizeof(EVT_VARIANT));
+            auto* v = storage.data();
+            if (!EvtRender(context.value, raw, EvtRenderEventValues, size, v, &size, &props) ||
+                props < EvtSystemPropertyIdEND || v[EvtSystemProviderName].Type != EvtVarTypeString ||
+                !v[EvtSystemProviderName].StringVal || v[EvtSystemTimeCreated].Type != EvtVarTypeFileTime ||
+                v[EvtSystemEventID].Type != EvtVarTypeUInt16) { history.partial = true; continue; }
+            const auto* name = v[EvtSystemProviderName].StringVal;
+            if (!kes::provider(name)) continue;
+            known = readable = true;
+            const auto ticks = v[EvtSystemTimeCreated].FileTimeVal;
+            if (ticks < 116444736000000000ULL) continue;
+            const auto stamp = static_cast<int64_t>((ticks - 116444736000000000ULL) / 10000000ULL);
+            if (stamp > timestamp) { history.partial = true; continue; }
+            if (publishers.size() >= 16 && !publishers.count(name)) break;
+            auto [entry, added] = publishers.try_emplace(name, nullptr);
+            if (added) entry->second.value = EvtOpenPublisherMetadata(nullptr, name, nullptr, 0, 0);
+            if (!entry->second.value) { history.partial = true; continue; }
+            bool truncated = false;
+            const auto message = renderMessage(raw, entry->second.value, false, &truncated);
+            if (message.empty() || message.size() > policy::kMaxEventText) { history.partial = true; continue; }
+            history.add({kes::classify(message), stamp, v[EvtSystemEventID].UInt16Val, number}, timestamp, boot);
+        }
+        history.partial = true;
+    };
+    read(L"Kaspersky Event Log", 4, L"");
+    if (modules & policy::kApplication)
+        read(L"Application", 2, L" and (Provider[@Name='Kaspersky Endpoint Security'] or "
+            L"Provider[@Name='Kaspersky Endpoint Security for Windows'])");
+    if (!known && !readable) return;
+    auto save = [&](const char* key, const kes::Record& record) {
+        const char* code = "unknown";
+        switch (record.kind) {
+            case kes::Notice::Approval: code = "approval"; break;
+            case kes::Notice::Restart: code = "restart"; break;
+            case kes::Notice::Installed: code = "installed"; break;
+            case kes::Notice::Declined: code = "declined"; break;
+            case kes::Notice::Failed: code = "failed"; break;
+            case kes::Notice::Available: code = "available"; break;
+            default: if (!readable) code = "unavailable"; break;
+        }
+        auto* c = check(result, key, DiagnosticCheck::UNKNOWN,
+                        std::string(code) + (history.partial ? ";partial" : ""));
+        c->set_value(static_cast<uint64_t>(record.time));
+        c->set_total(record.id);
+        c->set_maximum(record.channel);
+    };
+    // A restart prompt itself supersedes an earlier approval for that update.
+    save("kes_update", history.update.kind == kes::Notice::Restart ? kes::Record() : history.update);
+    save("kes_restart", history.restart);
 }
 void events(const DiagnosticsRequest& request, DiagnosticsReport* result) {
     const wchar_t* paths[] = {L"", L"System", L"Application",
@@ -385,9 +479,13 @@ proto::system_info::DiagnosticsReport collectWindowsDiagnostics(const proto::sys
                          RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
     if (request.channel()) { events(request, &result); return result; }
     *result.mutable_inventory() = collectDiagnosticInventory((modules & policy::kDisk) != 0);
-    if (modules & policy::kAntivirus) antivirus(&result);
+    if (modules & policy::kAntivirus) {
+        antivirus(&result);
+        kesNotifications(&result, modules, request.days());
+    }
     if (modules & policy::kSystem) {
         windowsUpdateRestart(&result);
+        check(&result, "system_uptime", DiagnosticCheck::OK, "")->set_value(GetTickCount64() / 1000);
         result.add_event_channels(1);
     }
     if (modules & policy::kApplication) result.add_event_channels(2);

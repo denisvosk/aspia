@@ -12,6 +12,19 @@ struct Volume {
     wchar_t letter = 0;
     uint64_t available = 0;
     uint64_t total = 0;
+    std::wstring label{};
+    std::wstring mount{}; // Windows volume GUID path, including the final separator.
+    uint32_t serial = 0;
+    bool system = false;
+    bool removable = false;
+
+    bool sameMedia(const Volume& other) const {
+        return letter >= L'A' && letter <= L'Z' && letter == other.letter &&
+            total && other.total && !mount.empty() && mount == other.mount && serial == other.serial;
+    }
+    bool canReview(bool automatic) const {
+        return sameMedia(*this) && (!automatic || (system && !removable));
+    }
 
     // Avoid truncating the percentage or overflowing on large volumes.
     bool below(int percent) const {
@@ -69,6 +82,7 @@ struct LocalReview {
     std::map<Kind, uint64_t> sizes;
     uint32_t skipped = 0;
     bool limited = false;
+    bool unavailable = false;
 
     void take(std::vector<Group>& candidates) {
         std::stable_sort(candidates.begin(), candidates.end(), [](const Group& a, const Group& b) {
@@ -102,9 +116,12 @@ struct LocalReview {
     }
 };
 
-// The fixed local Windows volume only. No path argument or service-side fallback.
+// These functions are used only by the signed-in user's Host window.
+// The remote collector has no drive or path argument.
 Volume systemVolume();
-LocalReview reviewSystemDrive(const std::atomic_bool& stop, bool automatic);
+Volume localVolume(wchar_t letter);
+std::vector<Volume> localVolumes();
+LocalReview reviewLocalDrive(const Volume& volume, const std::atomic_bool& stop, bool automatic);
 
 } // namespace host::disk_review
 #endif

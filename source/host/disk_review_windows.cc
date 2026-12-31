@@ -23,7 +23,15 @@ int64_t timestamp(FILETIME ft) {
     const auto ticks = (uint64_t(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
     return ticks ? static_cast<int64_t>(ticks / 10000000) - 11644473600LL : 0;
 }
-std::wstring full(const std::wstring& path) { return L"\\\\?\\" + path; }
+wchar_t upperDrive(wchar_t letter) {
+    return letter >= L'a' && letter <= L'z' ? letter - L'a' + L'A' : letter;
+}
+// Bind local I/O to the selected volume. Reusing its drive letter for a
+// different device must never redirect an in-progress walk or comparison.
+std::wstring full(const std::wstring& path, const Volume* volume) {
+    if (volume) return volume->mount + path.substr(3);
+    return L"\\\\?\\" + path;
+}
 struct Search {
     HANDLE value;
     ~Search() { if (value != INVALID_HANDLE_VALUE) FindClose(value); }
@@ -31,17 +39,21 @@ struct Search {
 // Pin directories while traversing them. A link, offline placeholder or
 // network drive is never an invitation to scan a different tree.
 struct Handles {
+    explicit Handles(const Volume* selected = nullptr) : volume(selected) {}
+    const Volume* volume;
     std::vector<HANDLE> open;
     ~Handles() { for (HANDLE h : open) CloseHandle(h); }
     bool pin(const std::wstring& path) {
-        if (path.size() == 2 && path[1] == L':')
-            return GetDriveTypeW((path + L"\\").c_str()) == DRIVE_FIXED;
-        if (path.size() < 4 || path[1] != L':' || path[2] != L'\\' ||
-            GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED) return false;
+        if (path.size() < 2 || path[1] != L':') return false;
+        if (volume) {
+            if (volume->letter != upperDrive(path.front())) return false;
+        } else if (GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) return false;
+        if (path.size() == 2) return true;
+        if (path.size() < 4 || path[2] != L'\\') return false;
         size_t pos = 3;
         do {
             pos = path.find(L'\\', pos + 1);
-            HANDLE h = CreateFileW(full(path.substr(0, pos)).c_str(), FILE_READ_ATTRIBUTES,
+            HANDLE h = CreateFileW(full(path.substr(0, pos), volume).c_str(), FILE_READ_ATTRIBUTES,
                 FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
             if (h == INVALID_HANDLE_VALUE) return false;
@@ -54,7 +66,7 @@ struct Handles {
     }
     HANDLE file(const Entry& f) {
         if (!pin(f.path.substr(0, f.path.rfind(L'\\')))) return INVALID_HANDLE_VALUE;
-        HANDLE h = CreateFileW(full(f.path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+        HANDLE h = CreateFileW(full(f.path, volume).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
             OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
         if (h == INVALID_HANDLE_VALUE) return h;
         open.push_back(h);
@@ -74,6 +86,8 @@ struct Scan {
     size_t path_chars = 0;
     int64_t now;
     const std::atomic_bool* stop = nullptr;
+    const Volume* volume = nullptr;
+    bool root_failed = false;
     int walk_seconds = 45, total_seconds = 78;
     explicit Scan(int64_t timestamp) : now(timestamp) {}
 
@@ -102,7 +116,7 @@ struct Scan {
     Match compare(const Entry& a, const Entry& b) {
         if (a.bytes > remaining / 2 || comparisonExpired())
             return Match::Unchecked;
-        Handles handles;
+        Handles handles(volume);
         const HANDLE left = handles.file(a), right = handles.file(b);
         if (left == INVALID_HANDLE_VALUE || right == INVALID_HANDLE_VALUE) {
             ++skipped;
@@ -138,7 +152,7 @@ struct Scan {
     }
     bool list(const std::wstring& path, std::vector<Child>& children) {
         WIN32_FIND_DATAW data{};
-        Search search{FindFirstFileW(full(path + L"\\*").c_str(), &data)};
+        Search search{FindFirstFileW(full(path + L"\\*", volume).c_str(), &data)};
         if (search.value == INVALID_HANDLE_VALUE) {
             if (GetLastError() == ERROR_FILE_NOT_FOUND) return true;
             ++skipped;
@@ -175,8 +189,9 @@ struct Scan {
     void visit(Entry& dir, unsigned depth, Kind kind) {
         if (depth > 32 || dir.path.size() > 600) { ++skipped; return; }
         if (timeUp() || visited >= 75000) { index.limited = true; ++skipped; return; }
-        Handles handles;
+        Handles handles(volume);
         if (!handles.pin(dir.path)) {
+            if (dir.path.size() == 2) root_failed = true;
             const DWORD err = GetLastError();
             if (depth || (err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND)) ++skipped;
             return;
@@ -185,7 +200,10 @@ struct Scan {
         const auto missed = skipped;
         ++folders;
         std::vector<Child> children;
-        if (!list(dir.path, children)) ++skipped;
+        if (!list(dir.path, children)) {
+            if (dir.path.size() == 2 && !index.limited) root_failed = true;
+            ++skipped;
+        }
         Entry pictures{dir.path, 0, 0, 0};
         for (const auto& child : children) {
             if (timeUp()) { index.limited = true; ++skipped; break; }
@@ -260,8 +278,10 @@ struct Scan {
                 L"Microsoft\\Edge\\User Data\\Default\\Cache", L"Yandex\\YandexBrowser\\User Data\\Default\\Cache"})
             root(local + cache, Kind::Cache);
     }
-    void runLocal(const std::wstring& drive, const std::wstring& home,
+    void runLocal(const Volume& selected, const std::wstring& home,
                   const std::atomic_bool& cancel, bool automatic) {
+        volume = &selected;
+        const std::wstring drive{selected.letter, L':'};
         stop = &cancel;
         if (automatic) {
             // A background hint should not consume the full manual review budget.
@@ -283,10 +303,11 @@ struct Scan {
         DWORD length = 1024;
         const DWORD n = GetSystemWindowsDirectoryW(windows, MAX_PATH);
         if (n > 2 && n < MAX_PATH && GetProfilesDirectoryW(profiles, &length)) {
-            excludeParent(profiles);
-            excludeParent(windows);
+            if (!_wcsnicmp(profiles, drive.c_str(), 2)) excludeParent(profiles);
+            if (!_wcsnicmp(windows, drive.c_str(), 2)) excludeParent(windows);
             root(drive, Kind::Large);
         } else {
+            root_failed = true;
             ++skipped;
         }
         if (same_drive) userCaches(home);
@@ -376,32 +397,74 @@ std::wstring currentHome() {
     if (GetDriveTypeW(home.substr(0, 3).c_str()) != DRIVE_FIXED) return {};
     return home;
 }
-} // namespace
-
-Volume systemVolume() {
+wchar_t systemLetter() {
     wchar_t windows[MAX_PATH]{};
     const DWORD n = GetSystemWindowsDirectoryW(windows, MAX_PATH);
-    if (n < 3 || n >= MAX_PATH || windows[1] != L':') return {};
-    windows[3] = 0;
-    if (GetDriveTypeW(windows) != DRIVE_FIXED) return {};
-    ULARGE_INTEGER available{}, total{};
-    if (!GetDiskFreeSpaceExW(windows, &available, &total, nullptr)) return {};
-    return {windows[0], available.QuadPart, total.QuadPart};
+    if (n < 3 || n >= MAX_PATH || windows[1] != L':') return 0;
+    return upperDrive(windows[0]);
 }
 
-LocalReview reviewSystemDrive(const std::atomic_bool& stop, bool automatic) {
+// Unmounted card readers and locked drives must not pop up a system dialog.
+struct QuietDriveProbe {
+    DWORD previous = 0;
+    bool changed = SetThreadErrorMode(GetThreadErrorMode() | SEM_FAILCRITICALERRORS, &previous) != FALSE;
+    ~QuietDriveProbe() { if (changed) SetThreadErrorMode(previous, nullptr); }
+};
+} // namespace
+
+Volume localVolume(wchar_t letter) {
+    if (letter < L'A' || letter > L'Z') return {};
+    QuietDriveProbe silent;
+    const wchar_t root[] = {letter, L':', L'\\', 0};
+    const UINT type = GetDriveTypeW(root);
+    if (type != DRIVE_FIXED && type != DRIVE_REMOVABLE) return {};
+    // Reject SUBST and folder aliases. The root must identify a real volume.
+    const wchar_t device[] = {letter, L':', 0};
+    wchar_t target[1024]{}, mount[MAX_PATH]{}, label[MAX_PATH + 1]{};
+    if (!QueryDosDeviceW(device, target, 1024) || _wcsnicmp(target, L"\\Device\\", 8) ||
+        !GetVolumeNameForVolumeMountPointW(root, mount, MAX_PATH)) return {};
+    DWORD serial = 0;
+    ULARGE_INTEGER available{}, total{};
+    if (!GetVolumeInformationW(mount, label, MAX_PATH + 1, &serial, nullptr, nullptr, nullptr, 0) ||
+        !GetDiskFreeSpaceExW(mount, &available, &total, nullptr) || !total.QuadPart) return {};
+    return {letter, available.QuadPart, total.QuadPart, label, mount, serial,
+            letter == systemLetter(), type == DRIVE_REMOVABLE};
+}
+Volume systemVolume() {
+    const auto volume = localVolume(systemLetter());
+    return volume.canReview(true) ? volume : Volume{};
+}
+std::vector<Volume> localVolumes() {
+    std::vector<Volume> volumes;
+    const DWORD mask = GetLogicalDrives();
+    for (wchar_t letter = L'A'; letter <= L'Z'; ++letter) {
+        if (!(mask & (1u << (letter - L'A')))) continue;
+        auto volume = localVolume(letter);
+        if (volume.canReview(false)) volumes.push_back(std::move(volume));
+    }
+    return volumes;
+}
+
+LocalReview reviewLocalDrive(const Volume& volume, const std::atomic_bool& stop, bool automatic) {
     LocalReview result;
+    QuietDriveProbe silent;
     const auto home = currentHome();
-    const auto v = systemVolume();
-    if (!v.total || home.empty()) { result.skipped = 1; return result; }
+    const auto current = localVolume(volume.letter);
+    if (!volume.sameMedia(current) || !current.canReview(automatic) || home.empty()) {
+        result.unavailable = true;
+        return result;
+    }
     FILETIME now{};
     GetSystemTimeAsFileTime(&now);
     Scan scan(timestamp(now));
-    const std::wstring drive{v.letter, L':'};
-    scan.runLocal(drive, home, stop, automatic);
+    scan.runLocal(current, home, stop, automatic);
     if (!stop.load()) {
+        if (scan.root_failed && scan.index.results.empty()) {
+            result.unavailable = true;
+            return result;
+        }
         result.skipped = scan.skipped;
-        result.limited = scan.index.limited;
+        result.limited = scan.index.limited || scan.root_failed;
         result.take(scan.index.results);
     }
     return result;
