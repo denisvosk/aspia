@@ -33,6 +33,10 @@ jobs:
   windows:
     name: windows-${{ matrix.arch }}
     needs: audit
+    # The retained 2.7.1 and 2.7.3 MSIs belong to draft releases.
+    # Do not publish them as intermediate artifacts in this public repository.
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -48,12 +52,36 @@ jobs:
       VCPKG_BINARY_SOURCES: default,readwrite
       VCPKG_MAX_CONCURRENCY: 4
     steps:
+      - name: Fetch and verify retained Host MSIs before building dependencies
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'hunter-msi'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          function Get-RetainedHost([string]$name, [long]$assetId, [string]$sha256) {
+            $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/assets/$assetId"
+            $dest = Join-Path $dir $name
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
+            Invoke-WebRequest -Uri $uri -Headers $headers -OutFile $dest -MaximumRetryCount 2 -RetryIntervalSec 3
+            if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $sha256) {
+              throw "Retained Host MSI checksum mismatch: $name"
+            }
+            Write-Host "Verified $name"
+          }
+          Get-RetainedHost 'aspia-host-2.7.1-x86_64.msi' 654959673 'ece4cdb9a1b669cce65af3603e23cd852fbf85eb2c3206231114a4cf989637d6'
+          Get-RetainedHost 'aspia-host-2.7.2-x86_64.msi' 772860613 'caf143a0401f0da6c9aa8febf018bc9b4396f2761d380ddd691abf8d0c14bced'
+          Get-RetainedHost 'aspia-host-2.7.3-x86_64.msi' 942892902 '228a28fa83a63c698f8a3574fb1aa9c53247fbbc41a36d52a8a58fef9549c775'
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           repository: dchapyshev/vcpkg4aspia
           ref: 7eb700c9688daed6d8bdcdc571ebe3eedea6a774
           path: vcpkg4aspia
@@ -152,7 +180,7 @@ jobs:
         shell: pwsh
         run: ./ci/hunter-test.ps1 -Arch x64
         env:
-          GH_TOKEN: ${{ github.token }}
+          HUNTER_MSI_DIR: ${{ runner.temp }}/hunter-msi
       - uses: actions/upload-artifact@v4
         with:
           name: host-hunter-test-x64

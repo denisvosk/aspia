@@ -33,8 +33,12 @@ New-Item -ItemType Directory -Force $previousDir | Out-Null
 $previousName = "aspia-host-2.7.1-$packageArch.msi"
 # Preview.18 (release 416788911) was removed. Preview.20 is the retained build;
 # these digests were verified against release 416827719 on 2026-11-20.
-gh release download 'v2.7.1-clipboard-preview.20' --repo $env:GITHUB_REPOSITORY --pattern $previousName --dir $previousDir --clobber
-if ($LASTEXITCODE) { throw 'Could not download the retained preview.20 for upgrade testing' }
+if ($env:HUNTER_MSI_DIR) {
+    Copy-Item -LiteralPath (Join-Path $env:HUNTER_MSI_DIR $previousName) -Destination (Join-Path $previousDir $previousName) -Force
+} else {
+    gh release download 'v2.7.1-clipboard-preview.20' --repo $env:GITHUB_REPOSITORY --pattern $previousName --dir $previousDir --clobber
+    if ($LASTEXITCODE) { throw 'Could not download the retained preview.20 for upgrade testing' }
+}
 $previous = Join-Path $previousDir $previousName
 $previousHash = if ($Arch -eq 'x64') { 'ece4cdb9a1b669cce65af3603e23cd852fbf85eb2c3206231114a4cf989637d6' } else { 'bbf5b7052856d8d5fd33853c1a7eb98ad7c651454694912c6a4a09d85bb7bcc0' }
 if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLower() -ne $previousHash) { throw 'Preview.20 MSI checksum mismatch' }

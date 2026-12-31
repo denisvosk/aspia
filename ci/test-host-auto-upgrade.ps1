@@ -19,8 +19,12 @@ if ($PreviousVersion -eq '2.7.2') {
     $oldTag = 'v2.7.3-host-console-preview.3'
     $oldHash = if ($Arch -eq 'x64') { '228a28fa83a63c698f8a3574fb1aa9c53247fbbc41a36d52a8a58fef9549c775' } else { '112d8620919968ba4227cdff8d19047b21cc591aabf962f727214734e1ba4e8b' }
 }
-gh release download $oldTag --repo $env:GITHUB_REPOSITORY --pattern $oldName --dir $work --clobber
-if ($LASTEXITCODE) { throw "Could not obtain retained Host $PreviousVersion." }
+if ($env:HUNTER_MSI_DIR) {
+    Copy-Item -LiteralPath (Join-Path $env:HUNTER_MSI_DIR $oldName) -Destination (Join-Path $work $oldName) -Force
+} else {
+    gh release download $oldTag --repo $env:GITHUB_REPOSITORY --pattern $oldName --dir $work --clobber
+    if ($LASTEXITCODE) { throw "Could not obtain retained Host $PreviousVersion." }
+}
 $old = Join-Path $work $oldName
 if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $oldHash) { throw 'Retained Host checksum mismatch.' }
 $reportName = if ($PreviousVersion -eq '2.7.2') { "auto-upgrade-$packageArch.json" } else { "revision-upgrade-$packageArch.json" }
